@@ -1,0 +1,2435 @@
+package com.example.ui.feature.cashier
+
+import com.example.ui.*
+import com.example.ui.feature.settings.saveReceiptToGallery
+import com.example.ui.feature.settings.shareReceiptText
+
+import android.app.DatePickerDialog
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.Date
+import androidx.activity.compose.BackHandler
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import android.content.Context
+import android.widget.Toast
+import android.content.ClipboardManager
+import android.content.ClipData
+import com.example.data.*
+import com.example.domain.model.RepairStatus
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlinx.coroutines.launch
+
+
+
+// ==========================================
+// 4. CASHIER & INTEGRATED POS SECTION
+// ==========================================
+@Composable
+fun CashierSection(
+    viewModel: AppViewModel,
+    isTablet: Boolean,
+    pendingRepair: RepairRecord?,
+    onClearPendingRepair: () -> Unit
+) {
+    val customers by viewModel.customers.collectAsState()
+    val parts by viewModel.spareParts.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
+
+    var checkoutCustomerId by remember { mutableStateOf<Int?>(null) }
+    var checkoutCustomerName by remember { mutableStateOf("Umum") }
+    var transactionDate by remember { mutableStateOf(Calendar.getInstance()) }
+    
+    // Cart holds parts sold directly
+    val cartItems = remember { mutableStateListOf<Pair<SparePart, Int>>() }
+    var discountInput by remember { mutableStateOf("0") }
+    var selectedPaymentMethod by remember { mutableStateOf("Tunai") }
+    var selectedPaymentStatus by remember { mutableStateOf(com.example.data.PaymentStatus.LUNAS) }
+    var amountPaidInput by remember { mutableStateOf("") }
+    
+    // Receipt Printing Simulator dialog
+    var showReceiptReceipt by remember { mutableStateOf<Transaction?>(null) }
+    var deleteConfirmType by remember { mutableStateOf<String?>(null) } // "transaction"
+    var itemToDelete by remember { mutableStateOf<Transaction?>(null) }
+    var selectedTransactionDetail by remember { mutableStateOf<Transaction?>(null) }
+    var searchHistoryQuery by remember { mutableStateOf("") }
+
+    val currentUser by viewModel.currentUser.collectAsState()
+    val isUserAdmin = currentUser?.role == "Admin"
+    var showNewTransactionForm by remember { mutableStateOf(false) }
+
+    var serviceFeeInput by remember { mutableStateOf("0") }
+    var otherFeeInput by remember { mutableStateOf("0") }
+    val externalParts = remember { mutableStateListOf<ExternalPart>() }
+    var isEditingBill by remember { mutableStateOf(false) }
+    var showCheckoutConfirmDialog by remember { mutableStateOf(false) }
+    var showDetailPembayaranSheet by remember { mutableStateOf(false) }
+
+    var selectedWarrantyDays by remember { mutableStateOf(0) }
+
+    // If a repair checkout was triggered, pre-fill details!
+    LaunchedEffect(pendingRepair) {
+        if (pendingRepair != null) {
+            checkoutCustomerId = pendingRepair.customerId
+            checkoutCustomerName = pendingRepair.customerName
+            serviceFeeInput = pendingRepair.serviceFee.toInt().toString()
+            otherFeeInput = "0"
+            externalParts.clear()
+            isEditingBill = false
+            selectedWarrantyDays = pendingRepair.warrantyDays
+            showNewTransactionForm = true // Auto-switch to Transaksi Baru when checkout from repair page
+            selectedPaymentStatus = com.example.data.PaymentStatus.LUNAS
+        }
+    }
+
+    // Intercept back button to replace Batal Bayar button
+    BackHandler(enabled = showNewTransactionForm) {
+        if (pendingRepair != null) {
+            onClearPendingRepair()
+        }
+        showNewTransactionForm = false
+    }
+
+    // For transaction history filters:
+    val context = LocalContext.current
+    val calendar = remember { Calendar.getInstance() }
+    var selectedDate by remember { mutableStateOf(calendar.time) }
+    val dateSetListener = DatePickerDialog.OnDateSetListener { _, year, month, dayOfMonth ->
+        calendar.set(Calendar.YEAR, year)
+        calendar.set(Calendar.MONTH, month)
+        calendar.set(Calendar.DAY_OF_MONTH, dayOfMonth)
+        selectedDate = calendar.time
+    }
+    val datePickerDialog = remember {
+        DatePickerDialog(
+            context,
+            dateSetListener,
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    val monthsList = listOf(
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    )
+    val currentCal = remember { Calendar.getInstance() }
+    var selectedMonthIdx by remember { mutableStateOf(currentCal.get(Calendar.MONTH)) }
+    var selectedYear by remember { mutableStateOf(currentCal.get(Calendar.YEAR)) }
+
+    val allTransactions by viewModel.transactions.collectAsState(initial = emptyList())
+    
+    // New Filter & Search Panel States
+    var showFilterDialog by remember { mutableStateOf(false) }
+    
+    // Staging / Temporary States (inside the dialog)
+    var tempSelectedCheckboxes by remember { mutableStateOf(emptySet<String>()) }
+    var tempCreatedByFilter by remember { mutableStateOf("Semua") } // "Semua", "Admin", "Karyawan"
+    var tempSearchQuery by remember { mutableStateOf("") }
+    
+    // Applied States (actually used for filtering)
+    var appliedCheckboxes by remember { mutableStateOf(emptySet<String>()) }
+    var appliedCreatedByFilter by remember { mutableStateOf("Semua") } // "Semua", "Admin", "Karyawan"
+    var appliedSearchQuery by remember { mutableStateOf("") }
+
+    val repairsList by viewModel.repairs.collectAsState(initial = emptyList())
+    val repairMap = remember(repairsList) { repairsList.associateBy { it.id } }
+    val customerMap = remember(customers) { customers.associateBy { it.id } }
+
+    val filteredTransactions = remember(allTransactions, appliedCheckboxes, appliedCreatedByFilter, appliedSearchQuery, repairMap, customerMap) {
+        allTransactions.filter { trans ->
+            // Checkbox Category: Status Pembayaran (Lunas vs Belum Lunas)
+            val matchesStatus = run {
+                val lunasChecked = appliedCheckboxes.contains("Lunas")
+                val belumLunasChecked = appliedCheckboxes.contains("Belum Lunas")
+                if (lunasChecked || belumLunasChecked) {
+                    (lunasChecked && trans.paymentStatus == com.example.data.PaymentStatus.LUNAS) ||
+                    (belumLunasChecked && trans.paymentStatus != com.example.data.PaymentStatus.LUNAS)
+                } else {
+                    true
+                }
+            }
+
+            // Checkbox Category: Metode Pembayaran (Tunai vs Non Tunai)
+            val matchesMethod = run {
+                val tunaiChecked = appliedCheckboxes.contains("Tunai")
+                val nonTunaiChecked = appliedCheckboxes.contains("Non Tunai")
+                if (tunaiChecked || nonTunaiChecked) {
+                    (tunaiChecked && trans.paymentMethod == "Tunai") ||
+                    (nonTunaiChecked && trans.paymentMethod != "Tunai")
+                } else {
+                    true
+                }
+            }
+
+            // Checkbox Category: Diskon (Ada Diskon)
+            val matchesDiscount = run {
+                if (appliedCheckboxes.contains("Ada Diskon")) {
+                    trans.discount > 0.0
+                } else {
+                    true
+                }
+            }
+
+            // Checkbox Category: Dibatalkan (Dibatalkan)
+            val matchesVoided = run {
+                if (appliedCheckboxes.contains("Dibatalkan")) {
+                    trans.isVoided
+                } else {
+                    true
+                }
+            }
+
+            // Combine all checkbox categories with AND logic
+            val matchesCheckboxes = matchesStatus && matchesMethod && matchesDiscount && matchesVoided
+
+            // Dropdown Category: Dibuat Oleh (Admin vs Karyawan)
+            val matchesCreatedBy = when (appliedCreatedByFilter) {
+                "Admin" -> trans.createdBy == "Admin"
+                "Karyawan" -> trans.createdBy == "Karyawan"
+                else -> true
+            }
+
+            // Search Query Category
+            val query = appliedSearchQuery.trim().lowercase()
+            val matchesSearch = if (query.isEmpty()) {
+                true
+            } else {
+                val repair = trans.repairRecordId?.let { repairMap[it] }
+                val customer = trans.customerId?.let { customerMap[it] }
+                
+                val customerNameMatch = trans.customerName.lowercase().contains(query) || 
+                                       repair?.customerName?.lowercase()?.contains(query) == true
+                val deviceModelMatch = repair?.deviceModel?.lowercase()?.contains(query) == true
+                val serviceIdMatch = trans.repairRecordId?.toString() == query || 
+                                     repair?.id?.toString() == query
+                val phoneMatch = repair?.customerPhone?.contains(query) == true || 
+                                 customer?.phone?.contains(query) == true
+                
+                val items = try {
+                    parseReceiptItems(trans.itemsJson)
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                val itemNamesMatch = items.any { it.name.lowercase().contains(query) }
+
+                customerNameMatch || deviceModelMatch || serviceIdMatch || phoneMatch || itemNamesMatch
+            }
+
+            matchesCheckboxes && matchesCreatedBy && matchesSearch
+        }.sortedByDescending { it.timestamp }
+    }
+
+    val groupedTransactions = remember(filteredTransactions) {
+        filteredTransactions.groupBy { trans ->
+            SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("id", "ID")).format(Date(trans.timestamp))
+        }
+    }
+
+    // Calculations
+    val repairCost = if (pendingRepair != null) {
+        val fee = serviceFeeInput.toDoubleOrNull() ?: 0.0
+        val parsedParts = parseUsedParts(pendingRepair.usedPartsJson)
+        val existingPartsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
+        val externalPartsTotal = externalParts.sumOf { it.sellPrice * it.qty }
+        val otherFee = otherFeeInput.toDoubleOrNull() ?: 0.0
+        fee + existingPartsTotal + externalPartsTotal + otherFee
+    } else {
+        0.0
+    }
+    val partsSubtotal = cartItems.sumOf { it.first.sellPrice * it.second }
+    val totalSubtotal = repairCost + partsSubtotal
+    val discount = discountInput.toDoubleOrNull() ?: 0.0
+    val downPayment = if (pendingRepair != null) (pendingRepair.downPayment ?: 0.0) else 0.0
+    val grandTotal = (totalSubtotal - discount - downPayment).coerceAtLeast(0.0)
+    val amountPaid = amountPaidInput.toDoubleOrNull() ?: grandTotal
+    val changeAmount = (amountPaid - grandTotal).coerceAtLeast(0.0)
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (showNewTransactionForm) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { showNewTransactionForm = false },
+                    modifier = Modifier.size(40.dp).testTag("pos_back_button")
+                ) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Kembali")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Kasir POS Terintegrasi",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+
+        // Selected Customer / Direct Customer (B.1)
+        item {
+            var expandedCust by remember { mutableStateOf(false) }
+            Box {
+                AssistChip(
+                    onClick = { expandedCust = true },
+                    label = { Text("Pelanggan: $checkoutCustomerName") },
+                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.testTag("customer_select_chip")
+                )
+                DropdownMenu(expanded = expandedCust, onDismissRequest = { expandedCust = false }) {
+                    DropdownMenuItem(text = { Text("Umum / Guest") }, onClick = {
+                        checkoutCustomerId = null
+                        checkoutCustomerName = "Umum"
+                        expandedCust = false
+                    })
+                    customers.forEach { cust ->
+                        DropdownMenuItem(text = { Text(cust.name) }, onClick = {
+                            checkoutCustomerId = cust.id
+                            checkoutCustomerName = cust.name
+                            expandedCust = false
+                        })
+                    }
+                }
+            }
+        }
+
+        // If paying for a repair, display interactive repair bill card
+        if (pendingRepair != null) {
+            item {
+                var showRepairBillDetail by remember { mutableStateOf(false) }
+                val parsedParts = remember(pendingRepair) { parseUsedParts(pendingRepair.usedPartsJson) }
+                val fee = serviceFeeInput.toDoubleOrNull() ?: 0.0
+                val existingPartsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
+                val externalPartsTotal = externalParts.sumOf { it.sellPrice * it.qty }
+                val otherFee = otherFeeInput.toDoubleOrNull() ?: 0.0
+                val calculatedTotalRepair = fee + existingPartsTotal + externalPartsTotal + otherFee
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    if (!showRepairBillDetail) {
+                        // Collapsed View (B.2)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "ID Servis: ${pendingRepair.serviceId}  ·  ${pendingRepair.deviceModel}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { showRepairBillDetail = true }
+                                ) {
+                                    Text(
+                                        text = viewModel.formatCurrency(calculatedTotalRepair),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "[Lihat Rincian ▾]",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = { onClearPendingRepair() },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text("Batal", color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
+                        // Expanded View
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (isEditingBill) "Sesuaikan Biaya Servis" else "Rincian Biaya Servis HP",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "[Sembunyikan ▴]",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable { showRepairBillDetail = false }
+                                    )
+                                }
+                                Button(
+                                    onClick = { onClearPendingRepair() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text("Batal Bayar Servis", color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            
+                            Divider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                            
+                            // Device & complaint details
+                            Column {
+                                Text("ID Servis: ${pendingRepair.serviceId}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("HP: ${pendingRepair.deviceModel}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("Kerusakan: ${pendingRepair.damageDescription}", fontSize = 12.sp, color = Color.Gray)
+                            }
+                            
+                            Divider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                            
+                            if (!isEditingBill) {
+                                // CONCISE / RINGKAS VIEW
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    // 1. Service Fee
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Biaya Jasa Servis", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(viewModel.formatCurrency(fee), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                
+                                // 2. Spareparts
+                                if (parsedParts.isNotEmpty()) {
+                                    Text("Suku Cadang Terpasang:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                                    parsedParts.forEach { partObj ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("• ${partObj.optString("name")} x${partObj.optInt("qty")}", fontSize = 13.sp, color = Color.DarkGray)
+                                            Text(viewModel.formatCurrency(partObj.optDouble("sellPrice") * partObj.optInt("qty")), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                }
+                                
+                                // 3. External Parts
+                                if (externalParts.isNotEmpty()) {
+                                    Text("Sparepart Dari Toko Lain:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                                    externalParts.forEach { extPart ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("• ${extPart.name} x${extPart.qty} (Part Luar)", fontSize = 13.sp, color = Color.DarkGray)
+                                            Text(viewModel.formatCurrency(extPart.sellPrice * extPart.qty), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                }
+
+                                // 4. Other Fees
+                                if (otherFee > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Biaya Lainnya / Penyesuaian", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(viewModel.formatCurrency(otherFee), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                Divider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
+
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Total Biaya Servis", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                    Text(viewModel.formatCurrency(calculatedTotalRepair), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedButton(
+                                    onClick = { isEditingBill = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Edit / Penyesuaian Harga", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        } else {
+                            // EDITABLE FULL FORM VIEW
+                            // 1. Service Fee (Biaya Jasa Servis) adjustment
+                            Text("1. Biaya Jasa Servis (Bisa Diedit)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedTextField(
+                                value = serviceFeeInput,
+                                onValueChange = { serviceFeeInput = it },
+                                label = { Text("Jasa Servis (IDR)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            
+                            // 2. Spareparts used in the repair
+                            Text("2. Suku Cadang Terpasang", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val parsedParts = remember(pendingRepair) { parseUsedParts(pendingRepair.usedPartsJson) }
+                            if (parsedParts.isEmpty()) {
+                                Text("• Tidak ada sparepart inventaris terpasang", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(start = 8.dp))
+                            } else {
+                                parsedParts.forEach { partObj ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("• ${partObj.optString("name")} x${partObj.optInt("qty")}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(viewModel.formatCurrency(partObj.optDouble("sellPrice") * partObj.optInt("qty")), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            
+                            // 3. External Spareparts (Suku Cadang Toko Lain)
+                            Text("3. Sparepart Dari Toko Lain (Part Luar)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            
+                            if (externalParts.isEmpty()) {
+                                Text("• Belum ada part dari toko lain", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(start = 8.dp))
+                            } else {
+                                externalParts.forEachIndexed { index, extPart ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("• ${extPart.name} x${extPart.qty}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                            Text("Beli: ${viewModel.formatCurrency(extPart.costPrice)} | Jual: ${viewModel.formatCurrency(extPart.sellPrice)}", fontSize = 11.sp, color = Color.Gray)
+                                        }
+                                        IconButton(
+                                            onClick = { externalParts.removeAt(index) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                            
+                            // Input fields to add an external part
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Tambah Suku Cadang Dari Toko Lain", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                    
+                                    var newPartName by remember { mutableStateOf("") }
+                                    var newPartCost by remember { mutableStateOf("") }
+                                    var newPartSell by remember { mutableStateOf("") }
+                                    var newPartQty by remember { mutableStateOf("1") }
+                                    
+                                    OutlinedTextField(
+                                        value = newPartName,
+                                        onValueChange = { newPartName = it },
+                                        label = { Text("Nama Sparepart", fontSize = 11.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = newPartCost,
+                                            onValueChange = { newPartCost = it },
+                                            label = { Text("Harga Beli", fontSize = 11.sp) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        OutlinedTextField(
+                                            value = newPartSell,
+                                            onValueChange = { newPartSell = it },
+                                            label = { Text("Harga Jual", fontSize = 11.sp) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                    }
+                                    
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = newPartQty,
+                                            onValueChange = { newPartQty = it },
+                                            label = { Text("Qty", fontSize = 11.sp) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            modifier = Modifier.width(80.dp),
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        
+                                        Button(
+                                            onClick = {
+                                                val cost = newPartCost.toDoubleOrNull() ?: 0.0
+                                                val sell = newPartSell.toDoubleOrNull() ?: 0.0
+                                                val qty = newPartQty.toIntOrNull() ?: 1
+                                                if (newPartName.isNotEmpty() && sell > 0) {
+                                                    externalParts.add(ExternalPart(newPartName, cost, sell, qty))
+                                                    newPartName = ""
+                                                    newPartCost = ""
+                                                    newPartSell = ""
+                                                    newPartQty = "1"
+                                                } else {
+                                                    Toast.makeText(context, "Lengkapi nama dan harga jual part!", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Tambah", fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            
+                            Divider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                            
+                            // 4. Other Fees / Biaya Lain-lain adjustment
+                            Text("4. Biaya Lainnya / Penyesuaian Harga", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedTextField(
+                                value = otherFeeInput,
+                                onValueChange = { otherFeeInput = it },
+                                label = { Text("Biaya Lainnya / Biaya Jasa Tambahan (IDR)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Button(
+                                onClick = { isEditingBill = false },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = "Simpan", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Selesai & Tampilkan Ringkasan", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Retail Part purchases (B.3)
+        item {
+            var showRetailSearchInput by remember { mutableStateOf(false) }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Tambah Barang Retail (Opsional)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        IconButton(
+                            onClick = { showRetailSearchInput = !showRetailSearchInput },
+                            modifier = Modifier.size(32.dp).testTag("retail_search_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (showRetailSearchInput) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription = "Cari",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    
+                    if (showRetailSearchInput) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        var partSearchQuery by remember { mutableStateOf("") }
+                        OutlinedTextField(
+                            value = partSearchQuery,
+                            onValueChange = { partSearchQuery = it },
+                            placeholder = { Text("Cari barang di inventaris...", fontSize = 12.sp) },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            trailingIcon = {
+                                if (partSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { partSearchQuery = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        )
+                        
+                        if (partSearchQuery.isNotEmpty()) {
+                            val matchedParts = remember(partSearchQuery, parts) {
+                                parts.filter { 
+                                    (it.name.contains(partSearchQuery, ignoreCase = true) ||
+                                    it.sku.contains(partSearchQuery, ignoreCase = true)) &&
+                                    it.stock > 0
+                                }.take(5)
+                            }
+                            
+                            Spacer(modifier = Modifier.height(4.dp))
+                            
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color.White, RoundedCornerShape(8.dp))
+                                .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                                .padding(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (matchedParts.isEmpty()) {
+                                Text("Tidak ada barang cocok atau stok habis.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                            } else {
+                                matchedParts.forEach { part ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                val existing = cartItems.indexOfFirst { it.first.id == part.id }
+                                                if (existing != -1) {
+                                                    val curQty = cartItems[existing].second
+                                                    if (curQty < part.stock) {
+                                                        cartItems[existing] = part to (curQty + 1)
+                                                    }
+                                                } else {
+                                                    cartItems.add(part to 1)
+                                                }
+                                                partSearchQuery = ""
+                                            }
+                                            .padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column {
+                                            Text(part.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                            Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", fontSize = 11.sp, color = Color.Gray)
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Default.AddCircle, 
+                                            contentDescription = "Tambah", 
+                                            tint = MaterialTheme.colorScheme.primary, 
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+        if (cartItems.isNotEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Keranjang Belanja Direct:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        cartItems.forEach { (part, qty) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(part.name, modifier = Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = {
+                                        val idx = cartItems.indexOfFirst { it.first.id == part.id }
+                                        if (qty > 1) {
+                                            cartItems[idx] = part to (qty - 1)
+                                        } else {
+                                            cartItems.removeAt(idx)
+                                        }
+                                    }) { Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                    Text("$qty", fontWeight = FontWeight.Bold)
+                                    IconButton(onClick = {
+                                        val idx = cartItems.indexOfFirst { it.first.id == part.id }
+                                        if (qty < part.stock) {
+                                            cartItems[idx] = part to (qty + 1)
+                                        }
+                                    }) { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                }
+                                Text(viewModel.formatCurrency(part.sellPrice * qty), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "GRAND TOTAL:",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "[Detail Pembayaran ▾]",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clickable { showDetailPembayaranSheet = true }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("detail_pembayaran_toggle")
+                            )
+                            if (amountPaid > grandTotal) {
+                                Text(
+                                    text = "Kembali: ${viewModel.formatCurrency(changeAmount)}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                        Text(
+                            text = viewModel.formatCurrency(grandTotal),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            if (grandTotal <= 0 && cartItems.isEmpty() && pendingRepair == null) return@Button
+                            if (selectedPaymentStatus != com.example.data.PaymentStatus.BON_PIUTANG && amountPaid < grandTotal) {
+                                Toast.makeText(context, "Kurang bayar Rp ${(grandTotal - amountPaid).toInt()}", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
+                            transactionDate = Calendar.getInstance()
+                            showCheckoutConfirmDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("checkout_btn"),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("BAYAR", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                }
+            }
+        } else {
+        // History View (Default for all roles)
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+            // 1. Filters selector card
+            item {
+                val activeFilterCount = appliedCheckboxes.size + 
+                        (if (appliedCreatedByFilter != "Semua") 1 else 0) + 
+                        (if (appliedSearchQuery.isNotEmpty()) 1 else 0)
+                
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Riwayat Transaksi",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    
+                    Box(modifier = Modifier.padding(end = 4.dp)) {
+                        IconButton(
+                            onClick = {
+                                // Sync temp state with applied state before opening
+                                tempSelectedCheckboxes = appliedCheckboxes
+                                tempCreatedByFilter = appliedCreatedByFilter
+                                tempSearchQuery = appliedSearchQuery
+                                showFilterDialog = true
+                            },
+                            modifier = Modifier.testTag("filter_funnel_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FilterList,
+                                contentDescription = "Filter",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (activeFilterCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 4.dp, end = 4.dp)
+                                    .size(16.dp)
+                                    .background(MaterialTheme.colorScheme.error, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = activeFilterCount.toString(),
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Filter dialog rendering
+                if (showFilterDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showFilterDialog = false },
+                        title = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Filter & Cari Riwayat", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                IconButton(onClick = { showFilterDialog = false }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Tutup")
+                                }
+                            }
+                        },
+                        text = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Text("Kategori Filter", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                
+                                val checkboxOptions = listOf("Lunas", "Belum Lunas", "Tunai", "Non Tunai", "Ada Diskon", "Dibatalkan")
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    checkboxOptions.forEach { option ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    tempSelectedCheckboxes = if (tempSelectedCheckboxes.contains(option)) {
+                                                        tempSelectedCheckboxes - option
+                                                    } else {
+                                                        tempSelectedCheckboxes + option
+                                                    }
+                                                }
+                                                .padding(vertical = 4.dp)
+                                        ) {
+                                            Checkbox(
+                                                checked = tempSelectedCheckboxes.contains(option),
+                                                onCheckedChange = { checked ->
+                                                    tempSelectedCheckboxes = if (checked) {
+                                                        tempSelectedCheckboxes + option
+                                                    } else {
+                                                        tempSelectedCheckboxes - option
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("filter_cb_${option.replace(" ", "_").lowercase()}")
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(text = option, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                }
+
+                                Divider()
+
+                                Text("Dibuat Oleh", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                var dropdownExpanded by remember { mutableStateOf(false) }
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { dropdownExpanded = true },
+                                        modifier = Modifier.fillMaxWidth().testTag("filter_created_by_dropdown"),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(tempCreatedByFilter, style = MaterialTheme.typography.bodyMedium)
+                                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = dropdownExpanded,
+                                        onDismissRequest = { dropdownExpanded = false }
+                                    ) {
+                                        listOf("Semua", "Admin", "Karyawan").forEach { option ->
+                                            DropdownMenuItem(
+                                                text = { Text(option) },
+                                                onClick = {
+                                                    tempCreatedByFilter = option
+                                                    dropdownExpanded = false
+                                                },
+                                                modifier = Modifier.testTag("filter_created_by_item_${option.lowercase()}")
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Divider()
+
+                                Text("Kata Kunci Pencarian", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                OutlinedTextField(
+                                    value = tempSearchQuery,
+                                    onValueChange = { tempSearchQuery = it },
+                                    placeholder = { Text("Cari nama, unit, ID servis, no HP...", fontSize = 13.sp) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(8.dp),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = {
+                                            appliedCheckboxes = tempSelectedCheckboxes
+                                            appliedCreatedByFilter = tempCreatedByFilter
+                                            appliedSearchQuery = tempSearchQuery
+                                            showFilterDialog = false
+                                        }
+                                    ),
+                                    modifier = Modifier.fillMaxWidth().testTag("filter_search_field")
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    appliedCheckboxes = tempSelectedCheckboxes
+                                    appliedCreatedByFilter = tempCreatedByFilter
+                                    appliedSearchQuery = tempSearchQuery
+                                    showFilterDialog = false
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("filter_apply_button")
+                            ) {
+                                Text("Terapkan")
+                            }
+                        },
+                        dismissButton = {
+                            OutlinedButton(
+                                onClick = {
+                                    tempSelectedCheckboxes = emptySet()
+                                    tempCreatedByFilter = "Semua"
+                                    tempSearchQuery = ""
+                                    appliedCheckboxes = emptySet()
+                                    appliedCreatedByFilter = "Semua"
+                                    appliedSearchQuery = ""
+                                    showFilterDialog = false
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("filter_reset_button")
+                            ) {
+                                Text("Reset")
+                            }
+                        }
+                    )
+                }
+            }
+            
+            // 2. Stats summary card
+            val activeFilteredTransactions = filteredTransactions.filter { !it.isVoided }
+            val totalFilteredSales = activeFilteredTransactions.sumOf { it.grandTotal }
+            val countFilteredSales = activeFilteredTransactions.size
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Ringkasan Filter",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (appliedCheckboxes.isEmpty() && appliedCreatedByFilter == "Semua" && appliedSearchQuery.isEmpty()) {
+                                    "Semua Transaksi Tersimpan"
+                                } else {
+                                    val parts = mutableListOf<String>()
+                                    if (appliedCheckboxes.isNotEmpty()) {
+                                        parts.add(appliedCheckboxes.joinToString(", "))
+                                    }
+                                    if (appliedCreatedByFilter != "Semua") {
+                                        parts.add("Oleh $appliedCreatedByFilter")
+                                    }
+                                    if (appliedSearchQuery.isNotEmpty()) {
+                                        parts.add("\"$appliedSearchQuery\"")
+                                    }
+                                    parts.joinToString(" · ")
+                                },
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "$countFilteredSales Transaksi",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            if (isUserAdmin) {
+                                Text(
+                                    text = viewModel.formatCurrency(totalFilteredSales),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // 3. Transactions List
+            if (filteredTransactions.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Tidak ada riwayat transaksi pada periode ini.", color = Color.Gray, fontSize = 13.sp)
+                    }
+                }
+            } else {
+                groupedTransactions.forEach { (dateStr, transList) ->
+                    // Date Separator Header
+                    item(key = "header_$dateStr") {
+                        val activeTrans = transList.filter { !it.isVoided }
+                        val transactionCount = activeTrans.size
+                        val totalSalesAmount = activeTrans.sumOf { it.grandTotal }
+                        val formattedTotal = viewModel.formatCurrency(totalSalesAmount)
+                        
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 16.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isUserAdmin) {
+                                    "$dateStr  ·  $transactionCount transaksi  ·  $formattedTotal"
+                                } else {
+                                    "$dateStr  ·  $transactionCount transaksi"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 12.sp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                thickness = 1.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // Simple Card Items
+                    items(transList, key = { it.id }) { trans ->
+                        val isVoided = trans.isVoided
+                        val items = remember(trans.itemsJson) { parseReceiptItems(trans.itemsJson) }
+                        
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedTransactionDetail = trans }
+                                .testTag("transaction_item_${trans.id}"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Icon indicating service vs product
+                                val hasService = items.any { it.itemType.equals("Service", ignoreCase = true) || it.name.lowercase().contains("service") || it.name.lowercase().contains("jasa") }
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(
+                                            color = if (isVoided) Color.LightGray.copy(alpha = 0.2f)
+                                                    else if (hasService) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                                    else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isVoided) Icons.Default.Block
+                                                      else if (hasService) Icons.Default.Build
+                                                      else Icons.Default.ShoppingBag,
+                                        contentDescription = null,
+                                        tint = if (isVoided) Color.Gray
+                                               else if (hasService) MaterialTheme.colorScheme.onPrimaryContainer
+                                               else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = trans.invoiceNumber,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = if (isVoided) Color.Gray else MaterialTheme.colorScheme.primary,
+                                            style = if (isVoided) androidx.compose.ui.text.TextStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) else androidx.compose.ui.text.TextStyle.Default
+                                        )
+                                        if (isUserAdmin) {
+                                            Text(
+                                                text = viewModel.formatCurrency(trans.grandTotal),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = if (isVoided) Color.Gray else Color.Black,
+                                                style = if (isVoided) androidx.compose.ui.text.TextStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) else androidx.compose.ui.text.TextStyle.Default
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(2.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = buildAnnotatedString {
+                                                append("Pelanggan: ")
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = Color.Black)) {
+                                                    append(trans.customerName)
+                                                }
+                                            },
+                                            fontSize = 11.sp,
+                                            color = Color.Gray,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        if (isVoided) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .background(
+                                                        color = MaterialTheme.colorScheme.errorContainer,
+                                                        shape = RoundedCornerShape(4.dp)
+                                                    )
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Dibatalkan",
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = trans.paymentMethod,
+                                                fontSize = 10.sp,
+                                                color = Color.DarkGray,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(2.dp))
+
+                                    // HP model serviced / goods sold
+                                    val itemsSummary = items.joinToString { it.name }
+                                    Text(
+                                        text = itemsSummary,
+                                        fontSize = 11.sp,
+                                        color = Color.Gray,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                FloatingActionButton(
+                    onClick = { showNewTransactionForm = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(24.dp)
+                        .testTag("new_transaction_fab"),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Transaksi Baru")
+                }
+            }
+        }
+    }
+
+    // B.4 Dialog for "Detail Pembayaran"
+    if (showDetailPembayaranSheet) {
+        Dialog(
+            onDismissRequest = { showDetailPembayaranSheet = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(24.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Detail Pembayaran",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        IconButton(onClick = { showDetailPembayaranSheet = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Tutup")
+                        }
+                    }
+                    
+                    Divider()
+                    
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Subtotal Pembayaran:", fontWeight = FontWeight.SemiBold)
+                        Text(viewModel.formatCurrency(totalSubtotal), fontWeight = FontWeight.Bold)
+                    }
+
+                    if (pendingRepair != null && (pendingRepair.downPayment ?: 0.0) > 0.0) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Uang Muka / DP Terbayar:", fontWeight = FontWeight.SemiBold)
+                            Text("- " + viewModel.formatCurrency(pendingRepair.downPayment ?: 0.0), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = discountInput,
+                        onValueChange = { discountInput = it },
+                        label = { Text("Potongan Harga / Diskon (Rp)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    Divider()
+
+                    Text("Metode Pembayaran", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("Tunai", "Transfer", "E-Wallet", "Kartu").forEach { method ->
+                            FilterChip(
+                                selected = selectedPaymentMethod == method,
+                                onClick = { selectedPaymentMethod = method },
+                                label = { Text(method) }
+                            )
+                        }
+                    }
+
+                    Text("Status Pembayaran", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(com.example.data.PaymentStatus.LUNAS, com.example.data.PaymentStatus.BON_PIUTANG).forEach { status ->
+                            val label = if (status == com.example.data.PaymentStatus.LUNAS) "Lunas" else "Piutang / Bon"
+                            FilterChip(
+                                selected = selectedPaymentStatus == status,
+                                onClick = { selectedPaymentStatus = status },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = amountPaidInput,
+                        onValueChange = { amountPaidInput = it },
+                        label = { Text("Jumlah Bayar Tunai (Rp) - Kosongkan jika pas") },
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    if (amountPaid > grandTotal) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Uang Kembali:", fontWeight = FontWeight.SemiBold)
+                            Text(viewModel.formatCurrency(changeAmount), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+
+                    if (pendingRepair != null) {
+                        Divider()
+                        Text(
+                            text = "Set Garansi Manual (Hari):",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(0, 3, 7, 14, 30).forEach { days ->
+                                val selected = selectedWarrantyDays == days
+                                Button(
+                                    onClick = { selectedWarrantyDays = days },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (selected) MaterialTheme.colorScheme.primary else Color(0xFFF1F5F9),
+                                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else Color.DarkGray
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f).testTag("cashier_warranty_button_$days"),
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Text(if (days == 0) "Tanpa" else "$days Hari", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    Button(
+                        onClick = { showDetailPembayaranSheet = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Terapkan & Tutup", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Confirmation Dialog for Cashier Payment
+    if (showCheckoutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showCheckoutConfirmDialog = false },
+            title = {
+                Text(
+                    text = "Konfirmasi Pembayaran",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Apakah Anda yakin ingin memproses transaksi ini?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.Gray
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "TOTAL BELANJA",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = viewModel.formatCurrency(grandTotal),
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Metode Pembayaran:")
+                        Text(selectedPaymentMethod)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Jumlah Bayar:")
+                        Text(viewModel.formatCurrency(amountPaid))
+                    }
+                    if (amountPaid > grandTotal) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Kembalian:", color = MaterialTheme.colorScheme.error)
+                            Text(viewModel.formatCurrency(changeAmount), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    val isEditDateEnabled by viewModel.isEditTransactionDateEnabled.collectAsState()
+                    if (isEditDateEnabled) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        HorizontalDivider(color = Color(0xFFF1F5F0))
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Tanggal & Waktu Transaksi:", fontSize = 12.sp, color = Color.Gray)
+                        
+                        val context = LocalContext.current
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val currentYear = transactionDate.get(Calendar.YEAR)
+                                    val currentMonth = transactionDate.get(Calendar.MONTH)
+                                    val currentDay = transactionDate.get(Calendar.DAY_OF_MONTH)
+                                    
+                                    DatePickerDialog(
+                                        context,
+                                        { _, year, month, dayOfMonth ->
+                                            transactionDate.set(Calendar.YEAR, year)
+                                            transactionDate.set(Calendar.MONTH, month)
+                                            transactionDate.set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                                            
+                                            val currentHour = transactionDate.get(Calendar.HOUR_OF_DAY)
+                                            val currentMinute = transactionDate.get(Calendar.MINUTE)
+                                            
+                                            android.app.TimePickerDialog(
+                                                context,
+                                                { _, hourOfDay, minute ->
+                                                    transactionDate.set(Calendar.HOUR_OF_DAY, hourOfDay)
+                                                    transactionDate.set(Calendar.MINUTE, minute)
+                                                    // Force recomposition
+                                                    transactionDate = Calendar.getInstance().apply { timeInMillis = transactionDate.timeInMillis }
+                                                },
+                                                currentHour,
+                                                currentMinute,
+                                                true
+                                            ).show()
+                                        },
+                                        currentYear,
+                                        currentMonth,
+                                        currentDay
+                                    ).show()
+                                }
+                                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = SimpleDateFormat("dd MMMM yyyy, HH:mm", Locale("id", "ID")).format(transactionDate.time),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = "Ubah Tanggal",
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showCheckoutConfirmDialog = false
+                        
+                        // Serialize items in transaction
+                        val itemsArray = JSONArray()
+                        if (pendingRepair != null) {
+                            // 1. Service Fee (Biaya Jasa Servis)
+                            val finalServiceFee = serviceFeeInput.toDoubleOrNull() ?: 0.0
+                            val feeObj = JSONObject()
+                            feeObj.put("name", "Jasa Servis (${pendingRepair.deviceModel})")
+                            feeObj.put("qty", 1)
+                            feeObj.put("price", finalServiceFee)
+                            feeObj.put("costPrice", 0.0)
+                            feeObj.put("itemType", "service")
+                            itemsArray.put(feeObj)
+                            
+                            // 2. Existing Spareparts
+                            val parsedParts = parseUsedParts(pendingRepair.usedPartsJson)
+                            parsedParts.forEach { partObj ->
+                                val pObj = JSONObject()
+                                pObj.put("name", "Sparepart: ${partObj.optString("name")}")
+                                pObj.put("qty", partObj.optInt("qty", 1))
+                                pObj.put("price", partObj.optDouble("sellPrice", 0.0))
+                                val pCost = partObj.optDouble("costPrice", 0.0)
+                                pObj.put("costPrice", pCost)
+                                pObj.put("itemType", "sparepart")
+                                itemsArray.put(pObj)
+                            }
+                            
+                            // 3. External Spareparts
+                            externalParts.forEach { extPart ->
+                                val pObj = JSONObject()
+                                pObj.put("name", "Sparepart Toko Lain: ${extPart.name}")
+                                pObj.put("qty", extPart.qty)
+                                pObj.put("price", extPart.sellPrice)
+                                pObj.put("costPrice", extPart.costPrice)
+                                pObj.put("itemType", "external_sparepart")
+                                itemsArray.put(pObj)
+                            }
+                            
+                            // 4. Other Fees
+                            val otherFee = otherFeeInput.toDoubleOrNull() ?: 0.0
+                            if (otherFee > 0) {
+                                val otherObj = JSONObject()
+                                otherObj.put("name", "Biaya Lainnya")
+                                otherObj.put("qty", 1)
+                                otherObj.put("price", otherFee)
+                                otherObj.put("costPrice", 0.0)
+                                otherObj.put("itemType", "other")
+                                itemsArray.put(otherObj)
+                            }
+                        }
+                        cartItems.forEach { (part, qty) ->
+                            val obj = JSONObject()
+                            obj.put("name", part.name)
+                            obj.put("qty", qty)
+                            obj.put("price", part.sellPrice)
+                            obj.put("costPrice", part.costPrice)
+                            obj.put("itemType", "retail")
+                            itemsArray.put(obj)
+                        }
+
+                        val isEditDateEnabled = viewModel.isEditTransactionDateEnabled.value
+                        val customTimestamp = if (isEditDateEnabled) transactionDate.timeInMillis else null
+
+                        val finalUsedPartsArray = JSONArray()
+                        if (pendingRepair != null) {
+                            val parsedParts = parseUsedParts(pendingRepair.usedPartsJson)
+                            parsedParts.forEach { finalUsedPartsArray.put(it) }
+                            externalParts.forEach { extPart ->
+                                val obj = JSONObject()
+                                obj.put("partId", 0)
+                                obj.put("name", "${extPart.name} (Toko Lain)")
+                                obj.put("qty", extPart.qty)
+                                obj.put("sellPrice", extPart.sellPrice)
+                                obj.put("costPrice", extPart.costPrice)
+                                obj.put("isExternal", true)
+                                finalUsedPartsArray.put(obj)
+                            }
+                        }
+
+                        val finalServiceFee = serviceFeeInput.toDoubleOrNull() ?: 0.0
+                        val parsedParts = if (pendingRepair != null) parseUsedParts(pendingRepair.usedPartsJson) else emptyList()
+                        val existingPartsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
+                        val externalPartsTotal = externalParts.sumOf { extPart -> extPart.sellPrice * extPart.qty }
+                        val otherFee = otherFeeInput.toDoubleOrNull() ?: 0.0
+                        val totalPartsAndOther = existingPartsTotal + externalPartsTotal + otherFee
+                        val finalRepairTotal = finalServiceFee + totalPartsAndOther
+
+                        val cartItemsToPass = cartItems.map { it.first.id to it.second }
+
+                        coroutineScope.launch {
+                            try {
+                                val savedTransaction = viewModel.checkoutTransaction(
+                                    repairRecordId = pendingRepair?.id,
+                                    customerId = checkoutCustomerId,
+                                    customerName = checkoutCustomerName,
+                                    discount = discount,
+                                    paymentMethod = selectedPaymentMethod,
+                                    paidAmount = amountPaid,
+                                    changeAmount = changeAmount,
+                                    itemsJson = itemsArray.toString(),
+                                    usedPartsJson = if (pendingRepair != null) finalUsedPartsArray.toString() else null,
+                                    usedPartsPrice = if (pendingRepair != null) totalPartsAndOther else null,
+                                    adjustedServiceFee = if (pendingRepair != null) finalServiceFee else null,
+                                    adjustedTotalPrice = if (pendingRepair != null) finalRepairTotal else null,
+                                    warrantyDays = selectedWarrantyDays,
+                                    customTimestamp = customTimestamp,
+                                    paymentStatus = selectedPaymentStatus,
+                                    cartItems = cartItemsToPass
+                                )
+
+                                // Clean cart and state
+                                cartItems.clear()
+                                discountInput = "0"
+                                amountPaidInput = ""
+                                serviceFeeInput = "0"
+                                otherFeeInput = "0"
+                                externalParts.clear()
+                                selectedPaymentStatus = com.example.data.PaymentStatus.LUNAS
+                                onClearPendingRepair()
+
+                                // Set to show receipt simulator and show success Toast!
+                                Toast.makeText(context, "Pembayaran berhasil diproses", Toast.LENGTH_LONG).show()
+                                showReceiptReceipt = savedTransaction
+                            } catch (e: Exception) {
+                                Toast.makeText(context, e.message ?: "Terjadi kesalahan pembayaran", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Ya, Proses")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showCheckoutConfirmDialog = false },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    // Receipt Dialog     if (showReceiptReceipt != null) {
+        val receipt = showReceiptReceipt!!
+        val formatCurrencyWithRole = { value: Double ->
+            if (isUserAdmin) viewModel.formatCurrency(value) else "Rp **.***"
+        }
+        val shopNameVal by viewModel.shopName.collectAsState()
+        val shopAddressVal by viewModel.shopAddress.collectAsState()
+        val shopPhoneVal by viewModel.shopPhone.collectAsState()
+        val shopFooterVal by viewModel.shopFooter.collectAsState()
+        Dialog(
+            onDismissRequest = { showReceiptReceipt = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(shopNameVal.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.Black, textAlign = TextAlign.Center)
+                    Text(shopAddressVal, fontSize = 12.sp, color = Color.DarkGray, textAlign = TextAlign.Center)
+                    Text("Telp/WA: $shopPhoneVal", fontSize = 12.sp, color = Color.DarkGray, textAlign = TextAlign.Center)
+                    
+                    Spacer(modifier = Modifier.height(12.dp))
+                    DashedDivider()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    Text("Struk Pembayaran / Nota", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Black)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("No Nota:", fontSize = 11.sp, color = Color.Black)
+                        Text(receipt.invoiceNumber, fontSize = 11.sp, color = Color.Black)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Pelanggan:", fontSize = 11.sp, color = Color.Black)
+                        Text(receipt.customerName, fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Metode:", fontSize = 11.sp, color = Color.Black)
+                        Text(receipt.paymentMethod, fontSize = 11.sp, color = Color.Black)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Dibuat Oleh:", fontSize = 11.sp, color = Color.Black)
+                        Text(viewModel.currentUser.value?.name ?: "System", fontSize = 11.sp, color = Color.Black)
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DashedDivider()
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Parse & List Items
+                    val parsedItems = remember(receipt.itemsJson) { parseReceiptItems(receipt.itemsJson) }
+                    parsedItems.forEach { item ->
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(item.name, fontSize = 12.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("${item.qty} x ${formatCurrencyWithRole(item.price)}", fontSize = 11.sp, color = Color.DarkGray)
+                                Text(formatCurrencyWithRole(item.price * item.qty), fontSize = 12.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    DashedDivider()
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Subtotal:", fontSize = 12.sp, color = Color.Black)
+                        Text(formatCurrencyWithRole(receipt.subtotal), fontSize = 12.sp, color = Color.Black)
+                    }
+                    if (receipt.discount > 0) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Diskon:", fontSize = 12.sp, color = Color.Black)
+                            Text("- ${formatCurrencyWithRole(receipt.discount)}", fontSize = 12.sp, color = Color.Red)
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Total Bayar:", fontSize = 14.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text(formatCurrencyWithRole(receipt.grandTotal), fontSize = 14.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Tunai/Dibayar:", fontSize = 12.sp, color = Color.Black)
+                        Text(formatCurrencyWithRole(receipt.paidAmount), fontSize = 12.sp, color = Color.Black)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Kembalian:", fontSize = 12.sp, color = Color.Black)
+                        Text(formatCurrencyWithRole(receipt.changeAmount), fontSize = 12.sp, color = Color.Black)
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(shopFooterVal, fontSize = 11.sp, color = Color.DarkGray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Text("Barang yang sudah diservis digaransi 1 bulan.", fontSize = 10.sp, color = Color.Gray, textAlign = TextAlign.Center)
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { saveReceiptToGallery(context, receipt, viewModel) },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.5f)
+                        ) {
+                            Icon(Icons.Default.Save, contentDescription = "Simpan Galeri", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Simpan Galeri", fontSize = 11.sp, maxLines = 1)
+                        }
+                        
+                        Button(
+                            onClick = { shareReceiptText(context, receipt, viewModel) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = "Bagikan", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Bagikan", fontSize = 11.sp, color = Color.White, maxLines = 1)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    OutlinedButton(
+                        onClick = { showReceiptReceipt = null }, 
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Selesai & Tutup")
+                    }
+                }
+            }
+        }
+    }
+
+    if (selectedTransactionDetail != null) {
+        val trans = selectedTransactionDetail!!
+        val formatCurrencyWithRole = { value: Double ->
+            if (isUserAdmin) viewModel.formatCurrency(value) else "Rp **.***"
+        }
+        var isEditing by remember(trans) { mutableStateOf(false) }
+        var editCustomerName by remember(trans) { mutableStateOf(trans.customerName) }
+        var editPaymentMethod by remember(trans) { mutableStateOf(trans.paymentMethod) }
+        var editPaymentStatus by remember(trans) { mutableStateOf(trans.paymentStatus) }
+        var editDiscount by remember(trans) { mutableStateOf(trans.discount.toString()) }
+        var editPaidAmount by remember(trans) { mutableStateOf(trans.paidAmount.toString()) }
+
+        var expandedMethod by remember { mutableStateOf(false) }
+        var expandedStatus by remember { mutableStateOf(false) }
+
+        val paymentMethods = listOf("Tunai", "Transfer", "E-Wallet", "Kartu")
+
+        AlertDialog(
+            onDismissRequest = { selectedTransactionDetail = null },
+            title = {
+                Text(
+                    text = "Detail Transaksi",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Invoice info
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(text = "Invoice", fontSize = 11.sp, color = Color.Gray)
+                            Text(
+                                text = trans.invoiceNumber,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (trans.isVoided) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFDE8E8))
+                            ) {
+                                Text(
+                                    text = "BATAL / VOID",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFF9B1C1C)
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
+
+                    // Date & Time
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(text = "Waktu Transaksi", fontSize = 11.sp, color = Color.Gray)
+                            Text(
+                                text = SimpleDateFormat("dd MMMM yyyy, HH:mm", Locale("id", "ID")).format(Date(trans.timestamp)),
+                                fontSize = 12.sp,
+                                color = Color.Black
+                            )
+                        }
+                    }
+
+                    // Editable Fields (if Admin + isEditing)
+                    if (isEditing) {
+                        // Customer Name Input
+                        OutlinedTextField(
+                            value = editCustomerName,
+                            onValueChange = { editCustomerName = it },
+                            label = { Text("Nama Pelanggan") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            singleLine = true
+                        )
+
+                        // Payment Method Dropdown
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = editPaymentMethod,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Metode Pembayaran") },
+                                trailingIcon = {
+                                    IconButton(onClick = { expandedMethod = true }) {
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            DropdownMenu(
+                                expanded = expandedMethod,
+                                onDismissRequest = { expandedMethod = false },
+                                modifier = Modifier.fillMaxWidth(0.7f)
+                            ) {
+                                paymentMethods.forEach { method ->
+                                    DropdownMenuItem(
+                                        text = { Text(method) },
+                                        onClick = {
+                                            editPaymentMethod = method
+                                            expandedMethod = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Payment Status Dropdown
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            val statusLabel = when (editPaymentStatus) {
+                                com.example.data.PaymentStatus.LUNAS -> "Lunas"
+                                com.example.data.PaymentStatus.BON_PIUTANG -> "Piutang / Bon"
+                                com.example.data.PaymentStatus.DP_SEBAGIAN -> "DP Sebagian"
+                            }
+                            OutlinedTextField(
+                                value = statusLabel,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Status Pembayaran") },
+                                trailingIcon = {
+                                    IconButton(onClick = { expandedStatus = true }) {
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            DropdownMenu(
+                                expanded = expandedStatus,
+                                onDismissRequest = { expandedStatus = false },
+                                modifier = Modifier.fillMaxWidth(0.7f)
+                            ) {
+                                listOf(
+                                    com.example.data.PaymentStatus.LUNAS,
+                                    com.example.data.PaymentStatus.BON_PIUTANG,
+                                    com.example.data.PaymentStatus.DP_SEBAGIAN
+                                ).forEach { status ->
+                                    val lbl = when (status) {
+                                        com.example.data.PaymentStatus.LUNAS -> "Lunas"
+                                        com.example.data.PaymentStatus.BON_PIUTANG -> "Piutang / Bon"
+                                        com.example.data.PaymentStatus.DP_SEBAGIAN -> "DP Sebagian"
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(lbl) },
+                                        onClick = {
+                                            editPaymentStatus = status
+                                            expandedStatus = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Discount Input
+                        OutlinedTextField(
+                            value = editDiscount,
+                            onValueChange = { editDiscount = it },
+                            label = { Text("Diskon (Rp)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            singleLine = true
+                        )
+
+                        // Paid Amount Input
+                        OutlinedTextField(
+                            value = editPaidAmount,
+                            onValueChange = { editPaidAmount = it },
+                            label = { Text("Jumlah Bayar (Rp)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            singleLine = true
+                        )
+
+                    } else {
+                        // Display Read-only properties
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text(text = "Nama Pelanggan", fontSize = 11.sp, color = Color.Gray)
+                                Text(text = trans.customerName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(text = "Metode / Status", fontSize = 11.sp, color = Color.Gray)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = trans.paymentMethod,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.DarkGray
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    val statusText = when (trans.paymentStatus) {
+                                        com.example.data.PaymentStatus.LUNAS -> "Lunas"
+                                        com.example.data.PaymentStatus.BON_PIUTANG -> "Piutang"
+                                        com.example.data.PaymentStatus.DP_SEBAGIAN -> "DP"
+                                    }
+                                    Card(
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (trans.paymentStatus == com.example.data.PaymentStatus.LUNAS) Color(0xFFE2F0D9) else Color(0xFFFFF2CC)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = statusText.uppercase(),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.DarkGray
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        // Items list summary
+                        Text(text = "Daftar Item / Jasa:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        val items = remember(trans.itemsJson) { parseReceiptItems(trans.itemsJson) }
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items.forEach { item ->
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${item.qty}x ${item.name}", fontSize = 12.sp, color = Color.DarkGray, modifier = Modifier.weight(1f))
+                                        Text(formatCurrencyWithRole(item.price * item.qty), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Financial Summary
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Subtotal:", fontSize = 12.sp, color = Color.Gray)
+                                Text(formatCurrencyWithRole(trans.subtotal), fontSize = 12.sp, color = Color.Black)
+                            }
+                            if (trans.discount > 0) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Diskon:", fontSize = 12.sp, color = Color.Gray)
+                                    Text("-${formatCurrencyWithRole(trans.discount)}", fontSize = 12.sp, color = Color.Red)
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Total:", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text(
+                                    text = formatCurrencyWithRole(trans.grandTotal),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Dibayar:", fontSize = 12.sp, color = Color.Gray)
+                                Text(formatCurrencyWithRole(trans.paidAmount), fontSize = 12.sp, color = Color.Black)
+                            }
+                            if (trans.changeAmount > 0) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Kembalian:", fontSize = 12.sp, color = Color.Gray)
+                                    Text(formatCurrencyWithRole(trans.changeAmount), fontSize = 12.sp, color = Color.Black)
+                                }
+                            }
+                        }
+                    }
+
+                    if (trans.isVoided && !trans.voidReason.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFDE8E8)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text("Alasan Void/Batal:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF9B1C1C))
+                                Text(text = trans.voidReason, fontSize = 11.sp, color = Color(0xFF9B1C1C))
+                                Text(text = "Oleh: ${trans.voidedBy ?: "Admin"}", fontSize = 10.sp, color = Color.Gray)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isEditing) {
+                        // Save Edit
+                        Button(
+                            onClick = {
+                                val parsedDiscount = editDiscount.toDoubleOrNull() ?: 0.0
+                                val parsedPaid = editPaidAmount.toDoubleOrNull() ?: 0.0
+                                val newTotal = (trans.subtotal - parsedDiscount).coerceAtLeast(0.0)
+                                val newChange = (parsedPaid - newTotal).coerceAtLeast(0.0)
+                                val updated = trans.copy(
+                                    customerName = editCustomerName,
+                                    paymentMethod = editPaymentMethod,
+                                    paymentStatus = editPaymentStatus,
+                                    discount = parsedDiscount,
+                                    grandTotal = newTotal,
+                                    paidAmount = parsedPaid,
+                                    changeAmount = newChange
+                                )
+                                viewModel.updateTransaction(updated)
+                                isEditing = false
+                                selectedTransactionDetail = null
+                                Toast.makeText(context, "Transaksi berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Simpan")
+                        }
+
+                        OutlinedButton(
+                            onClick = { isEditing = false },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Batal")
+                        }
+                    } else {
+                        // Show Receipt Button (Struk)
+                        Button(
+                            onClick = {
+                                showReceiptReceipt = trans
+                                selectedTransactionDetail = null
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                            modifier = Modifier.weight(1.3f)
+                        ) {
+                            Icon(Icons.Default.Receipt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Struk", fontSize = 12.sp, maxLines = 1)
+                        }
+
+                        // Edit Button (Admin Only)
+                        if (isUserAdmin) {
+                            Button(
+                                onClick = { isEditing = true },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Edit", fontSize = 12.sp)
+                            }
+
+                            // Void/Delete Button (Admin Only, if not voided)
+                            if (!trans.isVoided) {
+                                Button(
+                                    onClick = {
+                                        itemToDelete = trans
+                                        deleteConfirmType = "transaction"
+                                        selectedTransactionDetail = null
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Batal", fontSize = 12.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                if (!isEditing) {
+                    TextButton(onClick = { selectedTransactionDetail = null }) {
+                        Text("Tutup")
+                    }
+                }
+            }
+        )
+    }
+
+    if (deleteConfirmType == "transaction" && itemToDelete != null) {
+        val trans = itemToDelete!!
+        var voidReasonInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = {
+                deleteConfirmType = null
+                itemToDelete = null
+                voidReasonInput = ""
+            },
+            title = { Text("Batalkan/Hapus Transaksi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Apakah Anda yakin ingin membatalkan/menghapus transaksi dengan Invoice ${trans.invoiceNumber} sebesar ${viewModel.formatCurrency(trans.grandTotal)}? Tindakan ini akan mengembalikan stok barang yang terjual.")
+                    OutlinedTextField(
+                        value = voidReasonInput,
+                        onValueChange = { voidReasonInput = it },
+                        label = { Text("Alasan Pembatalan (Wajib)") },
+                        placeholder = { Text("Contoh: Salah input barang / pelanggan batal") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (voidReasonInput.trim().isEmpty()) {
+                            Toast.makeText(context, "Alasan pembatalan wajib diisi!", Toast.LENGTH_SHORT).show()
+                            return@TextButton
+                        }
+                        viewModel.deleteTransaction(trans, voidReasonInput.trim())
+                        deleteConfirmType = null
+                        itemToDelete = null
+                        voidReasonInput = ""
+                        Toast.makeText(context, "Transaksi berhasil dihapus/dibatalkan!", Toast.LENGTH_SHORT).show()
+                    },
+                    enabled = voidReasonInput.trim().isNotEmpty()
+                ) {
+                    Text("Ya, Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        deleteConfirmType = null
+                        itemToDelete = null
+                        voidReasonInput = ""
+                    }
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun DashedDivider() {
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+    ) {
+        drawLine(
+            color = Color.Gray,
+            start = androidx.compose.ui.geometry.Offset(0f, 0f),
+            end = androidx.compose.ui.geometry.Offset(size.width, 0f),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+        )
+    }
+}
+

@@ -1,0 +1,260 @@
+package com.example.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import androidx.room.ForeignKey
+import androidx.room.Index
+import com.example.domain.model.RepairStatus
+import java.util.UUID
+
+@Entity(tableName = "customers")
+data class Customer(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val phone: String, // WhatsApp number
+    val email: String = "",
+    val address: String = "",
+    val loyaltyPoints: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "technicians")
+data class Technician(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val phone: String = "",
+    val isAvailable: Boolean = true
+)
+
+@Entity(
+    tableName = "spare_parts",
+    indices = [Index(value = ["sku"])]
+)
+data class SparePart(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val sku: String = "",
+    val stock: Int = 0,
+    val minStock: Int = 5,
+    val costPrice: Double = 0.0, // Purchase price (Harga Beli)
+    val sellPrice: Double = 0.0, // Retail price (Harga Jual)
+    val location: String = "", // Drawer/Shelf location
+    val isShoppingSelected: Boolean = false,
+    val shoppingIgnoredUntil: Long = 0L
+)
+
+@Entity(
+    tableName = "repair_records",
+    foreignKeys = [
+        ForeignKey(
+            entity = Customer::class,
+            parentColumns = ["id"],
+            childColumns = ["customerId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = Technician::class,
+            parentColumns = ["id"],
+            childColumns = ["technicianId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [
+        Index(value = ["customerId"]),
+        Index(value = ["technicianId"])
+    ]
+)
+data class RepairRecord(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val customerId: Int?,
+    val customerName: String,
+    val customerPhone: String,
+    val deviceModel: String,
+    val serialOrImei: String = "",
+    val damageDescription: String,
+    val status: RepairStatus = RepairStatus.ANTRI,
+    val technicianId: Int? = null,
+    val technicianName: String? = null,
+    val serviceFee: Double = 0.0,
+    val usedPartsJson: String = "[]", // [{"partId": 1, "name": "LCD", "qty": 1, "sellPrice": 150000}]
+    val totalPrice: Double = 0.0, // serviceFee + parts total
+    val difficulty: String = "Sedang", // Rendah, Sedang, Tinggi
+    val notes: String = "",
+    val estimatedCost: Double? = null,
+    val downPayment: Double? = null,
+    val estimatedCompletionTime: String = "",
+    val createdByUser: String = "",
+    val pointsReward: Int? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null,
+    val warrantyDays: Int = 0
+) {
+    val serviceId: String
+        get() = "SRV-${createdAt / 1000}"
+
+    val difficultyPoints: Int
+        get() = if (pointsReward != null && pointsReward!! > 0) pointsReward!! else when (difficulty) {
+            "Rendah" -> 10
+            "Sedang" -> 25
+            "Tinggi" -> 50
+            else -> 25
+        }
+}
+
+enum class PaymentStatus { LUNAS, DP_SEBAGIAN, BON_PIUTANG }
+
+@Entity(
+    tableName = "transactions",
+    foreignKeys = [
+        ForeignKey(
+            entity = RepairRecord::class,
+            parentColumns = ["id"],
+            childColumns = ["repairRecordId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = Customer::class,
+            parentColumns = ["id"],
+            childColumns = ["customerId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [
+        Index(value = ["repairRecordId"]),
+        Index(value = ["customerId"])
+    ]
+)
+data class Transaction(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val invoiceNumber: String = "INV-${System.currentTimeMillis() / 1000}",
+    val repairRecordId: Int? = null, // Linked repair if any
+    val customerId: Int? = null,
+    val customerName: String,
+    val subtotal: Double = 0.0,
+    val discount: Double = 0.0,
+    val grandTotal: Double = 0.0,
+    val paymentMethod: String = "Tunai", // Tunai, Transfer, E-Wallet, Kartu
+    val paidAmount: Double = 0.0,
+    val changeAmount: Double = 0.0,
+    val itemsJson: String = "[]", // List of items/services sold: [{"name": "...", "qty": 1, "price": 100.0}]
+    val timestamp: Long = System.currentTimeMillis(),
+    val paymentStatus: PaymentStatus = PaymentStatus.LUNAS,
+    val isVoided: Boolean = false,
+    val voidedBy: String? = null,
+    val voidedAt: Long? = null,
+    val voidReason: String? = null,
+    val createdBy: String = "Admin"
+)
+
+@Entity(
+    tableName = "users",
+    indices = [Index(value = ["username"], unique = true)]
+)
+data class User(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val username: String,
+    val role: String, // Admin, Kasir, Teknisi (we keep role as a helper, but authorize via permissions)
+    val pin: String,  // Hashed PIN
+    val salt: String = "", // Salt for PIN hashing
+    val mustChangePin: Boolean = false, // Must change PIN on first login
+    val permissionDashboard: Boolean = true,
+    val permissionCashier: Boolean = true,
+    val permissionServices: Boolean = true,
+    val permissionInventory: Boolean = true,
+    val permissionCustomers: Boolean = true,
+    val permissionUsers: Boolean = true,
+    val permissionSettings: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "service_products")
+data class ServiceProduct(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val basePrice: Double = 0.0,
+    val points: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "pre_orders",
+    foreignKeys = [
+        ForeignKey(
+            entity = Customer::class,
+            parentColumns = ["id"],
+            childColumns = ["customerId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = RepairRecord::class,
+            parentColumns = ["id"],
+            childColumns = ["repairRecordId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [
+        Index(value = ["customerId"]),
+        Index(value = ["repairRecordId"])
+    ]
+)
+data class PreOrder(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val customerId: Int? = null,
+    val repairRecordId: Int? = null,
+    val customerName: String,
+    val customerPhone: String,
+    val dp: Double = 0.0,
+    val itemName: String,
+    val qty: Int = 1,
+    val status: String = "Pending", // Pending, Dipesan, Tiba, Diambil, Batal
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "requested_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = Customer::class,
+            parentColumns = ["id"],
+            childColumns = ["customerId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = RepairRecord::class,
+            parentColumns = ["id"],
+            childColumns = ["repairRecordId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [
+        Index(value = ["customerId"]),
+        Index(value = ["repairRecordId"])
+    ]
+)
+data class RequestedItem(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val customerId: Int? = null,
+    val repairRecordId: Int? = null,
+    val itemName: String,
+    val brandOrSpec: String = "",
+    val qty: Int = 1,
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val status: String = "Baru", // Baru, Dipesan, Tersedia, Ditolak
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "audit_logs")
+data class AuditLog(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val action: String,
+    val details: String,
+    val performedBy: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+
