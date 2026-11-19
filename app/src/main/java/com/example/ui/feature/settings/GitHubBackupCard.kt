@@ -1,0 +1,610 @@
+package com.example.ui.feature.settings
+
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.AppViewModel
+import com.example.ui.AutoBackupPhase
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun GitHubBackupCard(viewModel: AppViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val config by viewModel.gitHubBackupConfig.collectAsState()
+    val uiState by viewModel.autoBackupUiState.collectAsState()
+
+    var repoInput by remember(config.repository) { mutableStateOf(config.repository) }
+    var tokenInput by remember(config.token) { mutableStateOf(config.token) }
+    var branchInput by remember(config.branch) { mutableStateOf(config.branch) }
+    var pathInput by remember(config.filePath) { mutableStateOf(config.filePath) }
+
+    var showToken by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var isTestingConnection by remember { mutableStateOf(false) }
+    var testResultMsg by remember { mutableStateOf<String?>(null) }
+    var isTestSuccess by remember { mutableStateOf(false) }
+    var showGuideDialog by remember { mutableStateOf(false) }
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+    var isRestoring by remember { mutableStateOf(false) }
+
+    val githubDark = Color(0xFF24292F)
+    val accentIndigo = Color(0xFF4F46E5)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.5.dp, accentIndigo.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header + Toggle Switch
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(githubDark.copy(alpha = 0.1f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Backup,
+                            contentDescription = "Auto Backup GitHub",
+                            tint = accentIndigo,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "6. Auto Backup DB ke GitHub",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Otomatis unggah file .db 2 menit setelah data berubah",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = config.enabled,
+                    onCheckedChange = { checked ->
+                        viewModel.updateGitHubBackupConfig(
+                            enabled = checked,
+                            token = tokenInput,
+                            repository = repoInput,
+                            branch = branchInput,
+                            filePath = pathInput
+                        )
+                        val msg = if (checked) {
+                            "Auto-backup GitHub diaktifkan (jeda 2 menit setiap perubahan data)."
+                        } else {
+                            "Auto-backup GitHub dinonaktifkan."
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.testTag("github_auto_backup_switch")
+                )
+            }
+
+            // Live Auto Backup Status Banner
+            val bannerColors = when (uiState.phase) {
+                AutoBackupPhase.WAITING -> Triple(Color(0xFFEEF2FF), Color(0xFF4338CA), Color(0xFFC7D2FE))
+                AutoBackupPhase.BACKING_UP -> Triple(Color(0xFFE0F2FE), Color(0xFF0369A1), Color(0xFFBAE6FD))
+                AutoBackupPhase.SUCCESS, AutoBackupPhase.IDLE -> Triple(Color(0xFFF0FDF4), Color(0xFF15803D), Color(0xFFBBF7D0))
+                AutoBackupPhase.ERROR -> Triple(Color(0xFFFEF2F2), Color(0xFFB91C1C), Color(0xFFFECACA))
+                AutoBackupPhase.NOT_CONFIGURED -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFFDE68A))
+                AutoBackupPhase.DISABLED -> Triple(Color(0xFFF8FAFC), Color(0xFF475569), Color(0xFFE2E8F0))
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = bannerColors.first,
+                border = BorderStroke(1.dp, bannerColors.third),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        when (uiState.phase) {
+                            AutoBackupPhase.WAITING -> Icon(
+                                Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = bannerColors.second,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            AutoBackupPhase.BACKING_UP -> CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = bannerColors.second
+                            )
+                            AutoBackupPhase.SUCCESS, AutoBackupPhase.IDLE -> Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = bannerColors.second,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            AutoBackupPhase.ERROR -> Icon(
+                                Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = bannerColors.second,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            AutoBackupPhase.NOT_CONFIGURED -> Icon(
+                                Icons.Default.WarningAmber,
+                                contentDescription = null,
+                                tint = bannerColors.second,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            AutoBackupPhase.DISABLED -> Icon(
+                                Icons.Default.PauseCircleOutline,
+                                contentDescription = null,
+                                tint = bannerColors.second,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        val statusText = when (uiState.phase) {
+                            AutoBackupPhase.WAITING -> {
+                                val mins = uiState.remainingSeconds / 60
+                                val secs = uiState.remainingSeconds % 60
+                                val countdown = String.format(Locale.US, "%02d:%02d", mins, secs)
+                                "Perubahan data terdeteksi — Backup otomatis dalam $countdown"
+                            }
+                            AutoBackupPhase.BACKING_UP -> "Sedang mengunggah file database (.db) ke GitHub..."
+                            AutoBackupPhase.SUCCESS -> "Backup ke GitHub berhasil!"
+                            AutoBackupPhase.IDLE -> "Aktif — Memantau perubahan database (waktu tunggu 2 menit)"
+                            AutoBackupPhase.ERROR -> "Backup gagal: ${uiState.lastError ?: "Terjadi kesalahan"}"
+                            AutoBackupPhase.NOT_CONFIGURED -> "Lengkapi Repository & Token GitHub agar auto-backup berjalan."
+                            AutoBackupPhase.DISABLED -> "Auto-backup nonaktif. Aktifkan sakelar di atas untuk memulai."
+                        }
+
+                        Text(
+                            text = statusText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = bannerColors.second,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (uiState.phase == AutoBackupPhase.WAITING) {
+                        if (uiState.changedTables.isNotEmpty()) {
+                            Text(
+                                text = "Tabel berubah: ${uiState.changedTables.joinToString(", ")}",
+                                fontSize = 11.sp,
+                                color = bannerColors.second.copy(alpha = 0.85f)
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 2.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { viewModel.cancelPendingGitHubBackup() },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("github_cancel_pending_button")
+                            ) {
+                                Text("Batalkan Antrean", fontSize = 11.sp)
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.triggerGitHubBackupNow("Backup Manual Segera") { res ->
+                                        if (res.isSuccess) {
+                                            Toast.makeText(context, "Database berhasil dibackup ke GitHub!", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, res.exceptionOrNull()?.localizedMessage ?: "Gagal backup", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = accentIndigo),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("github_flush_now_button")
+                            ) {
+                                Text("Unggah Sekarang", fontSize = 11.sp, color = Color.White)
+                            }
+                        }
+                    }
+
+                    if (uiState.lastBackupAt > 0L) {
+                        val formattedTime = SimpleDateFormat("dd MMM yyyy, HH:mm:ss", Locale("id", "ID"))
+                            .format(Date(uiState.lastBackupAt))
+                        Text(
+                            text = "Terakhir dibackup: $formattedTime • ${uiState.lastBackupSummary ?: ""}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Repository Input
+            OutlinedTextField(
+                value = repoInput,
+                onValueChange = {
+                    repoInput = it
+                    viewModel.updateGitHubBackupConfig(repository = it)
+                },
+                label = { Text("Repository GitHub (owner/nama-repo)") },
+                placeholder = { Text("contoh: budiservis/fixplus-db-backup") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("github_repo_input"),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                leadingIcon = {
+                    Icon(Icons.Default.FolderShared, contentDescription = null, tint = accentIndigo)
+                }
+            )
+
+            // Personal Access Token Input
+            OutlinedTextField(
+                value = tokenInput,
+                onValueChange = {
+                    tokenInput = it
+                    viewModel.updateGitHubBackupConfig(token = it)
+                },
+                label = { Text("GitHub Personal Access Token (PAT)") },
+                placeholder = { Text("github_pat_... atau ghp_...") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("github_token_input"),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                leadingIcon = {
+                    Icon(Icons.Default.Key, contentDescription = null, tint = accentIndigo)
+                },
+                trailingIcon = {
+                    IconButton(onClick = { showToken = !showToken }) {
+                        Icon(
+                            imageVector = if (showToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (showToken) "Sembunyikan Token" else "Tampilkan Token"
+                        )
+                    }
+                }
+            )
+
+            // Advanced Settings Toggle (Branch & File Path)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showAdvanced = !showAdvanced }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (showAdvanced) "Sembunyikan Pengaturan Lanjutan (Branch & Path)" else "Pengaturan Lanjutan (Branch & Lokasi File)",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentIndigo
+                )
+                Icon(
+                    imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = accentIndigo
+                )
+            }
+
+            AnimatedVisibility(visible = showAdvanced) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = branchInput,
+                        onValueChange = {
+                            branchInput = it
+                            viewModel.updateGitHubBackupConfig(branch = it)
+                        },
+                        label = { Text("Nama Branch") },
+                        placeholder = { Text("main") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("github_branch_input"),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = pathInput,
+                        onValueChange = {
+                            pathInput = it
+                            viewModel.updateGitHubBackupConfig(filePath = it)
+                        },
+                        label = { Text("Path File Backup di Repo") },
+                        placeholder = { Text("backup/fixplus_backup.db") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("github_filepath_input"),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true
+                    )
+                }
+            }
+
+            // Connection Test Result
+            if (testResultMsg != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isTestSuccess) Color(0xFFF0FDF4) else Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, if (isTestSuccess) Color(0xFF86EFAC) else Color(0xFFFCA5A5)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = testResultMsg ?: "",
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(10.dp),
+                        color = if (isTestSuccess) Color(0xFF166534) else Color(0xFF991B1B)
+                    )
+                }
+            }
+
+            // Action Buttons Row 1: Guide & Test Connection
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { showGuideDialog = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("github_guide_button"),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Panduan Setup", fontSize = 12.sp, maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            isTestingConnection = true
+                            testResultMsg = "Memeriksa akses repository GitHub..."
+                            val res = viewModel.testGitHubBackupConnection()
+                            isTestingConnection = false
+                            if (res.isSuccess) {
+                                val info = res.getOrNull()!!
+                                isTestSuccess = true
+                                val visibility = if (info.isPrivate) "Private" else "Public"
+                                testResultMsg = "Terhubung ke ${info.fullName} ($visibility) • Default branch: ${info.defaultBranch} • Izin Tulis: OK"
+                                Toast.makeText(context, "Koneksi GitHub Berhasil!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                isTestSuccess = false
+                                testResultMsg = res.exceptionOrNull()?.localizedMessage ?: "Gagal terhubung ke GitHub"
+                                Toast.makeText(context, "Koneksi GitHub Gagal", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("github_test_button"),
+                    shape = RoundedCornerShape(10.dp),
+                    enabled = !isTestingConnection && uiState.phase != AutoBackupPhase.BACKING_UP
+                ) {
+                    if (isTestingConnection) {
+                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Uji Koneksi", fontSize = 12.sp, maxLines = 1)
+                }
+            }
+
+            // Action Buttons Row 2: Backup Now & Restore from GitHub
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        viewModel.triggerGitHubBackupNow("Backup Manual") { res ->
+                            if (res.isSuccess) {
+                                val info = res.getOrNull()!!
+                                Toast.makeText(
+                                    context,
+                                    "Backup ke GitHub sukses! (Commit ${info.commitSha})",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    res.exceptionOrNull()?.localizedMessage ?: "Backup gagal",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .testTag("github_backup_now_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accentIndigo),
+                    enabled = uiState.phase != AutoBackupPhase.BACKING_UP && !isRestoring
+                ) {
+                    if (uiState.phase == AutoBackupPhase.BACKING_UP) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Backup Sekarang", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = { showRestoreConfirm = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("github_restore_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = uiState.phase != AutoBackupPhase.BACKING_UP && !isRestoring
+                ) {
+                    if (isRestoring) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Pulihkan DB", fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+
+    if (showGuideDialog) {
+        AlertDialog(
+            onDismissRequest = { showGuideDialog = false },
+            title = {
+                Text("Panduan Auto Backup GitHub", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Cara kerja Auto Backup: Setiap kali ada data berubah (servis, kasir, pelanggan, stok, dll), sistem menunggu 2 menit (jika ada perubahan beruntun, timer direset ke 2 menit) sebelum otomatis mengunggah file .db terbaru ke GitHub.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("1. Buat Repository Private", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentIndigo)
+                    Text(
+                        "Masuk ke github.com > New Repository > beri nama (misal: fixplus-backup) > pilih Private agar data toko Anda aman, lalu centang 'Add a README file'.",
+                        fontSize = 12.sp
+                    )
+                    Text("2. Buat Personal Access Token (PAT)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentIndigo)
+                    Text(
+                        "Buka GitHub Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token:\n• Repository access: Only select repositories (pilih repo backup Anda)\n• Repository permissions > Contents: Read and write",
+                        fontSize = 12.sp
+                    )
+                    Text("3. Hubungkan di Aplikasi", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentIndigo)
+                    Text(
+                        "Isi kolom Repository dengan format username/nama-repo, tempel Token, klik 'Uji Koneksi', lalu aktifkan sakelar Auto Backup.",
+                        fontSize = 12.sp
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "File disimpan di: ${config.normalizedFilePath()} (branch ${config.normalizedBranch()})",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showGuideDialog = false }) {
+                    Text("Mengerti")
+                }
+            }
+        )
+    }
+
+    if (showRestoreConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestoreConfirm = false },
+            title = {
+                Text("Pulihkan DB dari GitHub?", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+            },
+            text = {
+                Text(
+                    "Database lokal saat ini akan ditimpa dengan file backup dari repository GitHub (${config.repository}) dan aplikasi akan dimulai ulang secara otomatis. Lanjutkan?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRestoreConfirm = false
+                        scope.launch {
+                            isRestoring = true
+                            val res = viewModel.restoreDatabaseFromGitHub()
+                            isRestoring = false
+                            if (res.isSuccess) {
+                                Toast.makeText(
+                                    context,
+                                    "Restore dari GitHub berhasil! Memulai ulang aplikasi...",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                delay(1800)
+                                val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                                intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                context.startActivity(intent)
+                                Runtime.getRuntime().exit(0)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Gagal memulihkan: ${res.exceptionOrNull()?.localizedMessage}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Ya, Pulihkan", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreConfirm = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+}

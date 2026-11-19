@@ -10,13 +10,45 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.*
 import com.example.domain.model.RepairStatus
 import com.example.domain.CheckoutUseCase
+import com.example.data.backup.GitHubBackupConfig
+import com.example.data.backup.GitHubBackupManager
+import com.example.data.backup.GitHubBackupResult
+import com.example.data.backup.GitHubRepoInfo
+import com.example.util.AppNotificationHelper
+import com.example.util.BackgroundServicePreferences
+import androidx.room.InvalidationTracker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
 import java.net.URLEncoder
 import java.text.NumberFormat
 import java.util.Locale
+
+enum class AutoBackupPhase {
+    DISABLED,
+    NOT_CONFIGURED,
+    IDLE,
+    WAITING,
+    BACKING_UP,
+    SUCCESS,
+    ERROR
+}
+
+data class AutoBackupUiState(
+    val phase: AutoBackupPhase = AutoBackupPhase.DISABLED,
+    val remainingSeconds: Int = 0,
+    val changedTables: Set<String> = emptySet(),
+    val lastBackupAt: Long = 0L,
+    val lastBackupSummary: String? = null,
+    val lastError: String? = null
+)
 
 class AppViewModel @JvmOverloads constructor(
     application: Application,
@@ -33,6 +65,44 @@ class AppViewModel @JvmOverloads constructor(
     val shopAddress = MutableStateFlow(prefs.getString("shop_address", "Jl. Teknobi No. 99, Jakarta") ?: "Jl. Teknobi No. 99, Jakarta")
     val shopPhone = MutableStateFlow(prefs.getString("shop_phone", "081234567890") ?: "081234567890")
     val shopFooter = MutableStateFlow(prefs.getString("shop_footer", "Terima kasih atas kunjungan Anda!") ?: "Terima kasih atas kunjungan Anda!")
+
+    // === Google Sheets Manager & State ===
+    val sheetManager = com.example.data.sheets.SheetManager(application)
+    val googleSheetId = MutableStateFlow(sheetManager.getSavedSheetId())
+    val isGoogleSheetSyncing = MutableStateFlow(false)
+    val googleSheetSyncResult = MutableStateFlow<com.example.data.sheets.SyncSummary?>(null)
+
+    // === GitHub Auto Backup Manager & State (2-Minute Debounce) ===
+    val gitHubBackupManager = GitHubBackupManager(application)
+    private val _gitHubBackupConfig = MutableStateFlow(gitHubBackupManager.loadConfig())
+    val gitHubBackupConfig: StateFlow<GitHubBackupConfig> = _gitHubBackupConfig.asStateFlow()
+
+    private val _autoBackupUiState = MutableStateFlow(
+        initialAutoBackupState(_gitHubBackupConfig.value)
+    )
+    val autoBackupUiState: StateFlow<AutoBackupUiState> = _autoBackupUiState.asStateFlow()
+
+    private var autoBackupDebounceJob: Job? = null
+    private var activeBackupJob: Job? = null
+    private var dbInvalidationObserver: InvalidationTracker.Observer? = null
+    private val pendingChangedTables = linkedSetOf<String>()
+
+    companion object {
+        const val AUTO_BACKUP_WAIT_SECONDS = 120 // Waktu tunggu 2 menit
+        private val TRACKED_TABLES = arrayOf(
+            "customers",
+            "technicians",
+            "spare_parts",
+            "repair_records",
+            "transactions",
+            "users",
+            "service_products",
+            "pre_orders",
+            "requested_items",
+            "audit_logs",
+            "note_reminders"
+        )
+    }
 
     init {
         viewModelScope.launch {
@@ -91,9 +161,67 @@ class AppViewModel @JvmOverloads constructor(
                 }
             }
 
-            // Auto-login default user on startup has been removed to fulfill the requirement that
-            // the login screen should be the default first page shown.
-            currentUser.value = null
+            // Tentukan sesi pengguna terakhir secara aman & blokir akun nonaktif
+            val allUsersNow = repository.allUsers.first()
+            val savedUserId = if (prefs.contains("last_logged_in_user_id")) {
+                prefs.getInt("last_logged_in_user_id", -1)
+            } else {
+                0 // Instalasi awal: auto-login Admin aktif pertama
+            }
+
+            when {
+                savedUserId > 0 -> {
+                    val savedUser = allUsersNow.find { it.id == savedUserId }
+                    when {
+                        savedUser == null -> {
+                            currentUser.value = null
+                            prefs.edit().putInt("last_logged_in_user_id", -1).apply()
+                        }
+                        !savedUser.isActive -> {
+                            currentUser.value = null
+                            authBlockedMessage.value =
+                                "Akun \"${savedUser.name}\" sedang dinonaktifkan oleh Admin dan tidak dapat membuka aplikasi."
+                        }
+                        else -> {
+                            currentUser.value = savedUser
+                        }
+                    }
+                }
+                savedUserId == 0 -> {
+                    val adminUser = allUsersNow.find { it.role == "Admin" && it.isActive }
+                        ?: allUsersNow.firstOrNull { it.isActive }
+                    currentUser.value = adminUser
+                    if (adminUser != null) {
+                        prefs.edit().putInt("last_logged_in_user_id", adminUser.id).apply()
+                    }
+                }
+                else -> {
+                    currentUser.value = null
+                }
+            }
+
+            // Pantau perubahan status aktif/nonaktif pengguna secara real-time
+            viewModelScope.launch {
+                repository.allUsers.collect { latestUsers ->
+                    val active = currentUser.value ?: return@collect
+                    val updated = latestUsers.find { it.id == active.id }
+                    if (updated == null || !updated.isActive) {
+                        currentUser.value = null
+                        isSessionLocked.value = false
+                        prefs.edit().putInt("last_logged_in_user_id", -1).apply()
+                        authBlockedMessage.value = if (updated == null) {
+                            "Akun Anda telah dihapus dari sistem."
+                        } else {
+                            "Akun \"${updated.name}\" telah dinonaktifkan oleh Admin dan tidak dapat mengakses aplikasi."
+                        }
+                    } else if (updated != active) {
+                        currentUser.value = updated
+                    }
+                }
+            }
+
+            // Pasang observer perubahan Room setelah inisialisasi awal selesai
+            attachDatabaseAutoBackupObserver()
         }
     }
 
@@ -103,6 +231,12 @@ class AppViewModel @JvmOverloads constructor(
 
     val currentUser = MutableStateFlow<User?>(null)
     val isSessionLocked = MutableStateFlow(false)
+    val authBlockedMessage = MutableStateFlow<String?>(null)
+    val showAddRepairFormTrigger = MutableStateFlow(false)
+
+    fun clearAuthBlockedMessage() {
+        authBlockedMessage.value = null
+    }
 
     val customers: StateFlow<List<Customer>> = repository.allCustomers
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -133,6 +267,9 @@ class AppViewModel @JvmOverloads constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val requestedItems: StateFlow<List<RequestedItem>> = repository.allRequestedItems
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val noteReminders: StateFlow<List<NoteReminder>> = repository.allNoteReminders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // === CRUD Operations ===
@@ -269,9 +406,15 @@ class AppViewModel @JvmOverloads constructor(
 
     fun saveSparePart(id: Int, name: String, sku: String, stock: Int, minStock: Int, costPrice: Double, sellPrice: Double, location: String, isShoppingSelected: Boolean = false, shoppingIgnoredUntil: Long = 0L) {
         viewModelScope.launch {
-            val existing = if (id != 0) repository.getSparePartById(id) else null
+            val existing = if (id != 0) {
+                repository.getSparePartById(id)
+            } else if (sku.isNotBlank()) {
+                repository.allSpareParts.first().firstOrNull { it.sku.equals(sku, ignoreCase = true) }
+            } else {
+                null
+            }
             val part = SparePart(
-                id = if (id == 0) 0 else id,
+                id = existing?.id ?: 0,
                 name = name,
                 sku = sku,
                 stock = stock,
@@ -385,6 +528,19 @@ class AppViewModel @JvmOverloads constructor(
             )
             
             val newId = repository.insertRepairRecord(repair)
+            if (status == RepairStatus.SELESAI && currentRepair?.status != RepairStatus.SELESAI) {
+                val appCtx = getApplication<Application>()
+                if (BackgroundServicePreferences.load(appCtx).repairAlertsEnabled) {
+                    val resolvedId = if (repair.id > 0) repair.id else newId.toInt()
+                    AppNotificationHelper.showShopAlertNotification(
+                        context = appCtx,
+                        notificationId = 4000 + resolvedId,
+                        title = "✅ Servis Selesai: $deviceModel",
+                        message = "Unit milik $customerName siap diambil (Biaya: ${formatCurrency(totalPrice)}).",
+                        targetTab = AppNotificationHelper.TAB_SERVIS
+                    )
+                }
+            }
         }
     }
 
@@ -465,8 +621,8 @@ class AppViewModel @JvmOverloads constructor(
                 voidedAt = System.currentTimeMillis(),
                 voidReason = reason
             )
-            repository.insertTransaction(updated)
             
+            val restoreStockList = mutableListOf<Pair<Int, Int>>()
             // Restore sold items stock
             try {
                 val array = org.json.JSONArray(transaction.itemsJson)
@@ -475,7 +631,7 @@ class AppViewModel @JvmOverloads constructor(
                     val partId = obj.optInt("partId", 0)
                     val qty = obj.optInt("qty", 0)
                     if (partId > 0 && qty > 0) {
-                        repository.addStock(partId, qty)
+                        restoreStockList.add(Pair(partId, qty))
                     }
                 }
             } catch (e: Exception) {
@@ -483,6 +639,7 @@ class AppViewModel @JvmOverloads constructor(
             }
 
             // Deduct loyalty points
+            var updatedCustomer: Customer? = null
             if (transaction.customerId != null && transaction.customerId != 0) {
                 try {
                     val pointsToDeduct = (transaction.grandTotal / 10000).toInt()
@@ -490,7 +647,7 @@ class AppViewModel @JvmOverloads constructor(
                         val customer = repository.getCustomerById(transaction.customerId)
                         if (customer != null) {
                             val newPoints = (customer.loyaltyPoints - pointsToDeduct).coerceAtLeast(0)
-                            repository.insertCustomer(customer.copy(loyaltyPoints = newPoints))
+                            updatedCustomer = customer.copy(loyaltyPoints = newPoints)
                         }
                     }
                 } catch (e: Exception) {
@@ -499,19 +656,31 @@ class AppViewModel @JvmOverloads constructor(
             }
 
             // Revert RepairRecord status back to SELESAI
+            var updatedRepair: RepairRecord? = null
             if (transaction.repairRecordId != null && transaction.repairRecordId != 0) {
                 try {
                     val repair = repository.getRepairById(transaction.repairRecordId)
                     if (repair != null && repair.status == RepairStatus.DIAMBIL) {
-                        val restoredRepair = repair.copy(
+                        updatedRepair = repair.copy(
                             status = RepairStatus.SELESAI,
                             updatedAt = System.currentTimeMillis()
                         )
-                        repository.insertRepairRecord(restoredRepair)
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
+            }
+
+            // Call the atomic transaction method to perform all writes together
+            try {
+                repository.voidTransactionAtomic(
+                    updatedTx = updated,
+                    restoreStock = restoreStockList,
+                    updatedCustomer = updatedCustomer,
+                    updatedRepair = updatedRepair
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
     }
@@ -664,7 +833,7 @@ class AppViewModel @JvmOverloads constructor(
         try {
             val arr = JSONArray(repair.usedPartsJson)
             if (arr.length() > 0) {
-                partsListStr = "\nSuku Cadang yang perlu diganti:"
+                partsListStr = "\nSparepart yang perlu diganti:"
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
                     partsListStr += "\n- ${obj.getString("name")} (${obj.getInt("qty")}x)"
@@ -755,11 +924,21 @@ class AppViewModel @JvmOverloads constructor(
         permissionInventory: Boolean = true,
         permissionCustomers: Boolean = true,
         permissionUsers: Boolean = true,
-        permissionSettings: Boolean = true
+        permissionSettings: Boolean = true,
+        isActive: Boolean = true
     ) {
         viewModelScope.launch {
-            val existing = if (id != 0) repository.allUsers.first().find { it.id == id } else null
-            
+            val allUsersNow = repository.allUsers.first()
+            val existing = if (id != 0) allUsersNow.find { it.id == id } else null
+
+            // Cegah menonaktifkan diri sendiri atau satu-satunya Admin aktif
+            val isSelf = existing != null && currentUser.value?.id == existing.id
+            val activeAdminsOtherThanThis = allUsersNow.count {
+                it.role == "Admin" && it.isActive && it.id != existing?.id
+            }
+            val isLastActiveAdmin = existing?.role == "Admin" && role == "Admin" && activeAdminsOtherThanThis == 0
+            val effectiveActive = if (!isActive && (isSelf || isLastActiveAdmin)) true else isActive
+
             val (finalPin, finalSalt, finalMustChange) = if (existing != null) {
                 if (pin != existing.pin && pin.isNotEmpty()) {
                     val newSalt = com.example.util.PinHasher.generateSalt()
@@ -786,10 +965,44 @@ class AppViewModel @JvmOverloads constructor(
                 permissionInventory = permissionInventory,
                 permissionCustomers = permissionCustomers,
                 permissionUsers = permissionUsers,
-                permissionSettings = permissionSettings
+                permissionSettings = permissionSettings,
+                isActive = effectiveActive,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             repository.insertUser(user)
+            if (existing != null && existing.isActive != effectiveActive) {
+                repository.insertAuditLog(
+                    AuditLog(
+                        action = if (effectiveActive) "AKTIFKAN_USER" else "NONAKTIFKAN_USER",
+                        details = "${if (effectiveActive) "Mengaktifkan" else "Menonaktifkan"} akun ${user.name} (${user.username})",
+                        performedBy = currentUser.value?.name ?: "Admin"
+                    )
+                )
+            }
         }
+    }
+
+    fun setUserActive(user: User, active: Boolean): String? {
+        if (!active) {
+            if (currentUser.value?.id == user.id) {
+                return "Anda tidak dapat menonaktifkan akun Anda sendiri yang sedang aktif!"
+            }
+            val activeAdminCount = users.value.count { it.role == "Admin" && it.isActive }
+            if (user.role == "Admin" && user.isActive && activeAdminCount <= 1) {
+                return "Minimal harus ada 1 Admin aktif agar sistem tetap bisa dikelola!"
+            }
+        }
+        viewModelScope.launch {
+            repository.insertUser(user.copy(isActive = active))
+            repository.insertAuditLog(
+                AuditLog(
+                    action = if (active) "AKTIFKAN_USER" else "NONAKTIFKAN_USER",
+                    details = "${if (active) "Mengaktifkan" else "Menonaktifkan"} pengguna: ${user.name} (${user.username}, Role: ${user.role})",
+                    performedBy = currentUser.value?.name ?: "Admin"
+                )
+            )
+        }
+        return null
     }
 
     fun deleteUser(user: User) {
@@ -805,24 +1018,44 @@ class AppViewModel @JvmOverloads constructor(
             // If logged out the deleted user, clear current session
             if (currentUser.value?.id == user.id) {
                 currentUser.value = null
+                prefs.edit().putInt("last_logged_in_user_id", -1).apply()
             }
         }
     }
 
-    fun selectUserAndAuthorize(user: User, pin: String): Boolean {
+    enum class UserSwitchStatus { SUCCESS, INACTIVE, WRONG_PIN }
+
+    fun switchUser(user: User, pin: String): UserSwitchStatus {
+        if (!user.isActive) {
+            return UserSwitchStatus.INACTIVE
+        }
         val isMatch = if (user.salt.isEmpty()) {
             user.pin == pin
         } else {
             com.example.util.PinHasher.hash(pin, user.salt) == user.pin
         }
         if (isMatch) {
-            currentUser.value = user
-            return true
+            var activeUser = user
+            if (user.salt.isEmpty()) {
+                val s = com.example.util.PinHasher.generateSalt()
+                activeUser = user.copy(pin = com.example.util.PinHasher.hash(pin, s), salt = s)
+                viewModelScope.launch {
+                    repository.insertUser(activeUser)
+                }
+            }
+            currentUser.value = activeUser
+            authBlockedMessage.value = null
+            prefs.edit().putInt("last_logged_in_user_id", activeUser.id).apply()
+            return UserSwitchStatus.SUCCESS
         }
-        return false
+        return UserSwitchStatus.WRONG_PIN
     }
 
-    enum class LoginStatus { SUCCESS, LOCKED, MUST_CHANGE_PIN, WRONG_PIN, NOT_FOUND }
+    fun selectUserAndAuthorize(user: User, pin: String): Boolean {
+        return switchUser(user, pin) == UserSwitchStatus.SUCCESS
+    }
+
+    enum class LoginStatus { SUCCESS, LOCKED, MUST_CHANGE_PIN, WRONG_PIN, NOT_FOUND, INACTIVE }
     data class LoginResponse(val status: LoginStatus, val user: User? = null, val lockSeconds: Int = 0, val attemptsLeft: Int = 5)
 
     suspend fun attemptLogin(username: String, pin: String): LoginResponse {
@@ -834,6 +1067,10 @@ class AppViewModel @JvmOverloads constructor(
         
         val matchedUser = repository.getUserByUsername(normalized)
             ?: return LoginResponse(LoginStatus.NOT_FOUND)
+
+        if (!matchedUser.isActive) {
+            return LoginResponse(LoginStatus.INACTIVE, matchedUser)
+        }
             
         val isMatch = if (matchedUser.salt.isEmpty()) {
             matchedUser.pin == pin
@@ -847,6 +1084,8 @@ class AppViewModel @JvmOverloads constructor(
                 return LoginResponse(LoginStatus.MUST_CHANGE_PIN, matchedUser)
             } else {
                 currentUser.value = matchedUser
+                authBlockedMessage.value = null
+                prefs.edit().putInt("last_logged_in_user_id", matchedUser.id).apply()
                 return LoginResponse(LoginStatus.SUCCESS, matchedUser)
             }
         } else {
@@ -862,6 +1101,10 @@ class AppViewModel @JvmOverloads constructor(
     }
 
     fun changePinAndLogin(user: User, newPin: String) {
+        if (!user.isActive) {
+            authBlockedMessage.value = "Akun \"${user.name}\" sedang dinonaktifkan oleh Admin."
+            return
+        }
         viewModelScope.launch {
             val newSalt = com.example.util.PinHasher.generateSalt()
             val hashedPin = com.example.util.PinHasher.hash(newPin, newSalt)
@@ -872,6 +1115,8 @@ class AppViewModel @JvmOverloads constructor(
             )
             repository.insertUser(updatedUser)
             currentUser.value = updatedUser
+            authBlockedMessage.value = null
+            prefs.edit().putInt("last_logged_in_user_id", updatedUser.id).apply()
         }
     }
 
@@ -882,15 +1127,20 @@ class AppViewModel @JvmOverloads constructor(
         lastInteractionTime = System.currentTimeMillis()
     }
 
-    fun logout() {
+    fun logout(blockedReason: String? = null) {
         currentUser.value = null
         isSessionLocked.value = false
+        prefs.edit().putInt("last_logged_in_user_id", -1).apply()
+        authBlockedMessage.value = blockedReason
     }
 
     fun lockSession() {
-        if (currentUser.value != null) {
-            isSessionLocked.value = true
+        val active = currentUser.value ?: return
+        if (!active.isActive) {
+            logout("Akun \"${active.name}\" telah dinonaktifkan oleh Admin.")
+            return
         }
+        isSessionLocked.value = true
     }
 
     fun unlockSession() {
@@ -1052,6 +1302,7 @@ class AppViewModel @JvmOverloads constructor(
             obj.put("permissionCustomers", u.permissionCustomers)
             obj.put("permissionUsers", u.permissionUsers)
             obj.put("permissionSettings", u.permissionSettings)
+            obj.put("isActive", u.isActive)
             obj.put("createdAt", u.createdAt)
             usersArray.put(obj)
         }
@@ -1318,6 +1569,7 @@ class AppViewModel @JvmOverloads constructor(
                                 permissionCustomers = obj.optBoolean("permissionCustomers", true),
                                 permissionUsers = obj.optBoolean("permissionUsers", true),
                                 permissionSettings = obj.optBoolean("permissionSettings", obj.optString("role") == "Admin"),
+                                isActive = obj.optBoolean("isActive", true),
                                 createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                             )
                         )
@@ -1432,5 +1684,356 @@ class AppViewModel @JvmOverloads constructor(
             e.printStackTrace()
             false
         }
+    }
+
+    // === Google Sheets Synchronization Methods ===
+
+    fun updateGoogleSheetId(id: String) {
+        sheetManager.saveSheetId(id)
+        googleSheetId.value = id
+    }
+
+    fun updateGoogleSheetApiKey(apiKey: String) {
+        sheetManager.setApiKey(apiKey)
+    }
+
+    fun updateGoogleSheetAccessToken(token: String) {
+        sheetManager.setAccessToken(token)
+    }
+
+    suspend fun testGoogleSheetConnection(sheetId: String): Result<com.example.data.sheets.SpreadsheetInfo> {
+        return sheetManager.testConnection(sheetId)
+    }
+
+    fun syncAllToGoogleSheet(sheetId: String, onComplete: (com.example.data.sheets.SyncSummary) -> Unit) {
+        viewModelScope.launch {
+            isGoogleSheetSyncing.value = true
+            val currentCustomers = customers.value
+            val currentParts = spareParts.value
+            val currentRepairs = repairs.value
+            val currentTransactions = transactions.value
+            val revenue = totalRevenue.value
+            val cost = currentTransactions.filter { !it.isVoided }.sumOf { t ->
+                parseReceiptItems(t.itemsJson).sumOf { it.costPrice * it.qty }
+            }
+            val profit = revenue - cost
+
+            val summary = sheetManager.syncAll(
+                spreadsheetId = sheetId,
+                customers = currentCustomers,
+                parts = currentParts,
+                repairs = currentRepairs,
+                transactions = currentTransactions,
+                totalRevenue = revenue,
+                totalCost = cost,
+                netProfit = profit
+            )
+            googleSheetSyncResult.value = summary
+            isGoogleSheetSyncing.value = false
+            onComplete(summary)
+        }
+    }
+
+    suspend fun importCustomersFromGoogleSheet(sheetId: String): Result<Int> {
+        val result = sheetManager.fetchCustomers(sheetId)
+        return if (result.isSuccess) {
+            val list = result.getOrDefault(emptyList())
+            list.forEach { repository.insertCustomer(it) }
+            Result.success(list.size)
+        } else {
+            Result.failure(result.exceptionOrNull() ?: Exception("Gagal mengimpor pelanggan"))
+        }
+    }
+
+    suspend fun importSparePartsFromGoogleSheet(sheetId: String): Result<Int> {
+        val result = sheetManager.fetchSpareParts(sheetId)
+        return if (result.isSuccess) {
+            val list = result.getOrDefault(emptyList())
+            list.forEach { repository.insertSparePart(it) }
+            Result.success(list.size)
+        } else {
+            Result.failure(result.exceptionOrNull() ?: Exception("Gagal mengimpor sparepart"))
+        }
+    }
+
+    // === GitHub Auto Backup (2-Minute Debounce on Data Changes) ===
+
+    private fun initialAutoBackupState(config: GitHubBackupConfig): AutoBackupUiState {
+        val phase = when {
+            !config.enabled -> AutoBackupPhase.DISABLED
+            !config.isValid() -> AutoBackupPhase.NOT_CONFIGURED
+            else -> AutoBackupPhase.IDLE
+        }
+        return AutoBackupUiState(
+            phase = phase,
+            lastBackupAt = config.lastBackupAt,
+            lastBackupSummary = config.lastBackupSummary
+        )
+    }
+
+    private suspend fun attachDatabaseAutoBackupObserver() {
+        if (dbInvalidationObserver != null) return
+        val observer = object : InvalidationTracker.Observer(TRACKED_TABLES) {
+            override fun onInvalidated(tables: Set<String>) {
+                onDatabaseTablesChanged(tables)
+            }
+        }
+        dbInvalidationObserver = observer
+        withContext(Dispatchers.IO) {
+            AppDatabase.getDatabase(getApplication()).invalidationTracker.addObserver(observer)
+        }
+    }
+
+    private fun onDatabaseTablesChanged(tables: Set<String>) {
+        val config = _gitHubBackupConfig.value
+        if (!config.enabled) return
+        if (!config.isValid()) {
+            _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                phase = AutoBackupPhase.NOT_CONFIGURED,
+                remainingSeconds = 0
+            )
+            return
+        }
+
+        synchronized(pendingChangedTables) {
+            pendingChangedTables.addAll(tables)
+        }
+
+        // Reset waktu tunggu 2 menit (120 detik) setiap ada perubahan data baru
+        autoBackupDebounceJob?.cancel()
+        autoBackupDebounceJob = viewModelScope.launch {
+            for (sec in AUTO_BACKUP_WAIT_SECONDS downTo 1) {
+                if (!_gitHubBackupConfig.value.enabled) return@launch
+                val snapshotTables = synchronized(pendingChangedTables) { pendingChangedTables.toSet() }
+                if (activeBackupJob?.isActive != true) {
+                    _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                        phase = AutoBackupPhase.WAITING,
+                        remainingSeconds = sec,
+                        changedTables = snapshotTables,
+                        lastError = null
+                    )
+                }
+                delay(1_000L)
+            }
+
+            // Jika masih ada proses upload yang berjalan, tunggu hingga selesai sebelum menjalankan upload berikutnya
+            activeBackupJob?.join()
+
+            val tablesToReport = synchronized(pendingChangedTables) {
+                pendingChangedTables.toList().also { pendingChangedTables.clear() }
+            }
+            val reason = if (tablesToReport.isNotEmpty()) {
+                "Perubahan: ${tablesToReport.joinToString(", ")}"
+            } else {
+                "Perubahan data otomatis"
+            }
+            executeGitHubBackup(reason = reason, isAuto = true)
+        }
+    }
+
+    fun updateGitHubBackupConfig(
+        enabled: Boolean = _gitHubBackupConfig.value.enabled,
+        token: String = _gitHubBackupConfig.value.token,
+        repository: String = _gitHubBackupConfig.value.repository,
+        branch: String = _gitHubBackupConfig.value.branch,
+        filePath: String = _gitHubBackupConfig.value.filePath
+    ) {
+        val updated = _gitHubBackupConfig.value.copy(
+            enabled = enabled,
+            token = token,
+            repository = repository,
+            branch = branch,
+            filePath = filePath
+        )
+        _gitHubBackupConfig.value = updated
+        gitHubBackupManager.saveConfig(updated)
+
+        if (!updated.enabled) {
+            autoBackupDebounceJob?.cancel()
+            synchronized(pendingChangedTables) { pendingChangedTables.clear() }
+            _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                phase = AutoBackupPhase.DISABLED,
+                remainingSeconds = 0,
+                changedTables = emptySet()
+            )
+        } else if (!updated.isValid()) {
+            autoBackupDebounceJob?.cancel()
+            _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                phase = AutoBackupPhase.NOT_CONFIGURED,
+                remainingSeconds = 0
+            )
+        } else if (activeBackupJob?.isActive != true && autoBackupDebounceJob?.isActive != true) {
+            _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                phase = AutoBackupPhase.IDLE,
+                remainingSeconds = 0,
+                lastError = null
+            )
+        }
+    }
+
+    fun cancelPendingGitHubBackup() {
+        autoBackupDebounceJob?.cancel()
+        synchronized(pendingChangedTables) { pendingChangedTables.clear() }
+        val config = _gitHubBackupConfig.value
+        _autoBackupUiState.value = _autoBackupUiState.value.copy(
+            phase = when {
+                !config.enabled -> AutoBackupPhase.DISABLED
+                !config.isValid() -> AutoBackupPhase.NOT_CONFIGURED
+                else -> AutoBackupPhase.IDLE
+            },
+            remainingSeconds = 0,
+            changedTables = emptySet()
+        )
+    }
+
+    fun triggerGitHubBackupNow(
+        reason: String = "Backup Manual",
+        onComplete: ((Result<GitHubBackupResult>) -> Unit)? = null
+    ) {
+        autoBackupDebounceJob?.cancel()
+        synchronized(pendingChangedTables) { pendingChangedTables.clear() }
+        if (activeBackupJob?.isActive == true) {
+            onComplete?.invoke(Result.failure(Exception("Proses backup sedang berjalan.")))
+            return
+        }
+        viewModelScope.launch {
+            val res = executeGitHubBackup(reason = reason, isAuto = false)
+            onComplete?.invoke(res)
+        }
+    }
+
+    private suspend fun executeGitHubBackup(
+        reason: String,
+        isAuto: Boolean
+    ): Result<GitHubBackupResult> {
+        val config = _gitHubBackupConfig.value
+        if (!config.isValid()) {
+            val err = Exception("Token GitHub dan Repository (owner/repo) belum lengkap.")
+            _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                phase = AutoBackupPhase.NOT_CONFIGURED,
+                remainingSeconds = 0,
+                lastError = err.message
+            )
+            return Result.failure(err)
+        }
+
+        val job = viewModelScope.launch {
+            _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                phase = AutoBackupPhase.BACKING_UP,
+                remainingSeconds = 0,
+                lastError = null
+            )
+        }
+        job.join()
+
+        var finalResult: Result<GitHubBackupResult> = Result.failure(Exception("Unknown error"))
+        val uploadJob = viewModelScope.launch(Dispatchers.IO) {
+            val snapshotFile = File(getApplication<Application>().cacheDir, "github_backup_snapshot.db")
+            try {
+                checkpointDatabase()
+                val dbFile = getDatabaseFile()
+                if (!dbFile.exists()) {
+                    throw IllegalStateException("File database SQLite belum tersedia.")
+                }
+                dbFile.copyTo(snapshotFile, overwrite = true)
+
+                val res = gitHubBackupManager.uploadDatabaseBackup(snapshotFile, config, reason)
+                finalResult = res
+
+                withContext(Dispatchers.Main) {
+                    if (res.isSuccess) {
+                        val info = res.getOrNull()!!
+                        val reloaded = gitHubBackupManager.loadConfig()
+                        _gitHubBackupConfig.value = reloaded
+                        _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                            phase = AutoBackupPhase.SUCCESS,
+                            remainingSeconds = 0,
+                            changedTables = emptySet(),
+                            lastBackupAt = info.timestamp,
+                            lastBackupSummary = reloaded.lastBackupSummary,
+                            lastError = null
+                        )
+                        if (isAuto) {
+                            Toast.makeText(
+                                getApplication(),
+                                "Auto-backup DB ke GitHub berhasil (${info.commitSha})",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            AppNotificationHelper.showBackupNotification(
+                                context = getApplication(),
+                                success = true,
+                                detail = "Database berhasil dicadangkan ke GitHub (${info.commitSha})."
+                            )
+                        }
+                    } else {
+                        val errMsg = res.exceptionOrNull()?.localizedMessage ?: "Gagal upload ke GitHub"
+                        _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                            phase = AutoBackupPhase.ERROR,
+                            remainingSeconds = 0,
+                            lastError = errMsg
+                        )
+                        if (isAuto) {
+                            Toast.makeText(
+                                getApplication(),
+                                "Auto-backup GitHub gagal: $errMsg",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            AppNotificationHelper.showBackupNotification(
+                                context = getApplication(),
+                                success = false,
+                                detail = "Gagal backup otomatis: $errMsg"
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                finalResult = Result.failure(e)
+                withContext(Dispatchers.Main) {
+                    _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                        phase = AutoBackupPhase.ERROR,
+                        remainingSeconds = 0,
+                        lastError = e.localizedMessage ?: "Gagal mempersiapkan file database"
+                    )
+                }
+            } finally {
+                if (snapshotFile.exists()) snapshotFile.delete()
+            }
+        }
+        activeBackupJob = uploadJob
+        uploadJob.join()
+        return finalResult
+    }
+
+    suspend fun testGitHubBackupConnection(): Result<GitHubRepoInfo> {
+        return gitHubBackupManager.testConnection(_gitHubBackupConfig.value)
+    }
+
+    suspend fun restoreDatabaseFromGitHub(): Result<Boolean> {
+        val downloadResult = gitHubBackupManager.downloadDatabaseBackup(_gitHubBackupConfig.value)
+        return if (downloadResult.isSuccess) {
+            val bytes = downloadResult.getOrNull()!!
+            val restored = withContext(Dispatchers.IO) {
+                restoreDatabaseFile(ByteArrayInputStream(bytes))
+            }
+            if (restored) {
+                Result.success(true)
+            } else {
+                Result.failure(Exception("Gagal menulis file database hasil unduhan GitHub."))
+            }
+        } else {
+            Result.failure(downloadResult.exceptionOrNull() ?: Exception("Gagal mengunduh dari GitHub."))
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        autoBackupDebounceJob?.cancel()
+        dbInvalidationObserver?.let { obs ->
+            try {
+                AppDatabase.getDatabase(getApplication()).invalidationTracker.removeObserver(obs)
+            } catch (_: Exception) {
+            }
+        }
+        dbInvalidationObserver = null
     }
 }

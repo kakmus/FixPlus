@@ -1,0 +1,388 @@
+package com.example.ui.feature.shopping
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.SparePart
+import com.example.ui.components.EmptyState
+import com.example.ui.theme.RadiusLarge
+import com.example.ui.theme.RadiusFull
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShoppingRecommendationTab(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    selectedFilterPill: String,
+    onSelectedFilterPillChange: (String) -> Unit,
+    selectedSortBy: String,
+    onSelectedSortByChange: (String) -> Unit,
+    filteredAndSortedParts: List<SparePart>,
+    totalSoldMap: Map<String, Int>,
+    now: Long,
+    viewModel: ShoppingViewModel
+) {
+    var isSearchExpanded by remember { mutableStateOf(false) }
+    var isSortExpanded by remember { mutableStateOf(false) }
+    var sortAscending by remember { mutableStateOf(true) }
+
+    val finalParts = remember(filteredAndSortedParts, sortAscending) {
+        if (sortAscending) filteredAndSortedParts else filteredAndSortedParts.reversed()
+    }
+
+    Column(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+        // Expandable Search Bar & Sort Dropdown Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!isSearchExpanded) {
+                Text(
+                    text = "Saran Restok",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+
+                IconButton(
+                    onClick = { isSearchExpanded = true },
+                    modifier = Modifier.testTag("search_icon_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Cari",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Cari berdasarkan nama atau SKU...", fontSize = 12.sp) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Clear",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            IconButton(onClick = {
+                                isSearchExpanded = false
+                                onSearchQueryChange("")
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Tutup",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("shopping_search_input")
+                )
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            // Sorting Dropdown
+            Box {
+                IconButton(
+                    onClick = { isSortExpanded = true },
+                    modifier = Modifier.testTag("sort_icon_button")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.SwapVert,
+                            contentDescription = "Urutkan",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (sortAscending) "▲" else "▼",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 1.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = isSortExpanded,
+                    onDismissRequest = { isSortExpanded = false }
+                ) {
+                    listOf(
+                        "Warning" to "Peringatan",
+                        "Sold" to "Terjual",
+                        "Stock" to "Stok",
+                        "Name" to "Nama"
+                    ).forEach { (key, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label, fontSize = 13.sp) },
+                            onClick = {
+                                onSelectedSortByChange(key)
+                                isSortExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = { sortAscending = !sortAscending },
+                modifier = Modifier.testTag("sort_order_button")
+            ) {
+                Icon(
+                    imageVector = if (sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                    contentDescription = if (sortAscending) "Menaik" else "Menurun",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Filtering Chips
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                Triple("Warning", "Peringatan Stok", Icons.Default.Warning),
+                Triple("All", "Semua Barang", Icons.Default.Inventory),
+                Triple("Ignored", "Diabaikan", Icons.Default.HourglassEmpty)
+            ).forEach { (id, label, icon) ->
+                val isSelected = selectedFilterPill == id
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectedFilterPillChange(id) },
+                    label = { Text(label, fontSize = 12.sp) },
+                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    modifier = Modifier.testTag("shopping_filter_chip_$id")
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (finalParts.isEmpty()) {
+            EmptyState(
+                icon = Icons.Default.Info,
+                message = "Tidak ada saran stok yang cocok.",
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(finalParts, key = { it.id }) { part ->
+                    val totalSold = totalSoldMap[part.name] ?: 0
+                    val isLowStock = part.stock <= part.minStock
+                    val isIgnored = now < part.shoppingIgnoredUntil
+                    
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .testTag("shopping_item_card_${part.id}"),
+                        shape = RadiusLarge,
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isLowStock && !isIgnored) {
+                                Color(0xFFFEF2F2)
+                            } else {
+                                Color.White
+                            }
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLowStock && !isIgnored) Color(0xFFFEE2E2) else Color(0xFFE2E8F0)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
+                            Text(
+                                text = part.name,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("SKU: ${part.sku.ifBlank { "-" }} | Lokasi: ${part.location.ifBlank { "-" }}", fontSize = 12.sp, color = Color.Gray)
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text("Terjual: $totalSold unit", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                                    if (isIgnored) {
+                                        val remaining = getRemainingIgnoreDays(part.shoppingIgnoredUntil)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(top = 4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.HourglassEmpty,
+                                                contentDescription = null,
+                                                tint = Color.Gray,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Diabaikan ($remaining)",
+                                                fontSize = 11.sp,
+                                                color = Color.Gray,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                                
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "Stok: ${part.stock} / Min: ${part.minStock}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = if (isLowStock) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Ignore Options Trigger / Button
+                                if (isIgnored) {
+                                    Button(
+                                        onClick = { viewModel.ignoreSparePartForDays(part, 0) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color.LightGray,
+                                            contentColor = Color.DarkGray
+                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .height(32.dp)
+                                            .testTag("shopping_unignore_btn_${part.id}")
+                                    ) {
+                                        Text("Batal Abaikan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                } else {
+                                    var showIgnoreMenu by remember { mutableStateOf(false) }
+                                    Box {
+                                        Button(
+                                            onClick = { showIgnoreMenu = true },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFFF1F5F9),
+                                                contentColor = Color.DarkGray
+                                            ),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier
+                                                .height(32.dp)
+                                                .testTag("shopping_ignore_trigger_${part.id}")
+                                        ) {
+                                            Text("Abaikan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        
+                                        DropdownMenu(
+                                            expanded = showIgnoreMenu,
+                                            onDismissRequest = { showIgnoreMenu = false }
+                                        ) {
+                                            listOf(
+                                                1 to "Abaikan 1 Hari",
+                                                3 to "Abaikan 3 Hari",
+                                                7 to "Abaikan 7 Hari",
+                                                30 to "Abaikan 30 Hari"
+                                            ).forEach { (days, label) ->
+                                                DropdownMenuItem(
+                                                    text = { Text(label, fontSize = 13.sp) },
+                                                    onClick = {
+                                                        viewModel.ignoreSparePartForDays(part, days)
+                                                        showIgnoreMenu = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                // Select Button
+                                val selected = part.isShoppingSelected
+                                Button(
+                                    onClick = { viewModel.toggleShoppingSelection(part) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (selected) Color(0xFFD1FAE5) else MaterialTheme.colorScheme.primary,
+                                        contentColor = if (selected) Color(0xFF065F46) else MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .testTag("shopping_select_btn_${part.id}")
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Terpilih", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    } else {
+                                        Text("Pilih", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,6 +1,11 @@
 package com.example.ui.feature.settings
+import com.example.ui.theme.*
 
 import com.example.ui.*
+import com.example.ui.components.EmptyState
+import com.example.ui.components.SearchBar
+import com.example.ui.components.SectionCard
+import com.example.ui.components.BentoButton
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.pager.HorizontalPager
@@ -102,7 +107,7 @@ fun SettingsSection(viewModel: AppViewModel, isTablet: Boolean, onBackToHome: ()
             Card(
                 modifier = Modifier.widthIn(max = 450.dp).fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(
@@ -137,14 +142,14 @@ fun SettingsSection(viewModel: AppViewModel, isTablet: Boolean, onBackToHome: ()
                     }
 
                     if (adminUsers.isEmpty()) {
-                        Text("Tidak ada user Admin terdaftar. Mohon hubungi developer.", color = Color.Red, fontSize = 12.sp)
+                        Text("Tidak ada user Admin terdaftar. Mohon hubungi developer.", color = Color.Red, style = MaterialTheme.typography.labelMedium)
                     } else {
                         var expandedUserDropdown by remember { mutableStateOf(false) }
                         Box(modifier = Modifier.fillMaxWidth()) {
                             OutlinedButton(
                                 onClick = { expandedUserDropdown = true },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RadiusMedium
                             ) {
                                 Text("Pilih Admin: ${selectedUserForAuth?.name ?: "Pilih"}", fontWeight = FontWeight.SemiBold)
                             }
@@ -173,7 +178,7 @@ fun SettingsSection(viewModel: AppViewModel, isTablet: Boolean, onBackToHome: ()
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             visualTransformation = PasswordVisualTransformation(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RadiusMedium
                         )
 
                         val context = LocalContext.current
@@ -190,7 +195,7 @@ fun SettingsSection(viewModel: AppViewModel, isTablet: Boolean, onBackToHome: ()
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RadiusMedium,
                             enabled = pinInput.length >= 4
                         ) {
                             Text("Buka Pengaturan")
@@ -212,6 +217,7 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
     val menuItems = buildList {
         add(Triple("Profil", "Profil Toko", Icons.Default.Storefront))
         add(Triple("Tema", "Tema & Tampilan", Icons.Default.Palette))
+        add(Triple("Notifikasi", "Notif & Latar", Icons.Default.NotificationsActive))
         if (currentUser?.permissionUsers == true) {
             add(Triple("Database", "Database & Backup", Icons.Default.Storage))
             add(Triple("User", "Kelola Pengguna", Icons.Default.ManageAccounts))
@@ -234,42 +240,45 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
 
         // Subtabs Navigation
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             menuItems.forEach { (subId, label, icon) ->
                 val isSelected = activeSubTab == subId
                 val containerCol = if (isSelected) MaterialTheme.colorScheme.primary else Color.White
                 val contentCol = if (isSelected) Color.White else Color.DarkGray
-                val borderCol = if (isSelected) Color.Transparent else Color(0xFFDDE5D9)
+                val borderCol = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.secondaryContainer
 
                 Card(
                     modifier = Modifier
-                        .weight(1f)
+                        .widthIn(min = 84.dp)
                         .clickable { activeSubTab = subId },
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = containerCol),
                     border = BorderStroke(1.dp, borderCol)
                 ) {
                     Column(
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(icon, contentDescription = label, tint = contentCol, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(label, fontSize = 10.sp, color = contentCol, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        Text(label, fontSize = 10.sp, color = contentCol, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
             }
         }
 
-        Divider(color = Color(0xFFE2E8F0))
+        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
         Box(modifier = Modifier.weight(1f)) {
             when (activeSubTab) {
                 "Profil" -> ShopProfileSettings(viewModel)
                 "Tema" -> ThemeSettings(viewModel)
+                "Notifikasi" -> BackgroundNotificationSettings()
                 "Database" -> DatabaseSettings(viewModel)
                 "User" -> UserManagementSettings(viewModel)
                 "Audit" -> AuditLogSettings(viewModel)
@@ -337,7 +346,7 @@ fun AuditLogSettings(viewModel: AppViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(auditLogs) { log ->
+                items(auditLogs, key = { it.id }) { log ->
                     val icon = when (log.action) {
                         "HAPUS_PELANGGAN" -> Icons.Default.Person
                         "HAPUS_TEKNISI" -> Icons.Default.Build
@@ -348,9 +357,9 @@ fun AuditLogSettings(viewModel: AppViewModel) {
                     }
                     val iconColor = when (log.action) {
                         "HAPUS_PELANGGAN" -> Color(0xFF3B82F6)
-                        "HAPUS_TEKNISI" -> Color(0xFF10B981)
-                        "HAPUS_SPAREPART" -> Color(0xFFF59E0B)
-                        "HAPUS_REPAIR" -> Color(0xFFEF4444)
+                        "HAPUS_TEKNISI" -> MaterialTheme.colorScheme.tertiary
+                        "HAPUS_SPAREPART" -> MaterialTheme.extendedColors.warning
+                        "HAPUS_REPAIR" -> MaterialTheme.colorScheme.error
                         "HAPUS_USER" -> Color(0xFF8B5CF6)
                         else -> Color.Gray
                     }
@@ -435,15 +444,15 @@ fun ThemeSettings(viewModel: AppViewModel) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
-            shape = RoundedCornerShape(16.dp)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
+            shape = RadiusLarge
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Pengaturan Tema Aplikasi", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
-                Text("Pilih mode tampilan layar aplikasi yang paling nyaman untuk mata Anda.", fontSize = 12.sp, color = Color.Gray)
+                Text("Pengaturan Tema Aplikasi", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black))
+                Text("Pilih mode tampilan layar aplikasi yang paling nyaman untuk mata Anda.", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -451,10 +460,10 @@ fun ThemeSettings(viewModel: AppViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Tema Gelap (Dark Mode)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.Black)
+                        Text("Tema Gelap (Dark Mode)", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = Color.Black))
                         Text(
                             text = if (isDarkMode) "Aktif (Menghemat baterai & nyaman di malam hari)" else "Nonaktif (Menggunakan mode terang)",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = Color.Gray
                         )
                     }
@@ -469,15 +478,15 @@ fun ThemeSettings(viewModel: AppViewModel) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
-            shape = RoundedCornerShape(16.dp)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
+            shape = RadiusLarge
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Pengaturan Operasional", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
-                Text("Konfigurasi fungsionalitas operasional kasir dan pencatatan transaksi.", fontSize = 12.sp, color = Color.Gray)
+                Text("Pengaturan Operasional", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black))
+                Text("Konfigurasi fungsionalitas operasional kasir dan pencatatan transaksi.", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -530,6 +539,17 @@ fun DatabaseSettings(viewModel: AppViewModel) {
     var resetTechnicians by remember { mutableStateOf(false) }
     var resetTransactions by remember { mutableStateOf(false) }
     var resetUsers by remember { mutableStateOf(false) }
+
+    val savedSheetId by viewModel.googleSheetId.collectAsState()
+    var sheetIdInput by remember(savedSheetId) { mutableStateOf(savedSheetId) }
+    var apiKeyInput by remember { mutableStateOf(viewModel.sheetManager.getSavedApiKey()) }
+    var tokenInput by remember { mutableStateOf(viewModel.sheetManager.getSavedAccessToken()) }
+    var showAdvancedSheetAuth by remember { mutableStateOf(false) }
+    val isGoogleSheetSyncing by viewModel.isGoogleSheetSyncing.collectAsState()
+    val syncSummaryResult by viewModel.googleSheetSyncResult.collectAsState()
+    var connectionStatusMsg by remember { mutableStateOf<String?>(null) }
+    var isCheckingConnection by remember { mutableStateOf(false) }
+    var showSheetSetupGuideDialog by remember { mutableStateOf(false) }
 
     var showResetConfirm by remember { mutableStateOf(false) }
 
@@ -781,7 +801,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -933,7 +953,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -992,7 +1012,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1012,7 +1032,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         color = Color.Gray
                     )
 
-                    Divider(color = Color(0xFFE2E8F0))
+                    Divider(color = MaterialTheme.colorScheme.surfaceVariant)
 
                     // Table items mapping
                     val csvTables = listOf(
@@ -1027,7 +1047,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(Color(0xFFF8FAFC), shape = RoundedCornerShape(12.dp))
-                                .border(1.dp, Color(0xFFE2E8F0), shape = RoundedCornerShape(12.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp))
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -1084,6 +1104,360 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                 }
             }
         }
+
+        // 5. GOOGLE SHEETS INTEGRATION & SYNC
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.5.dp, Color(0xFF0F9D58)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .background(Color(0xFF0F9D58).copy(alpha = 0.12f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudSync,
+                                    contentDescription = "Google Sheets",
+                                    tint = Color(0xFF0F9D58),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text("5. Sinkronisasi Google Sheets", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
+                                Text("Cadangkan data & kirim laporan ke spreadsheet cloud", fontSize = 11.sp, color = Color.Gray)
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFE6F4EA)
+                        ) {
+                            Text(
+                                "Google Sheets API",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F9D58)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Sinkronkan data Pelanggan, Inventaris Sparepart, Tiket Servis, Transaksi Kasir, dan Laporan Ringkasan Keuangan langsung ke Google Spreadsheet Anda.",
+                        fontSize = 12.sp,
+                        color = Color.DarkGray
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showSheetSetupGuideDialog = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0F9D58)),
+                            border = BorderStroke(1.dp, Color(0xFF0F9D58).copy(alpha = 0.5f))
+                        ) {
+                            Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Panduan Setup (Bebas Error)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+
+                        Button(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = ClipData.newPlainText("Apps Script", com.example.data.sheets.SheetManager.APPS_SCRIPT_TEMPLATE)
+                                clipboard.setPrimaryClip(clip)
+                                Toast.makeText(context, "Kode Skrip Webhook berhasil disalin! Silakan paste di Apps Script.", Toast.LENGTH_LONG).show()
+                            },
+                            modifier = Modifier.weight(1.2f),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Salin Kode Skrip", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+
+                    // Webhook URL / Sheet ID Input
+                    OutlinedTextField(
+                        value = sheetIdInput,
+                        onValueChange = {
+                            sheetIdInput = it
+                            viewModel.updateGoogleSheetId(it)
+                        },
+                        label = { Text("URL Webhook Apps Script ATAU Google Sheet ID") },
+                        placeholder = { Text("https://script.google.com/macros/s/.../exec") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(Icons.Default.Link, contentDescription = null, tint = Color(0xFF0F9D58))
+                        },
+                        trailingIcon = {
+                            if (sheetIdInput.isNotBlank()) {
+                                IconButton(onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clip = ClipData.newPlainText("Target", sheetIdInput)
+                                    clipboard.setPrimaryClip(clip)
+                                    Toast.makeText(context, "Teks disalin!", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = "Salin", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFFEF3C7),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "💡 Solusi Akses Ditolak: Google tetap memblokir koneksi Sheets API langsung tanpa API Key meskipun sheet sudah diset Publik/Editor. Gunakan URL Webhook Google Apps Script (100% gratis & tanpa API Key). Klik 'Salin Kode Skrip' di atas!",
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(10.dp),
+                            color = Color(0xFF92400E)
+                        )
+                    }
+
+                    // Advanced Auth Toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAdvancedSheetAuth = !showAdvancedSheetAuth }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (showAdvancedSheetAuth) "Sembunyikan Pengaturan Kredensial (API Key / Token)" else "Tampilkan Pengaturan Kredensial (API Key / Token)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = if (showAdvancedSheetAuth) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    if (showAdvancedSheetAuth) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = apiKeyInput,
+                                onValueChange = {
+                                    apiKeyInput = it
+                                    viewModel.updateGoogleSheetApiKey(it)
+                                },
+                                label = { Text("Google Cloud API Key (Opsional)") },
+                                placeholder = { Text("AIzaSy...") },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = tokenInput,
+                                onValueChange = {
+                                    tokenInput = it
+                                    viewModel.updateGoogleSheetAccessToken(it)
+                                },
+                                label = { Text("Bearer Access Token OAuth (Opsional)") },
+                                placeholder = { Text("ya29.a0...") },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true
+                            )
+                        }
+                    }
+
+                    // Connection test status
+                    if (connectionStatusMsg != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = connectionStatusMsg ?: "",
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(10.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    // Buttons Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (sheetIdInput.isBlank()) {
+                                    Toast.makeText(context, "Masukkan Google Sheet ID terlebih dahulu!", Toast.LENGTH_SHORT).show()
+                                    return@OutlinedButton
+                                }
+                                scope.launch {
+                                    isCheckingConnection = true
+                                    connectionStatusMsg = "Memeriksa koneksi ke spreadsheet..."
+                                    val res = viewModel.testGoogleSheetConnection(sheetIdInput.trim())
+                                    isCheckingConnection = false
+                                    if (res.isSuccess) {
+                                        val info = res.getOrNull()
+                                        connectionStatusMsg = "Koneksi Berhasil! Judul: \"${info?.title}\", Tab: ${info?.sheetNames?.joinToString(", ")}"
+                                        Toast.makeText(context, "Koneksi ke Sheet Berhasil!", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        connectionStatusMsg = "Gagal terhubung: ${res.exceptionOrNull()?.localizedMessage}"
+                                        Toast.makeText(context, "Gagal terhubung ke Google Sheet", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            enabled = !isCheckingConnection && !isGoogleSheetSyncing
+                        ) {
+                            if (isCheckingConnection) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = "Uji", modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Uji Koneksi", maxLines = 1, fontSize = 12.sp)
+                        }
+
+                        Button(
+                            onClick = {
+                                if (sheetIdInput.isBlank()) {
+                                    Toast.makeText(context, "Masukkan Google Sheet ID terlebih dahulu!", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                viewModel.syncAllToGoogleSheet(sheetIdInput.trim()) { summary ->
+                                    if (summary.isSuccess) {
+                                        Toast.makeText(context, "Sinkronisasi ke Google Sheets Berhasil!", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Sinkronisasi selesai dengan catatan: ${summary.errorMessage}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1.5f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F9D58)),
+                            enabled = !isGoogleSheetSyncing
+                        ) {
+                            if (isGoogleSheetSyncing) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.CloudSync, contentDescription = "Sinkronkan", modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sinkronkan Semua", maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    // Pull data buttons (from sheet to app)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (sheetIdInput.isBlank()) {
+                                    Toast.makeText(context, "Masukkan Google Sheet ID terlebih dahulu!", Toast.LENGTH_SHORT).show()
+                                    return@OutlinedButton
+                                }
+                                scope.launch {
+                                    val res = viewModel.importCustomersFromGoogleSheet(sheetIdInput.trim())
+                                    if (res.isSuccess) {
+                                        Toast.makeText(context, "Berhasil memuat ${res.getOrDefault(0)} pelanggan dari Google Sheet!", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Gagal memuat: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Tarik Pelanggan", fontSize = 11.sp, maxLines = 1)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                if (sheetIdInput.isBlank()) {
+                                    Toast.makeText(context, "Masukkan Google Sheet ID terlebih dahulu!", Toast.LENGTH_SHORT).show()
+                                    return@OutlinedButton
+                                }
+                                scope.launch {
+                                    val res = viewModel.importSparePartsFromGoogleSheet(sheetIdInput.trim())
+                                    if (res.isSuccess) {
+                                        Toast.makeText(context, "Berhasil memuat ${res.getOrDefault(0)} sparepart dari Google Sheet!", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Gagal memuat: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.Inventory, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Tarik Sparepart", fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+
+                    // Result Summary Card
+                    if (syncSummaryResult != null) {
+                        val s = syncSummaryResult!!
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (s.isSuccess) Color(0xFFF0FDF4) else Color(0xFFFEF2F2)
+                            ),
+                            border = BorderStroke(1.dp, if (s.isSuccess) Color(0xFF86EFAC) else Color(0xFFFCA5A5)),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = if (s.isSuccess) "Status: Sinkronisasi Berhasil!" else "Status: Selesai dengan catatan",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = if (s.isSuccess) Color(0xFF166534) else Color(0xFF991B1B)
+                                )
+                                Text("• ${s.customersSynced} Pelanggan disinkronkan ke tab 'Pelanggan'", fontSize = 11.sp)
+                                Text("• ${s.sparePartsSynced} Sparepart disinkronkan ke tab 'Sparepart'", fontSize = 11.sp)
+                                Text("• ${s.repairsSynced} Tiket Servis disinkronkan ke tab 'Tiket_Servis'", fontSize = 11.sp)
+                                Text("• ${s.transactionsSynced} Transaksi Kasir disinkronkan ke tab 'Transaksi_Kasir'", fontSize = 11.sp)
+                                Text("• Laporan Ringkasan Keuangan: ${if (s.isFinancialReportSynced) "Terupdate di 'Laporan_Keuangan'" else "Belum"}", fontSize = 11.sp)
+                                if (s.errorMessage != null) {
+                                    Text("Catatan: ${s.errorMessage}", fontSize = 10.sp, color = Color(0xFFDC2626))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. GITHUB AUTO BACKUP DB SECTION
+        item {
+            GitHubBackupCard(viewModel = viewModel)
+        }
     }
 
     if (showResetConfirm) {
@@ -1119,6 +1493,112 @@ fun DatabaseSettings(viewModel: AppViewModel) {
             }
         )
     }
+
+    if (showSheetSetupGuideDialog) {
+        AlertDialog(
+            onDismissRequest = { showSheetSetupGuideDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.CloudSync,
+                        contentDescription = null,
+                        tint = Color(0xFF0F9D58),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Panduan Setup Google Sheets", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Penjelasan: Mengapa terjadi 'Akses Ditolak' padahal sudah diset Publik & Editor?",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFDC2626)
+                    )
+                    Text(
+                        "Google Sheets API dari server Google mewajibkan kredensial resmi (API Key atau OAuth Token) untuk setiap pemanggilan API langsung, meskipun dokumen Anda sudah diset 'Siapa saja yang memiliki link: Editor'.\n\nUntuk mengatasinya secara 100% GRATIS dan TANPA perlu mendaftar Google Cloud API Key, gunakan fitur Webhook Google Apps Script:",
+                        fontSize = 12.sp,
+                        color = Color.DarkGray
+                    )
+
+                    Button(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = ClipData.newPlainText("Apps Script", com.example.data.sheets.SheetManager.APPS_SCRIPT_TEMPLATE)
+                            clipboard.setPrimaryClip(clip)
+                            Toast.makeText(context, "Kode Skrip Webhook berhasil disalin! Silakan paste di Apps Script.", Toast.LENGTH_LONG).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Salin Kode Skrip Apps Script", fontWeight = FontWeight.Bold)
+                    }
+
+                    // Langkah 1
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Langkah 1: Buka Apps Script di Google Sheet", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                            Text("Buka dokumen Google Sheet Anda di browser laptop/HP, lalu klik menu atas: Ekstensi > Apps Script.", fontSize = 12.sp)
+                        }
+                    }
+
+                    // Langkah 2
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Langkah 2: Tempelkan Kode Skrip", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                            Text("Hapus tulisan default yang ada, lalu tekan 'Salin Kode Skrip Apps Script' di atas dan Tempel (Paste) ke editor Apps Script tersebut, kemudian tekan ikon Simpan (Ctrl+S).", fontSize = 12.sp)
+                        }
+                    }
+
+                    // Langkah 3
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Langkah 3: Terapkan Sebagai Aplikasi Web (Deploy)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFB45309))
+                            Text("• Klik tombol biru: Terapkan (Deploy) > Deployment baru (New deployment).\n• Klik ikon gerigi jenis > pilih 'Aplikasi Web' (Web app).\n• Pada 'Jalankan sebagai' (Execute as): pilih Akun Anda (Me).\n• Pada 'Siapa yang memiliki akses' (Who has access): pilih 'Siapa saja' (Anyone).\n• Klik Terapkan (Deploy) dan izinkan akses.", fontSize = 12.sp)
+                        }
+                    }
+
+                    // Langkah 4
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Langkah 4: Salin URL Web App ke Aplikasi", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F9D58))
+                            Text("Salin URL Aplikasi Web yang berakhiran '/exec', lalu tempelkan ke kolom input di aplikasi ini.\n\nKlik 'Uji Koneksi' dan 'Sinkronkan Semua'. Data Pelanggan, Sparepart, Servis, Transaksi, dan Laporan Keuangan akan terisi otomatis tanpa error!", fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showSheetSetupGuideDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F9D58))
+                ) {
+                    Text("Saya Mengerti", color = Color.White)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1140,6 +1620,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
     var inputPermCustomers by remember { mutableStateOf(true) }
     var inputPermUsers by remember { mutableStateOf(false) }
     var inputPermSettings by remember { mutableStateOf(false) }
+    var inputIsActive by remember { mutableStateOf(true) }
 
     val context = LocalContext.current
     var deleteConfirmTypeUser by remember { mutableStateOf<User?>(null) }
@@ -1168,9 +1649,11 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                     inputPermCustomers = true
                     inputPermUsers = false
                     inputPermSettings = false
+                    inputIsActive = true
                     showAddUserDialog = true
                 },
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("btn_add_user")
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Tambah")
                 Spacer(modifier = Modifier.width(4.dp))
@@ -1183,10 +1666,18 @@ fun UserManagementSettings(viewModel: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(users, key = { it.id }) { u ->
+                val isCurrentSessionUser = currentUser?.id == u.id
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("user_card_${u.id}"),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (u.isActive) Color.White else Color(0xFFFEF2F2)
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (u.isActive) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    ),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
@@ -1195,13 +1686,53 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(u.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = u.name,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = if (u.isActive) Color.Black else Color(0xFF7F1D1D)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            color = if (u.isActive) Color(0xFFD1FAE5) else Color(0xFFFEE2E2),
+                                            shape = RoundedCornerShape(6.dp)
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (u.isActive) "Aktif" else "Nonaktif",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (u.isActive) Color(0xFF065F46) else Color(0xFF991B1B)
+                                    )
+                                }
+                            }
                             Text("Username: ${u.username} | Role: ${u.role}", fontSize = 12.sp, color = Color.Gray)
-                            Text("PIN: ${u.pin}", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                            if (!u.isActive) {
+                                Text(
+                                    text = "Akses diblokir • Tidak dapat membuka aplikasi",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            } else {
+                                Text(
+                                    text = if (isCurrentSessionUser) "Sedang digunakan saat ini" else "PIN: Tersimpan aman",
+                                    fontSize = 11.sp,
+                                    color = if (isCurrentSessionUser) MaterialTheme.colorScheme.primary else Color.Gray
+                                )
+                            }
                             
                             // Visual permissions chips list
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1271,36 +1802,64 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                             }
                         }
 
-                        Row {
-                            IconButton(onClick = {
-                                editUserId = u.id
-                                inputName = u.name
-                                inputUsername = u.username
-                                inputRole = u.role
-                                inputPin = u.pin
-                                inputPermDashboard = u.permissionDashboard
-                                inputPermCashier = u.permissionCashier
-                                inputPermServices = u.permissionServices
-                                inputPermInventory = u.permissionInventory
-                                inputPermCustomers = u.permissionCustomers
-                                inputPermUsers = u.permissionUsers
-                                inputPermSettings = u.permissionSettings
-                                showAddUserDialog = true
-                            }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit")
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    val activeUser = currentUser
-                                    if (activeUser != null && u.id == activeUser.id) {
-                                        Toast.makeText(context, "Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif!", Toast.LENGTH_SHORT).show()
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Switch(
+                                checked = u.isActive,
+                                onCheckedChange = { targetActive ->
+                                    val errorMsg = viewModel.setUserActive(u, targetActive)
+                                    if (errorMsg != null) {
+                                        Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
                                     } else {
-                                        deleteConfirmTypeUser = u
+                                        val info = if (targetActive) {
+                                            "Akun ${u.name} diaktifkan kembali."
+                                        } else {
+                                            "Akun ${u.name} dinonaktifkan & tidak bisa membuka aplikasi."
+                                        }
+                                        Toast.makeText(context, info, Toast.LENGTH_SHORT).show()
                                     }
+                                },
+                                modifier = Modifier.testTag("switch_user_active_${u.id}")
+                            )
+
+                            Row {
+                                IconButton(
+                                    onClick = {
+                                        editUserId = u.id
+                                        inputName = u.name
+                                        inputUsername = u.username
+                                        inputRole = u.role
+                                        inputPin = u.pin
+                                        inputPermDashboard = u.permissionDashboard
+                                        inputPermCashier = u.permissionCashier
+                                        inputPermServices = u.permissionServices
+                                        inputPermInventory = u.permissionInventory
+                                        inputPermCustomers = u.permissionCustomers
+                                        inputPermUsers = u.permissionUsers
+                                        inputPermSettings = u.permissionSettings
+                                        inputIsActive = u.isActive
+                                        showAddUserDialog = true
+                                    },
+                                    modifier = Modifier.testTag("btn_edit_user_${u.id}")
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit")
                                 }
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error)
+
+                                IconButton(
+                                    onClick = {
+                                        val activeUser = currentUser
+                                        if (activeUser != null && u.id == activeUser.id) {
+                                            Toast.makeText(context, "Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif!", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            deleteConfirmTypeUser = u
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("btn_delete_user_${u.id}")
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
@@ -1315,7 +1874,9 @@ fun UserManagementSettings(viewModel: AppViewModel) {
             title = { Text(if (editUserId == 0) "Tambah Pengguna Baru" else "Edit Pengguna", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedTextField(
@@ -1397,6 +1958,49 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                             Text("Akses Menu Setting", fontSize = 13.sp)
                         }
                     }
+
+                    HorizontalDivider()
+
+                    Surface(
+                        color = if (inputIsActive) Color(0xFFECFDF5) else Color(0xFFFEF2F2),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (inputIsActive) "Status Akun: Aktif" else "Status Akun: Nonaktif",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (inputIsActive) Color(0xFF065F46) else Color(0xFF991B1B)
+                                )
+                                Text(
+                                    text = if (inputIsActive) "Pengguna dapat masuk dan memakai aplikasi" else "Pengguna diblokir dan tidak dapat membuka aplikasi",
+                                    fontSize = 11.sp,
+                                    color = Color.Gray
+                                )
+                            }
+                            Switch(
+                                checked = inputIsActive,
+                                onCheckedChange = { wantActive ->
+                                    if (!wantActive && editUserId != 0 && currentUser?.id == editUserId) {
+                                        Toast.makeText(context, "Anda tidak dapat menonaktifkan akun Anda sendiri yang sedang aktif!", Toast.LENGTH_SHORT).show()
+                                    } else if (!wantActive && editUserId != 0 && inputRole == "Admin" && users.count { it.role == "Admin" && it.isActive && it.id != editUserId } == 0) {
+                                        Toast.makeText(context, "Minimal harus ada 1 Admin aktif!", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        inputIsActive = wantActive
+                                    }
+                                },
+                                modifier = Modifier.testTag("switch_dialog_user_active")
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -1418,7 +2022,8 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                             permissionInventory = inputPermInventory,
                             permissionCustomers = inputPermCustomers,
                             permissionUsers = inputPermUsers,
-                            permissionSettings = inputPermSettings
+                            permissionSettings = inputPermSettings,
+                            isActive = inputIsActive
                         )
                         showAddUserDialog = false
                     }
@@ -1506,14 +2111,35 @@ fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(selectedUser?.name ?: "Pilih Akun...", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = selectedUser?.let {
+                                "${it.name}${if (!it.isActive) " (Nonaktif)" else ""}"
+                            } ?: "Pilih Akun...",
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         users.forEach { u ->
                             DropdownMenuItem(
-                                text = { Text("${u.name} (${u.role})") },
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text("${u.name} (${u.role})")
+                                        if (!u.isActive) {
+                                            Text(
+                                                text = "Nonaktif",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                },
                                 onClick = {
                                     selectedUser = u
+                                    pinInput = ""
                                     expanded = false
                                 }
                             )
@@ -1521,7 +2147,34 @@ fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
                     }
                 }
 
-                if (selectedUser != null) {
+                val chosenUser = selectedUser
+                if (chosenUser != null && !chosenUser.isActive) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("switch_user_inactive_warning")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Block,
+                                contentDescription = "Nonaktif",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = "Akun \"${chosenUser.name}\" sedang dinonaktifkan oleh Admin dan tidak dapat membuka aplikasi.",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                } else if (chosenUser != null) {
                     OutlinedTextField(
                         value = pinInput,
                         onValueChange = { if (it.length <= 4) pinInput = it },
@@ -1552,16 +2205,21 @@ fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
                         onClick = {
                             val user = selectedUser
                             if (user != null) {
-                                val success = viewModel.selectUserAndAuthorize(user, pinInput)
-                                if (success) {
-                                    Toast.makeText(context, "Selamat datang, ${user.name}!", Toast.LENGTH_SHORT).show()
-                                    onDismiss()
-                                } else {
-                                    Toast.makeText(context, "PIN yang Anda masukkan salah!", Toast.LENGTH_SHORT).show()
+                                when (viewModel.switchUser(user, pinInput)) {
+                                    AppViewModel.UserSwitchStatus.SUCCESS -> {
+                                        Toast.makeText(context, "Selamat datang, ${user.name}!", Toast.LENGTH_SHORT).show()
+                                        onDismiss()
+                                    }
+                                    AppViewModel.UserSwitchStatus.INACTIVE -> {
+                                        Toast.makeText(context, "Akun ${user.name} sedang dinonaktifkan oleh Admin!", Toast.LENGTH_LONG).show()
+                                    }
+                                    AppViewModel.UserSwitchStatus.WRONG_PIN -> {
+                                        Toast.makeText(context, "PIN yang Anda masukkan salah!", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             }
                         },
-                        enabled = selectedUser != null && pinInput.length >= 4,
+                        enabled = selectedUser != null && selectedUser?.isActive == true && pinInput.length >= 4,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -1576,7 +2234,7 @@ fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
 @Composable
 fun RollbackAdminAuthDialog(viewModel: AppViewModel, onSuccess: () -> Unit, onDismiss: () -> Unit) {
     val users by viewModel.users.collectAsState()
-    val adminUsers = users.filter { it.role == "Admin" }
+    val adminUsers = users.filter { it.role == "Admin" && it.isActive }
     
     var selectedUser by remember { mutableStateOf<User?>(null) }
     if (selectedUser == null && adminUsers.isNotEmpty()) {
@@ -1665,10 +2323,17 @@ fun RollbackAdminAuthDialog(viewModel: AppViewModel, onSuccess: () -> Unit, onDi
                     Button(
                         onClick = {
                             val u = selectedUser
-                            if (u != null && u.pin == pinInput) {
+                            val isPinValid = if (u == null) {
+                                false
+                            } else if (u.salt.isEmpty()) {
+                                u.pin == pinInput
+                            } else {
+                                com.example.util.PinHasher.hash(pinInput, u.salt) == u.pin
+                            }
+                            if (u != null && u.isActive && isPinValid) {
                                 onSuccess()
                             } else {
-                                Toast.makeText(context, "PIN Admin Salah!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "PIN Admin Salah atau Akun Nonaktif!", Toast.LENGTH_SHORT).show()
                             }
                         },
                         enabled = pinInput.length >= 4,
@@ -1758,7 +2423,7 @@ fun CustomerSelectionDialog(
                         Text("Buat Pelanggan Baru", fontWeight = FontWeight.SemiBold)
                     }
                     
-                    Divider(color = Color(0xFFE2E8F0))
+                    Divider(color = MaterialTheme.colorScheme.surfaceVariant)
                     
                     if (filtered.isEmpty()) {
                         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -1775,7 +2440,7 @@ fun CustomerSelectionDialog(
                                         .fillMaxWidth()
                                         .clickable { onSelect(cust) },
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Row(
@@ -2147,7 +2812,7 @@ fun PeriodicReportTab(
     }
 
     val rangeTransactions = remember(transactions, startTimestamp, endTimestamp) {
-        transactions.filter { it.timestamp in startTimestamp..endTimestamp }
+        transactions.filter { !it.isVoided && it.timestamp in startTimestamp..endTimestamp }
     }
     val rangeRepairs = remember(repairs, startTimestamp, endTimestamp) {
         repairs.filter { 
@@ -2400,7 +3065,7 @@ fun PeriodicReportTab(
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Card(
             shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -2422,7 +3087,7 @@ fun PeriodicReportTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) Color(0xFF006D32) else Color(0xFFF1F5F0))
+                                .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { 
                                     periodType = type 
                                     activeDataPoint = null
@@ -2444,7 +3109,7 @@ fun PeriodicReportTab(
 
         Card(
             shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -2492,7 +3157,7 @@ fun PeriodicReportTab(
                                 onClick = { datePickerDialog.show() },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006D32))
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                             ) {
                                 Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -2672,12 +3337,12 @@ fun PeriodicReportTab(
         // Card 1: Ringkasan Pendapatan Utama
         Card(
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F0)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Analytics, contentDescription = null, tint = Color(0xFF006D32))
+                    Icon(Icons.Default.Analytics, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Ringkasan Pendapatan & Volume", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF1A1C18))
                 }
@@ -2692,11 +3357,11 @@ fun PeriodicReportTab(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Profit Bersih", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                        Text(viewModel.formatCurrency(totalProfitSum), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF006D32))
+                        Text(viewModel.formatCurrency(totalProfitSum), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 
-                Divider(color = Color(0xFFDDE5D9))
+                Divider(color = MaterialTheme.colorScheme.secondaryContainer)
                 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2709,7 +3374,7 @@ fun PeriodicReportTab(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Margin Profit", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
                         val marginPercent = if (totalOmsetSum > 0) (totalProfitSum / totalOmsetSum) * 100.0 else 0.0
-                        Text("${String.format("%.1f", marginPercent)}%", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (marginPercent >= 15) Color(0xFF006D32) else Color(0xFFBA1A1A))
+                        Text("${String.format("%.1f", marginPercent)}%", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (marginPercent >= 15) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -2718,13 +3383,13 @@ fun PeriodicReportTab(
         // Card 2: INFO RATA-RATA (Averages)
         Card(
             shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.TrendingUp, contentDescription = null, tint = Color(0xFF006D32), modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Info Analisis Rata-Rata", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF1A1C18))
                 }
@@ -2746,11 +3411,11 @@ fun PeriodicReportTab(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Rerata Profit $avgLabel", fontSize = 10.sp, color = Color.Gray)
-                        Text(viewModel.formatCurrency(averageProfit), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                        Text(viewModel.formatCurrency(averageProfit), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 
-                Divider(color = Color(0xFFF1F5F0))
+                Divider(color = MaterialTheme.colorScheme.surfaceVariant)
                 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2772,13 +3437,13 @@ fun PeriodicReportTab(
         // Card 3: PERSENTASE SERVIS BERHASIL & GAGAL
         Card(
             shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.DoneAll, contentDescription = null, tint = Color(0xFF006D32), modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.DoneAll, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Rasio Keberhasilan Servis HP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF1A1C18))
                 }
@@ -2803,14 +3468,14 @@ fun PeriodicReportTab(
                                 .fillMaxWidth()
                                 .height(16.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFF1F5F0))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             if (successPercent > 0) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxHeight()
                                         .weight(successPercent.toFloat().coerceAtLeast(0.01f))
-                                        .background(Color(0xFF22C55E))
+                                        .background(MaterialTheme.colorScheme.tertiary)
                                 )
                             }
                             if (tidakBisaPercent > 0) {
@@ -2818,7 +3483,7 @@ fun PeriodicReportTab(
                                     modifier = Modifier
                                         .fillMaxHeight()
                                         .weight(tidakBisaPercent.toFloat().coerceAtLeast(0.01f))
-                                        .background(Color(0xFFEF4444))
+                                        .background(MaterialTheme.colorScheme.error)
                                 )
                             }
                             if (cancelledPercent > 0) {
@@ -2826,7 +3491,7 @@ fun PeriodicReportTab(
                                     modifier = Modifier
                                         .fillMaxHeight()
                                         .weight(cancelledPercent.toFloat().coerceAtLeast(0.01f))
-                                        .background(Color(0xFFF59E0B))
+                                        .background(MaterialTheme.extendedColors.warning)
                                 )
                             }
                         }
@@ -2837,7 +3502,7 @@ fun PeriodicReportTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(8.dp).background(Color(0xFF22C55E), CircleShape))
+                                Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Berhasil: $successCount Unit (${String.format("%.1f", successPercent)}%)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
@@ -2848,7 +3513,7 @@ fun PeriodicReportTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(8.dp).background(Color(0xFFEF4444), CircleShape))
+                                Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Gagal (Tidak Bisa): $tidakBisaCount Unit (${String.format("%.1f", tidakBisaPercent)}%)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
@@ -2859,7 +3524,7 @@ fun PeriodicReportTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(8.dp).background(Color(0xFFF59E0B), CircleShape))
+                                Box(modifier = Modifier.size(8.dp).background(MaterialTheme.extendedColors.warning, CircleShape))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Gagal (Dibatalkan Customer): $customerBatalCount Unit (${String.format("%.1f", cancelledPercent)}%)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
@@ -2876,7 +3541,7 @@ fun PeriodicReportTab(
         ) {
             Card(
                 shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 modifier = Modifier.weight(1f)
             ) {
@@ -2905,13 +3570,13 @@ fun PeriodicReportTab(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(damage, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                                        Text("$count unit", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                                        Text("$count unit", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     LinearProgressIndicator(
                                         progress = (count / maxCount).toFloat(),
-                                        color = Color(0xFF006D32),
-                                        trackColor = Color(0xFFF1F5F0),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                         modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
                                     )
                                 }
@@ -2923,7 +3588,7 @@ fun PeriodicReportTab(
 
             Card(
                 shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 modifier = Modifier.weight(1f)
             ) {
@@ -2952,13 +3617,13 @@ fun PeriodicReportTab(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(model, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                                        Text("$count unit", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                                        Text("$count unit", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     LinearProgressIndicator(
                                         progress = (count / maxCount).toFloat(),
-                                        color = Color(0xFF006D32),
-                                        trackColor = Color(0xFFF1F5F0),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                         modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
                                     )
                                 }
@@ -2972,7 +3637,7 @@ fun PeriodicReportTab(
         // Card 5: Visualisasi Grafik
         Card(
             shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -2991,7 +3656,7 @@ fun PeriodicReportTab(
                     
                     Row(
                         modifier = Modifier
-                            .background(Color(0xFFF1F5F0), RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                             .padding(2.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -3000,7 +3665,7 @@ fun PeriodicReportTab(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (act) Color(0xFF006D32) else Color.Transparent)
+                                    .background(if (act) MaterialTheme.colorScheme.primary else Color.Transparent)
                                     .clickable { 
                                         chartViewType = view 
                                         activeDataPoint = null
@@ -3024,18 +3689,13 @@ fun PeriodicReportTab(
                 val hasData = dataPoints.any { it.omset > 0 || it.profit > 0 || it.servisanCount > 0 }
                 
                 if (!hasData) {
-                    Box(
+                    EmptyState(
+                        icon = Icons.Default.Analytics,
+                        message = "Tidak ada data transaksi atau servisan pada periode ini.",
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(180.dp)
-                            .background(Color(0xFFF1F5F0), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Analytics, contentDescription = null, modifier = Modifier.size(36.dp), tint = Color.Gray)
-                            Text("Tidak ada data transaksi atau servisan pada periode ini.", fontSize = 12.sp, color = Color.Gray)
-                        }
-                    }
+                    )
                 } else {
                     val maxRevenue = dataPoints.maxOf { maxOf(it.omset, it.profit, 1.0) }
                     val maxCount = dataPoints.maxOf { it.servisanCount.coerceAtLeast(1) }.toDouble()
@@ -3058,7 +3718,7 @@ fun PeriodicReportTab(
                                     modifier = Modifier
                                         .width(42.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSelected) Color(0xFFE8F3D6) else Color.Transparent)
+                                        .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                                         .clickable { activeDataPoint = if (isSelected) null else pt }
                                         .padding(vertical = 4.dp)
                                 ) {
@@ -3083,7 +3743,7 @@ fun PeriodicReportTab(
                                                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                                                             .background(
                                                                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                                    colors = listOf(Color(0xFF22C55E), Color(0xFF15803D))
+                                                                    colors = listOf(MaterialTheme.colorScheme.tertiary, Color(0xFF15803D))
                                                                 )
                                                             )
                                                     )
@@ -3113,7 +3773,7 @@ fun PeriodicReportTab(
                                                         .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                                                         .background(
                                                             androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                                colors = listOf(Color(0xFFF59E0B), Color(0xFFB45309))
+                                                                colors = listOf(MaterialTheme.extendedColors.warning, Color(0xFFB45309))
                                                             )
                                                         )
                                                 )
@@ -3138,7 +3798,7 @@ fun PeriodicReportTab(
                         ) {
                             if (chartViewType == "Keuangan") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(8.dp).background(Color(0xFF22C55E), CircleShape))
+                                    Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Omset", fontSize = 10.sp, color = Color.Gray)
                                 }
@@ -3149,7 +3809,7 @@ fun PeriodicReportTab(
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(8.dp).background(Color(0xFFF59E0B), CircleShape))
+                                    Box(modifier = Modifier.size(8.dp).background(MaterialTheme.extendedColors.warning, CircleShape))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Servisan Selesai (Unit)", fontSize = 10.sp, color = Color.Gray)
                                 }
@@ -3160,7 +3820,7 @@ fun PeriodicReportTab(
                             val pt = activeDataPoint!!
                             Card(
                                 shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F0)),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -3168,7 +3828,7 @@ fun PeriodicReportTab(
                                         text = pt.fullDateLabel,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 12.sp,
-                                        color = Color(0xFF006D32)
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -3182,7 +3842,7 @@ fun PeriodicReportTab(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text("Profit Bersih:", fontSize = 11.sp, color = Color.Gray)
-                                        Text(viewModel.formatCurrency(pt.profit), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                                        Text(viewModel.formatCurrency(pt.profit), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -3209,7 +3869,7 @@ fun PeriodicReportTab(
         // Card 6: TABEL RINCIAN BERKALA
         Card(
             shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -3225,13 +3885,13 @@ fun PeriodicReportTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, Color(0xFFDDE5D9), RoundedCornerShape(12.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
                 ) {
                     if (periodType == "Harian") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFFF1F5F0))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .padding(vertical = 10.dp, horizontal = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -3267,7 +3927,7 @@ fun PeriodicReportTab(
                                     Text(tx.invoiceNumber, modifier = Modifier.weight(1.2f), fontSize = 10.sp, color = Color(0xFF43493E), fontWeight = FontWeight.Bold, maxLines = 1)
                                     Text(tx.customerName, modifier = Modifier.weight(1.2f), fontSize = 11.sp, color = Color.Black, maxLines = 1)
                                     Text(viewModel.formatCurrency(tx.grandTotal), modifier = Modifier.weight(1.1f), fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                    Text(viewModel.formatCurrency(profit), modifier = Modifier.weight(1.1f), fontSize = 11.sp, color = Color(0xFF006D32), fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    Text(viewModel.formatCurrency(profit), modifier = Modifier.weight(1.1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                 }
                             }
                         }
@@ -3275,7 +3935,7 @@ fun PeriodicReportTab(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFFF1F5F0))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .padding(vertical = 10.dp, horizontal = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -3288,14 +3948,13 @@ fun PeriodicReportTab(
                         val filteredPoints = dataPoints.filter { it.omset > 0 || it.profit > 0 || it.servisanCount > 0 }
                         
                         if (filteredPoints.isEmpty()) {
-                            Box(
+                            EmptyState(
+                                icon = Icons.Default.InsertChartOutlined,
+                                message = "Tidak ada data pada periode ini.",
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(20.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("Tidak ada data pada periode ini.", fontSize = 11.sp, color = Color.Gray)
-                            }
+                                    .padding(20.dp)
+                            )
                         } else {
                             filteredPoints.forEachIndexed { index, pt ->
                                 val rowBg = if (index % 2 == 1) Color(0xFFF8FAF7) else Color.White
@@ -3310,7 +3969,7 @@ fun PeriodicReportTab(
                                 ) {
                                     Text(pt.fullDateLabel.replace("Tanggal ", ""), modifier = Modifier.weight(1.2f), fontSize = 11.sp, color = Color(0xFF43493E), fontWeight = FontWeight.Bold)
                                     Text(viewModel.formatCurrency(pt.omset), modifier = Modifier.weight(1.3f), fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                    Text(viewModel.formatCurrency(pt.profit), modifier = Modifier.weight(1.3f), fontSize = 11.sp, color = Color(0xFF006D32), fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    Text(viewModel.formatCurrency(pt.profit), modifier = Modifier.weight(1.3f), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                     Text("${pt.servisanCount} Unit", modifier = Modifier.weight(0.7f), fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                 }
                             }
@@ -3320,7 +3979,7 @@ fun PeriodicReportTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFE8F3D6))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
                             .padding(vertical = 12.dp, horizontal = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -3328,10 +3987,10 @@ fun PeriodicReportTab(
                         Text("TOTAL", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color(0xFF11130F))
                         if (periodType == "Harian") {
                             Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color(0xFF006D32), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         } else {
                             Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color(0xFF006D32), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                             Text("$totalRepairsCompletedCount Unit", modifier = Modifier.weight(0.7f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         }
                     }
@@ -3397,13 +4056,13 @@ fun PriceEstimationDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFF1F5F0))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Calculate, contentDescription = null, tint = Color(0xFF006D32))
+                        Icon(Icons.Default.Calculate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Estimator Harga FixMaster",
@@ -3502,7 +4161,7 @@ fun PriceEstimationContent(
 
     Card(
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -3614,23 +4273,23 @@ fun PriceEstimationContent(
     if (isGantiLcd) {
         Card(
             shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFF006D32)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F0)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Calculate, contentDescription = null, tint = Color(0xFF006D32), modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Calculate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Estimator Khusus Ganti LCD", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color(0xFF006D32))
+                    Text("Estimator Khusus Ganti LCD", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                 }
 
                 if (matchingLcdParts.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ditemukan ${matchingLcdParts.size} suku cadang LCD di stok untuk \"${brandSelection}\":", fontSize = 11.sp, color = Color.Gray)
+                        Text("Ditemukan ${matchingLcdParts.size} sparepart LCD di stok untuk \"${brandSelection}\":", fontSize = 11.sp, color = Color.Gray)
                         
                         if (sellPriceOptions.size >= 2) {
-                            Text("Pilih salah satu harga jual di bawah:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                            Text("Pilih salah satu harga jual di bawah:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3644,7 +4303,7 @@ fun PriceEstimationContent(
                                         ),
                                         border = BorderStroke(
                                             width = if (isSelected) 2.dp else 1.dp,
-                                            color = if (isSelected) Color(0xFF006D32) else Color(0xFFDDE5D9)
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -3658,7 +4317,7 @@ fun PriceEstimationContent(
                                         ) {
                                             Text("Pilihan ${idx + 1}", fontSize = 10.sp, color = Color.Gray)
                                             Spacer(modifier = Modifier.height(2.dp))
-                                            Text(viewModel.formatCurrency(price), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                                            Text(viewModel.formatCurrency(price), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                             
                                             val matchingNames = matchingLcdParts.filter { it.sellPrice == price }.map { it.name }
                                             if (matchingNames.isNotEmpty()) {
@@ -3676,7 +4335,7 @@ fun PriceEstimationContent(
                                     ),
                                     border = BorderStroke(
                                         width = if (isCustomSelected) 2.dp else 1.dp,
-                                        color = if (isCustomSelected) Color(0xFF006D32) else Color(0xFFDDE5D9)
+                                        color = if (isCustomSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -3712,7 +4371,7 @@ fun PriceEstimationContent(
                                         Text("Menggunakan Harga Jual dari Stok:", fontSize = 10.sp, color = Color.Gray)
                                         Text(matchingLcdParts.first().name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                                     }
-                                    Text(viewModel.formatCurrency(price), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                                    Text(viewModel.formatCurrency(price), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -3724,7 +4383,7 @@ fun PriceEstimationContent(
                             .padding(vertical = 4.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text("⚠️ Suku cadang LCD untuk \"${brandSelection}\" tidak ditemukan di stok. Silakan ketik HPP secara manual:", fontSize = 11.sp, color = Color(0xFFC0392B))
+                        Text("⚠️ Sparepart LCD untuk \"${brandSelection}\" tidak ditemukan di stok. Silakan ketik HPP secara manual:", fontSize = 11.sp, color = Color(0xFFC0392B))
                     }
                 }
 
@@ -3755,7 +4414,7 @@ fun PriceEstimationContent(
                 val canCalculate = (selectedSellPriceOption != null) || (hpp > 0)
 
                 if (canCalculate) {
-                    Divider(color = Color(0xFFDDE5D9))
+                    Divider(color = MaterialTheme.colorScheme.secondaryContainer)
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Rincian Estimasi Biaya (Harga Jual LCD + Jasa Pasang):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
@@ -3763,7 +4422,7 @@ fun PriceEstimationContent(
                         if (selectedSellPriceOption != null) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Harga Jual LCD (dari Stok):", fontSize = 11.sp, color = Color.Black)
-                                Text(viewModel.formatCurrency(customSellingPriceCalculated), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                                Text(viewModel.formatCurrency(customSellingPriceCalculated), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                         } else {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -3776,7 +4435,7 @@ fun PriceEstimationContent(
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Harga Jual LCD Terhitung:", fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
-                                Text(viewModel.formatCurrency(customSellingPriceCalculated), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                                Text(viewModel.formatCurrency(customSellingPriceCalculated), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                         
@@ -3789,7 +4448,7 @@ fun PriceEstimationContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFF006D32), RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
                                 .padding(12.dp)
                         ) {
                             Row(
@@ -3837,7 +4496,7 @@ fun PriceEstimationContent(
 
     Card(
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -3892,11 +4551,11 @@ fun PriceEstimationContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFE8F3D6), RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(10.dp))
                             .padding(12.dp)
                     ) {
                         Column {
-                            Text("Statistik Biaya Kasus Lampau:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF006D32))
+                            Text("Statistik Biaya Kasus Lampau:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Total Kasus Ditangani:", fontSize = 11.sp)
@@ -3912,7 +4571,7 @@ fun PriceEstimationContent(
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Rata-rata Biaya:", fontSize = 11.sp)
-                                Text(viewModel.formatCurrency(avgPrice), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF006D32))
+                                Text(viewModel.formatCurrency(avgPrice), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -3923,7 +4582,7 @@ fun PriceEstimationContent(
                         Card(
                             shape = RoundedCornerShape(8.dp),
                             colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAF7)),
-                            border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
@@ -3932,7 +4591,7 @@ fun PriceEstimationContent(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(match.deviceModel, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    Text(viewModel.formatCurrency(match.totalPrice), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF006D32))
+                                    Text(viewModel.formatCurrency(match.totalPrice), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Text("Kerusakan: ${match.damageDescription}", fontSize = 10.sp, color = Color.Gray)
                                 if (match.notes.isNotBlank()) {

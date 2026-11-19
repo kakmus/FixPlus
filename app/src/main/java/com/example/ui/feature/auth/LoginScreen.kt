@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.HomeRepairService
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -35,8 +37,10 @@ fun LoginScreen(viewModel: AppViewModel) {
     var passwordInput by remember { mutableStateOf("") }
     val context = LocalContext.current
     val shopName by viewModel.shopName.collectAsState()
+    val authBlockedMessage by viewModel.authBlockedMessage.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
+    var inlineErrorMessage by remember { mutableStateOf<String?>(null) }
     var showChangePinForm by remember { mutableStateOf(false) }
     var userToChangePin by remember { mutableStateOf<User?>(null) }
     var newPinInput by remember { mutableStateOf("") }
@@ -219,24 +223,63 @@ fun LoginScreen(viewModel: AppViewModel) {
 
                     HorizontalDivider()
 
+                    val displayedError = inlineErrorMessage ?: authBlockedMessage
+                    if (!displayedError.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("login_blocked_banner"),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Block,
+                                    contentDescription = "Akses Ditolak",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    text = displayedError,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = usernameInput,
-                        onValueChange = { usernameInput = it },
+                        onValueChange = {
+                            usernameInput = it
+                            inlineErrorMessage = null
+                        },
                         label = { Text("Username") },
                         placeholder = { Text("Masukkan username") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_username_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
 
                     OutlinedTextField(
                         value = passwordInput,
-                        onValueChange = { passwordInput = it },
+                        onValueChange = {
+                            passwordInput = it
+                            inlineErrorMessage = null
+                        },
                         label = { Text("Password (PIN)") },
                         placeholder = { Text("Masukkan password/PIN") },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_pin_input"),
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
@@ -254,7 +297,14 @@ fun LoginScreen(viewModel: AppViewModel) {
                                 val response = viewModel.attemptLogin(usernameInput, passwordInput)
                                 when (response.status) {
                                     AppViewModel.LoginStatus.SUCCESS -> {
+                                        inlineErrorMessage = null
                                         Toast.makeText(context, "Selamat datang kembali, ${response.user?.name}!", Toast.LENGTH_SHORT).show()
+                                    }
+                                    AppViewModel.LoginStatus.INACTIVE -> {
+                                        viewModel.clearAuthBlockedMessage()
+                                        val msg = "Akun \"${response.user?.name ?: usernameInput}\" sedang dinonaktifkan oleh Admin dan tidak dapat membuka aplikasi."
+                                        inlineErrorMessage = msg
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                     }
                                     AppViewModel.LoginStatus.LOCKED -> {
                                         Toast.makeText(context, "Akun terkunci sementara! Sisa waktu: ${response.lockSeconds} detik", Toast.LENGTH_LONG).show()
@@ -274,7 +324,8 @@ fun LoginScreen(viewModel: AppViewModel) {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(48.dp)
+                            .testTag("login_submit_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("MASUK", fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)

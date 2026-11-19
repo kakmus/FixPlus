@@ -1,6 +1,8 @@
 package com.example.ui.feature.settings
 
 import com.example.ui.*
+import com.example.ui.components.SectionCard
+import com.example.ui.components.BentoButton
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -43,13 +45,8 @@ fun ShopProfileSettings(viewModel: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFDDE5D9)),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Identitas Profil Toko", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
                     Text("Detail profil ini akan ditampilkan pada cetak struk/nota pembayaran dan kuitansi servis.", fontSize = 12.sp, color = Color.Gray)
 
@@ -86,16 +83,14 @@ fun ShopProfileSettings(viewModel: AppViewModel) {
                         shape = RoundedCornerShape(12.dp)
                     )
 
-                    Button(
+                    BentoButton(
                         onClick = {
                             viewModel.saveShopProfile(nameInput, addressInput, phoneInput, footerInput)
                             Toast.makeText(context, "Profil toko berhasil disimpan!", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Simpan Profil")
-                    }
+                        text = "Simpan Profil",
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

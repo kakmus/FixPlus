@@ -1,5 +1,7 @@
 package com.example.ui.feature.inventory
 
+import com.example.ui.theme.*
+import com.example.ui.components.EmptyState
 import com.example.ui.*
 
 import android.app.DatePickerDialog
@@ -139,83 +141,86 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (!isSearchExpanded) {
                     Text(
-                        text = "Manajemen Suku Cadang",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        text = "Manajemen Sparepart",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
-                    
+
                     IconButton(
                         onClick = { isSearchExpanded = true },
                         modifier = Modifier.testTag("search_icon_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
-                            contentDescription = "Cari Suku Cadang",
-                            tint = MaterialTheme.colorScheme.primary
+                            contentDescription = "Cari Sparepart",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 } else {
                     OutlinedTextField(
                         value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Cari Suku Cadang atau SKU...", fontSize = 13.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Cari", modifier = Modifier.size(18.dp)) },
+                        onValueChange = {
+                            searchQuery = it
+                            appliedSearchQuery = it
+                        },
+                        placeholder = { Text("Cari Sparepart atau SKU...", fontSize = 12.sp) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { 
-                                        searchQuery = "" 
+                                    IconButton(onClick = {
+                                        searchQuery = ""
                                         appliedSearchQuery = ""
                                     }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = "Clear",
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
-                                IconButton(onClick = { 
-                                    isSearchExpanded = false 
-                                    appliedSearchQuery = ""
+                                IconButton(onClick = {
+                                    isSearchExpanded = false
                                     searchQuery = ""
+                                    appliedSearchQuery = ""
                                 }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Tutup",
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         },
-                        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                appliedSearchQuery = searchQuery
-                            }
-                        ),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .testTag("search_parts_input")
                     )
-                    
-                    Spacer(modifier = Modifier.width(4.dp))
-                    
-                    IconButton(
-                        onClick = { appliedSearchQuery = searchQuery },
-                        modifier = Modifier.testTag("submit_search_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Send,
-                            contentDescription = "Cari Suku Cadang",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
                 }
-                
+
                 Spacer(modifier = Modifier.width(4.dp))
-                
+
+                // Sorting Dropdown
                 Box {
                     IconButton(
                         onClick = { isSortExpanded = true },
@@ -224,23 +229,23 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.SwapVert,
-                                contentDescription = "Sortir",
-                                tint = MaterialTheme.colorScheme.primary
+                                contentDescription = "Urutkan",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 text = if (sortAscending) "▲" else "▼",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 2.dp)
+                                modifier = Modifier.padding(start = 1.dp)
                             )
                         }
                     }
-                    
+
                     DropdownMenu(
                         expanded = isSortExpanded,
-                        onDismissRequest = { isSortExpanded = false },
-                        modifier = Modifier.width(200.dp)
+                        onDismissRequest = { isSortExpanded = false }
                     ) {
                         listOf(
                             SortKey.NAMA to "Nama",
@@ -248,78 +253,36 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                             SortKey.STOK to "Stok"
                         ).forEach { (key, label) ->
                             DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (sortKey == key) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = "Terpilih",
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        } else {
-                                            Spacer(modifier = Modifier.width(16.dp))
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(text = label, modifier = Modifier.weight(1f), fontSize = 14.sp)
-                                        
-                                        IconButton(
-                                            onClick = {
-                                                sortKey = key
-                                                sortAscending = true
-                                            },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.ArrowUpward,
-                                                contentDescription = "Naik",
-                                                tint = if (sortKey == key && sortAscending) MaterialTheme.colorScheme.primary else Color.Gray,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                        
-                                        IconButton(
-                                            onClick = {
-                                                sortKey = key
-                                                sortAscending = false
-                                            },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.ArrowDownward,
-                                                contentDescription = "Turun",
-                                                tint = if (sortKey == key && !sortAscending) MaterialTheme.colorScheme.primary else Color.Gray,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                },
+                                text = { Text(label, fontSize = 13.sp) },
                                 onClick = {
-                                    if (sortKey != key) {
-                                        sortKey = key
-                                        sortAscending = true
-                                    } else {
-                                        sortAscending = !sortAscending
-                                    }
+                                    sortKey = key
+                                    isSortExpanded = false
                                 }
                             )
                         }
                     }
                 }
+
+                IconButton(
+                    onClick = { sortAscending = !sortAscending },
+                    modifier = Modifier.testTag("sort_order_button")
+                ) {
+                    Icon(
+                        imageVector = if (sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                        contentDescription = if (sortAscending) "Menaik" else "Menurun",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
 
             if (filteredParts.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Inventory2, contentDescription = null, modifier = Modifier.size(64.dp), tint = Color.Gray)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Stok suku cadang kosong atau tidak ditemukan.", color = Color.Gray)
-                    }
-                }
+                EmptyState(
+                    icon = Icons.Default.Inventory2,
+                    message = "Stok sparepart kosong atau tidak ditemukan.",
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -331,16 +294,14 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                                 .fillMaxWidth()
                                 .clickable { selectedPartDetail = part }
                                 .testTag("part_item_card_${part.id}"),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RadiusLarge,
                             colors = CardDefaults.cardColors(containerColor = Color.White),
                             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
                             Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
                                 Text(
                                     text = part.name,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = Color.Black
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(
@@ -381,11 +342,12 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
             modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).testTag("add_part_fab"),
             containerColor = MaterialTheme.colorScheme.primaryContainer
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Tambah Suku Cadang")
+            Icon(Icons.Default.Add, contentDescription = "Tambah Sparepart")
         }
 
         // Dialog for Add/Edit Parts
         if (showAddDialog) {
+            var isSaving by remember { mutableStateOf(false) }
             Dialog(
                 onDismissRequest = { showAddDialog = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -396,7 +358,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                 ) {
                     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         Text(
-                            text = if (editPartId == 0) "Tambah Suku Cadang Baru" else "Edit Suku Cadang",
+                            text = if (editPartId == 0) "Tambah Sparepart Baru" else "Edit Sparepart",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(bottom = 12.dp)
@@ -405,7 +367,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    OutlinedTextField(value = inputName, onValueChange = { inputName = it }, label = { Text("Nama Suku Cadang") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = inputName, onValueChange = { inputName = it }, label = { Text("Nama Sparepart") }, modifier = Modifier.fillMaxWidth())
                                     
                                     val filteredPartNames = remember(inputName, parts) {
                                         val suggestions = parts.map { it.name }.distinct().filter { it.isNotBlank() }
@@ -563,20 +525,24 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
 
                         Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(onClick = { showAddDialog = false }) { Text("Batal") }
-                            Button(onClick = {
-                                if (inputName.isEmpty()) return@Button
-                                viewModel.saveSparePart(
-                                    id = editPartId,
-                                    name = inputName,
-                                    sku = inputSku,
-                                    stock = inputStock.toIntOrNull() ?: 0,
-                                    minStock = inputMinStock.toIntOrNull() ?: 5,
-                                    costPrice = inputCostPrice.toDoubleOrNull() ?: 0.0,
-                                    sellPrice = inputSellPrice.toDoubleOrNull() ?: 0.0,
-                                    location = inputLocation
-                                )
-                                showAddDialog = false
-                            }) { Text("Simpan") }
+                            Button(
+                                enabled = !isSaving,
+                                onClick = {
+                                    if (inputName.isEmpty()) return@Button
+                                    isSaving = true
+                                    viewModel.saveSparePart(
+                                        id = editPartId,
+                                        name = inputName,
+                                        sku = inputSku,
+                                        stock = inputStock.toIntOrNull() ?: 0,
+                                        minStock = inputMinStock.toIntOrNull() ?: 5,
+                                        costPrice = inputCostPrice.toDoubleOrNull() ?: 0.0,
+                                        sellPrice = inputSellPrice.toDoubleOrNull() ?: 0.0,
+                                        location = inputLocation
+                                    )
+                                    showAddDialog = false
+                                }
+                            ) { Text("Simpan") }
                         }
                     }
                 }
@@ -653,7 +619,7 @@ fun SparePartDetailDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Detail Suku Cadang",
+                    text = "Detail Sparepart",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge
                 )
@@ -671,7 +637,7 @@ fun SparePartDetailDialog(
             ) {
                 // Name
                 Column {
-                    Text("Nama Suku Cadang", fontSize = 11.sp, color = Color.Gray)
+                    Text("Nama Sparepart", fontSize = 11.sp, color = Color.Gray)
                     Text(part.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                 }
                 

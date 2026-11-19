@@ -1,0 +1,40 @@
+package com.example.ui.feature.report
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun AccountingLineItem(
+    label: String,
+    value: String,
+    isBold: Boolean = false,
+    isIndent: Boolean = false,
+    textColor: Color = Color(0xFF1A1C18)
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.padding(start = if (isIndent) 16.dp else 0.dp),
+            color = textColor
+        )
+        Text(
+            text = value,
+            fontSize = 13.sp,
+            fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
+            color = textColor
+        )
+    }
+}

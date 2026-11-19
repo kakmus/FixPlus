@@ -1,5 +1,7 @@
 package com.example.ui.feature.customer
 
+import com.example.ui.theme.*
+import com.example.ui.components.EmptyState
 import com.example.ui.*
 
 import android.app.DatePickerDialog
@@ -87,56 +89,182 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 // ==========================================
 // 5. CUSTOMER & LOYALTY MARKETING SECTION
 // ==========================================
+enum class CustomerSortKey {
+    NAMA,
+    POIN
+}
+
 @Composable
 fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolean) {
     val customers by viewModel.customers.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var isSearchExpanded by remember { mutableStateOf(false) }
+    var isSortExpanded by remember { mutableStateOf(false) }
+    var sortKey by remember { mutableStateOf(CustomerSortKey.NAMA) }
+    var sortAscending by remember { mutableStateOf(true) }
 
     // Dialog input states
     var editCustomerId by remember { mutableStateOf(0) }
     var deleteConfirmCust by remember { mutableStateOf<Customer?>(null) }
+    var selectedCustomerDetail by remember { mutableStateOf<Customer?>(null) }
     var inputName by remember { mutableStateOf("") }
     var inputPhone by remember { mutableStateOf("") }
     var inputEmail by remember { mutableStateOf("") }
     var inputAddress by remember { mutableStateOf("") }
     var inputPoints by remember { mutableStateOf("0") }
 
-    val filteredCustomers = customers.filter {
-        it.name.contains(searchQuery, ignoreCase = true) ||
-        it.phone.contains(searchQuery)
+    val filteredCustomers = remember(customers, searchQuery, sortKey, sortAscending) {
+        val filtered = customers.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+            it.phone.contains(searchQuery)
+        }
+        val sorted = when (sortKey) {
+            CustomerSortKey.NAMA -> filtered.sortedBy { it.name.lowercase() }
+            CustomerSortKey.POIN -> filtered.sortedBy { it.loyaltyPoints }
+        }
+        if (sortAscending) sorted else sorted.reversed()
     }
 
     val context = LocalContext.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            Text(
-                text = "Manajemen Pelanggan & Loyalitas",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!isSearchExpanded) {
+                    Text(
+                        text = "Pelanggan & Loyalitas",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
 
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Cari pelanggan berdasarkan nama/telepon...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth().testTag("search_customers_input"),
-                singleLine = true
-            )
+                    IconButton(
+                        onClick = { isSearchExpanded = true },
+                        modifier = Modifier.testTag("search_icon_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Cari Pelanggan",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Cari pelanggan...", fontSize = 12.sp) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = "Bersihkan",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = {
+                                    isSearchExpanded = false
+                                    searchQuery = ""
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Tutup",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("search_customers_input")
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                // Sorting Dropdown
+                Box {
+                    IconButton(
+                        onClick = { isSortExpanded = true },
+                        modifier = Modifier.testTag("sort_icon_button")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.SwapVert,
+                                contentDescription = "Urutkan",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (sortAscending) "▲" else "▼",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 1.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = isSortExpanded,
+                        onDismissRequest = { isSortExpanded = false }
+                    ) {
+                        listOf(
+                            CustomerSortKey.NAMA to "Nama",
+                            CustomerSortKey.POIN to "Poin"
+                        ).forEach { (key, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label, fontSize = 13.sp) },
+                                onClick = {
+                                    sortKey = key
+                                    isSortExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = { sortAscending = !sortAscending },
+                    modifier = Modifier.testTag("sort_order_button")
+                ) {
+                    Icon(
+                        imageVector = if (sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                        contentDescription = if (sortAscending) "Menaik" else "Menurun",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(16.dp))
 
             if (filteredCustomers.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.PeopleOutline, contentDescription = null, modifier = Modifier.size(64.dp), tint = Color.Gray)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Belum ada pelanggan terdaftar.", color = Color.Gray)
-                    }
-                }
+                EmptyState(
+                    icon = Icons.Default.PeopleOutline,
+                    message = if (searchQuery.isEmpty()) "Belum ada pelanggan terdaftar." else "Tidak ada pelanggan cocok.",
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -144,71 +272,53 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                 ) {
                     items(filteredCustomers, key = { it.id }) { cust ->
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedCustomerDetail = cust }
+                                .testTag("customer_item_card_${cust.id}"),
+                            shape = RadiusLarge,
                             colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFDDE5D9))
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(cust.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
-                                    Text("Telp/WA: ${cust.phone}", fontSize = 13.sp, color = Color.DarkGray)
-                                    if (cust.address.isNotEmpty()) {
-                                        Text("Alamat: ${cust.address}", fontSize = 12.sp, color = Color.Gray)
+                            Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
+                                Text(
+                                    text = cust.name,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("Telp: ${cust.phone}", fontSize = 13.sp, color = Color.DarkGray)
+                                        if (cust.address.isNotEmpty()) {
+                                            Text("Alamat: ${cust.address}", fontSize = 11.sp, color = Color.Gray)
+                                        }
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Card(
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                        modifier = Modifier.width(IntrinsicSize.Min)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(
-                                            "Poin Loyalitas: ${cust.loyaltyPoints} Poin",
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        Card(
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                            shape = RadiusFull,
+                                            modifier = Modifier.width(IntrinsicSize.Min)
+                                        ) {
+                                            Text(
+                                                "${cust.loyaltyPoints} Poin",
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "Status Aktif",
+                                            tint = Color(0xFF4CAF50),
+                                            modifier = Modifier.size(20.dp)
                                         )
-                                    }
-                                }
-
-                                Row {
-                                    // Marketing campaign Blast via WhatsApp
-                                    IconButton(onClick = {
-                                        val templateMsg = "Halo *${cust.name}*, terima kasih telah menjadi pelanggan setia FixPlus! Anda memiliki *${cust.loyaltyPoints} poin loyalitas* aktif. Tukarkan poin Anda dengan potongan diskon servis HP menarik hari ini! Hubungi kami untuk info lebih lanjut."
-                                        try {
-                                            var formattedPhone = cust.phone.trim()
-                                            if (formattedPhone.startsWith("0")) formattedPhone = "62" + formattedPhone.substring(1)
-                                            if (!formattedPhone.startsWith("62") && !formattedPhone.startsWith("+")) formattedPhone = "62$formattedPhone"
-                                            val url = "https://api.whatsapp.com/send?phone=$formattedPhone&text=${java.net.URLEncoder.encode(templateMsg, "UTF-8")}"
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                            }
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {}
-                                    }) {
-                                        Icon(Icons.Default.Campaign, contentDescription = "Blast WA Marketing", tint = Color(0xFF00796B))
-                                    }
-
-                                    IconButton(onClick = {
-                                        editCustomerId = cust.id
-                                        inputName = cust.name
-                                        inputPhone = cust.phone
-                                        inputEmail = cust.email
-                                        inputAddress = cust.address
-                                        inputPoints = cust.loyaltyPoints.toString()
-                                        showAddDialog = true
-                                    }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit")
-                                    }
-
-                                    IconButton(onClick = {
-                                        deleteConfirmCust = cust
-                                    }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -262,6 +372,7 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
 
         // Dialog for Add/Edit Customer
         if (showAddDialog) {
+            var isSaving by remember { mutableStateOf(false) }
             Dialog(
                 onDismissRequest = { showAddDialog = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -270,38 +381,237 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         Text(
                             text = if (editCustomerId == 0) "Tambah Pelanggan Baru" else "Edit Detail Pelanggan",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 12.dp)
                         )
 
-                        OutlinedTextField(value = inputName, onValueChange = { inputName = it }, label = { Text("Nama Pelanggan") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = inputPhone, onValueChange = { inputPhone = it }, label = { Text("No WhatsApp (Contoh: 08123456789)") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = inputEmail, onValueChange = { inputEmail = it }, label = { Text("Email (Opsional)") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = inputAddress, onValueChange = { inputAddress = it }, label = { Text("Alamat") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = inputPoints, onValueChange = { inputPoints = it }, label = { Text("Poin Loyalitas") }, modifier = Modifier.fillMaxWidth())
+                        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            item {
+                                OutlinedTextField(
+                                    value = inputName,
+                                    onValueChange = { inputName = it },
+                                    label = { Text("Nama Pelanggan") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            item {
+                                OutlinedTextField(
+                                    value = inputPhone,
+                                    onValueChange = { inputPhone = it },
+                                    label = { Text("No WhatsApp (Contoh: 08123456789)") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            item {
+                                OutlinedTextField(
+                                    value = inputEmail,
+                                    onValueChange = { inputEmail = it },
+                                    label = { Text("Email (Opsional)") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            item {
+                                OutlinedTextField(
+                                    value = inputAddress,
+                                    onValueChange = { inputAddress = it },
+                                    label = { Text("Alamat") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            item {
+                                OutlinedTextField(
+                                    value = inputPoints,
+                                    onValueChange = { inputPoints = it },
+                                    label = { Text("Poin Loyalitas") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
 
                         Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(onClick = { showAddDialog = false }) { Text("Batal") }
-                            Button(onClick = {
-                                if (inputName.isEmpty() || inputPhone.isEmpty()) return@Button
-                                viewModel.saveCustomer(
-                                    id = editCustomerId,
-                                    name = inputName,
-                                    phone = inputPhone,
-                                    email = inputEmail,
-                                    address = inputAddress,
-                                    loyaltyPoints = inputPoints.toIntOrNull() ?: 0
-                                )
-                                showAddDialog = false
-                            }) { Text("Simpan") }
+                            Button(
+                                enabled = !isSaving,
+                                onClick = {
+                                    if (inputName.isEmpty() || inputPhone.isEmpty()) return@Button
+                                    isSaving = true
+                                    viewModel.saveCustomer(
+                                        id = editCustomerId,
+                                        name = inputName,
+                                        phone = inputPhone,
+                                        email = inputEmail,
+                                        address = inputAddress,
+                                        loyaltyPoints = inputPoints.toIntOrNull() ?: 0
+                                    )
+                                    showAddDialog = false
+                                }
+                            ) { Text("Simpan") }
                         }
                     }
                 }
             }
         }
+
+        // Customer Detail Dialog
+        if (selectedCustomerDetail != null) {
+            val cust = selectedCustomerDetail!!
+            CustomerDetailDialog(
+                customer = cust,
+                onEdit = {
+                    editCustomerId = cust.id
+                    inputName = cust.name
+                    inputPhone = cust.phone
+                    inputEmail = cust.email
+                    inputAddress = cust.address
+                    inputPoints = cust.loyaltyPoints.toString()
+                    showAddDialog = true
+                },
+                onDelete = {
+                    deleteConfirmCust = cust
+                },
+                onDismiss = { selectedCustomerDetail = null },
+                onWhatsAppBlast = {
+                    val templateMsg = "Halo *${cust.name}*, terima kasih telah menjadi pelanggan setia FixPlus! Anda memiliki *${cust.loyaltyPoints} poin loyalitas* aktif. Tukarkan poin Anda dengan potongan diskon servis HP menarik hari ini! Hubungi kami untuk info lebih lanjut."
+                    try {
+                        var formattedPhone = cust.phone.trim()
+                        if (formattedPhone.startsWith("0")) formattedPhone = "62" + formattedPhone.substring(1)
+                        if (!formattedPhone.startsWith("62") && !formattedPhone.startsWith("+")) formattedPhone = "62$formattedPhone"
+                        val url = "https://api.whatsapp.com/send?phone=$formattedPhone&text=${java.net.URLEncoder.encode(templateMsg, "UTF-8")}"
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
+                        context.startActivity(intent)
+                    } catch (e: Exception) {}
+                }
+            )
+        }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CustomerDetailDialog(
+    customer: Customer,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+    onWhatsAppBlast: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Detail Pelanggan",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Tutup")
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Name
+                Column {
+                    Text("Nama Pelanggan", fontSize = 11.sp, color = Color.Gray)
+                    Text(customer.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                }
+                
+                HorizontalDivider(color = Color(0xFFF1F5F9))
+                
+                // Phone & Email
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("No. WhatsApp / HP", fontSize = 11.sp, color = Color.Gray)
+                        Text(customer.phone, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Email", fontSize = 11.sp, color = Color.Gray)
+                        Text(customer.email.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                    }
+                }
+                
+                HorizontalDivider(color = Color(0xFFF1F5F9))
+                
+                // Address & Points
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Alamat", fontSize = 11.sp, color = Color.Gray)
+                        Text(customer.address.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Poin Loyalitas", fontSize = 11.sp, color = Color.Gray)
+                        Text("${customer.loyaltyPoints} Poin", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+
+                HorizontalDivider(color = Color(0xFFF1F5F9))
+
+                // WhatsApp Blast Promotion Action
+                Button(
+                    onClick = onWhatsAppBlast,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00796B)),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("detail_wa_blast_btn")
+                ) {
+                    Icon(Icons.Default.Campaign, contentDescription = null, tint = Color.White)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Blast WA Promosi", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Delete button
+                OutlinedButton(
+                    onClick = {
+                        onDelete()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f).testTag("detail_delete_customer_btn")
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Hapus", fontSize = 12.sp)
+                }
+                
+                // Edit button
+                Button(
+                    onClick = {
+                        onEdit()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f).testTag("detail_edit_customer_btn")
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Edit", fontSize = 12.sp)
+                }
+            }
+        }
+    )
 }
 

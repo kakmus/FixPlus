@@ -133,6 +133,22 @@ interface AppDao {
     @Query("SELECT * FROM audit_logs ORDER BY timestamp DESC")
     fun getAllAuditLogs(): Flow<List<AuditLog>>
 
+    // === NOTE REMINDERS ===
+    @Query("SELECT * FROM note_reminders ORDER BY isCompleted ASC, isPinned DESC, CASE WHEN reminderAt IS NULL THEN 1 ELSE 0 END ASC, reminderAt ASC, updatedAt DESC")
+    fun getAllNoteReminders(): Flow<List<NoteReminder>>
+
+    @Query("SELECT * FROM note_reminders WHERE id = :id")
+    suspend fun getNoteReminderById(id: Int): NoteReminder?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNoteReminder(item: NoteReminder): Long
+
+    @Delete
+    suspend fun deleteNoteReminder(item: NoteReminder)
+
+    @Query("UPDATE note_reminders SET isCompleted = :completed, completedAt = :completedAt, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun markNoteReminderCompleted(id: Int, completed: Boolean, completedAt: Long?, updatedAt: Long)
+
 
     @androidx.room.Transaction
     suspend fun executeCheckoutTransaction(
@@ -190,5 +206,18 @@ interface AppDao {
                 addLoyaltyPoints(customerId, points)
             }
         }
+    }
+
+    @androidx.room.Transaction
+    suspend fun voidTransactionAtomic(
+        updatedTx: Transaction,
+        restoreStock: List<Pair<Int, Int>>,
+        updatedCustomer: Customer?,
+        updatedRepair: RepairRecord?
+    ) {
+        insertTransaction(updatedTx)
+        restoreStock.forEach { (partId, qty) -> addStock(partId, qty) }
+        updatedCustomer?.let { insertCustomer(it) }
+        updatedRepair?.let { insertRepairRecord(it) }
     }
 }

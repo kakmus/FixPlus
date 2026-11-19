@@ -28,4 +28,10 @@ val BentoSurfaceDark = Color(0xFF1A1C18)
 val BentoBorderLight = Color(0xFFDDE5D9)
 val BentoBorderDark = Color(0xFF2C2F2A)
 
+val BentoSuccess = Color(0xFF22C55E)
+val BentoWarning = Color(0xFFF59E0B)
+val BentoError   = Color(0xFFEF4444)
+val BentoSurfaceVariant = Color(0xFFF1F5F9)
+
+
 

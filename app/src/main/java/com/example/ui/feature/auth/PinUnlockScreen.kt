@@ -34,6 +34,12 @@ fun PinUnlockScreen(viewModel: AppViewModel) {
 
     val user = currentUser ?: return
 
+    LaunchedEffect(user.id, user.isActive) {
+        if (!user.isActive) {
+            viewModel.logout("Akun \"${user.name}\" telah dinonaktifkan oleh Admin dan tidak dapat membuka aplikasi.")
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -102,11 +108,20 @@ fun PinUnlockScreen(viewModel: AppViewModel) {
                     if (pinValue.length < 4) {
                         pinValue += digit
                         if (pinValue.length == 4) {
-                            if (PinHasher.hash(pinValue, user.salt) == user.pin) {
-                                viewModel.unlockSession()
+                            if (!user.isActive) {
+                                viewModel.logout("Akun \"${user.name}\" telah dinonaktifkan oleh Admin.")
                             } else {
-                                Toast.makeText(context, "PIN salah!", Toast.LENGTH_SHORT).show()
-                                pinValue = ""
+                                val isMatch = if (user.salt.isEmpty()) {
+                                    user.pin == pinValue
+                                } else {
+                                    PinHasher.hash(pinValue, user.salt) == user.pin
+                                }
+                                if (isMatch) {
+                                    viewModel.unlockSession()
+                                } else {
+                                    Toast.makeText(context, "PIN salah!", Toast.LENGTH_SHORT).show()
+                                    pinValue = ""
+                                }
                             }
                         }
                     }

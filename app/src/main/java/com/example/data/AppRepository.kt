@@ -36,6 +36,12 @@ interface AppRepository {
     val allTransactions: Flow<List<Transaction>>
     suspend fun insertTransaction(transaction: Transaction): Long
     suspend fun deleteTransaction(transaction: Transaction)
+    suspend fun voidTransactionAtomic(
+        updatedTx: Transaction,
+        restoreStock: List<Pair<Int, Int>>,
+        updatedCustomer: Customer?,
+        updatedRepair: RepairRecord?
+    )
     val totalRevenueFlow: Flow<Double?>
 
     // === Users ===
@@ -62,6 +68,13 @@ interface AppRepository {
     // === Audit Logs ===
     val allAuditLogs: Flow<List<AuditLog>>
     suspend fun insertAuditLog(log: AuditLog): Long
+
+    // === Note Reminders ===
+    val allNoteReminders: Flow<List<NoteReminder>>
+    suspend fun getNoteReminderById(id: Int): NoteReminder?
+    suspend fun insertNoteReminder(item: NoteReminder): Long
+    suspend fun deleteNoteReminder(item: NoteReminder)
+    suspend fun markNoteReminderCompleted(id: Int, completed: Boolean, completedAt: Long?, updatedAt: Long)
 }
 
 class RoomAppRepository(private val appDao: AppDao) : AppRepository {
@@ -98,6 +111,12 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
     override val allTransactions: Flow<List<Transaction>> = appDao.getAllTransactions()
     override suspend fun insertTransaction(transaction: Transaction) = appDao.insertTransaction(transaction)
     override suspend fun deleteTransaction(transaction: Transaction) = appDao.deleteTransaction(transaction)
+    override suspend fun voidTransactionAtomic(
+        updatedTx: Transaction,
+        restoreStock: List<Pair<Int, Int>>,
+        updatedCustomer: Customer?,
+        updatedRepair: RepairRecord?
+    ) = appDao.voidTransactionAtomic(updatedTx, restoreStock, updatedCustomer, updatedRepair)
     override val totalRevenueFlow: Flow<Double?> = appDao.getTotalRevenueFlow()
 
     // === Users ===
@@ -124,4 +143,12 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
     // === Audit Logs ===
     override val allAuditLogs: Flow<List<AuditLog>> = appDao.getAllAuditLogs()
     override suspend fun insertAuditLog(log: AuditLog) = appDao.insertAuditLog(log)
+
+    // === Note Reminders ===
+    override val allNoteReminders: Flow<List<NoteReminder>> = appDao.getAllNoteReminders()
+    override suspend fun getNoteReminderById(id: Int) = appDao.getNoteReminderById(id)
+    override suspend fun insertNoteReminder(item: NoteReminder) = appDao.insertNoteReminder(item)
+    override suspend fun deleteNoteReminder(item: NoteReminder) = appDao.deleteNoteReminder(item)
+    override suspend fun markNoteReminderCompleted(id: Int, completed: Boolean, completedAt: Long?, updatedAt: Long) =
+        appDao.markNoteReminderCompleted(id, completed, completedAt, updatedAt)
 }

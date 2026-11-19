@@ -166,6 +166,7 @@ data class User(
     val permissionCustomers: Boolean = true,
     val permissionUsers: Boolean = true,
     val permissionSettings: Boolean = true,
+    val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -257,4 +258,27 @@ data class AuditLog(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "note_reminders",
+    indices = [
+        Index(value = ["isCompleted"]),
+        Index(value = ["reminderAt"])
+    ]
+)
+data class NoteReminder(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val title: String,
+    val content: String = "",
+    val category: String = "Umum", // Umum, Servis, Belanja/Stok, Keuangan, Pelanggan
+    val priority: String = "Normal", // Rendah, Normal, Tinggi, Mendesak
+    val isPinned: Boolean = false,
+    val isReminder: Boolean = false,
+    val reminderAt: Long? = null,
+    val isCompleted: Boolean = false,
+    val completedAt: Long? = null,
+    val linkedEntityRef: String = "",
+    val createdBy: String = "Admin",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
 

@@ -20,9 +20,10 @@ import com.example.BuildConfig
         ServiceProduct::class,
         PreOrder::class,
         RequestedItem::class,
-        AuditLog::class
+        AuditLog::class,
+        NoteReminder::class
     ],
-    version = 15,
+    version = 17,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -94,13 +95,51 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `note_reminders` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`content` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`priority` TEXT NOT NULL, " +
+                        "`isPinned` INTEGER NOT NULL, " +
+                        "`isReminder` INTEGER NOT NULL, " +
+                        "`reminderAt` INTEGER, " +
+                        "`isCompleted` INTEGER NOT NULL, " +
+                        "`completedAt` INTEGER, " +
+                        "`linkedEntityRef` TEXT NOT NULL, " +
+                        "`createdBy` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_reminders_isCompleted` ON `note_reminders` (`isCompleted`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_reminders_reminderAt` ON `note_reminders` (`reminderAt`)")
+            }
+        }
+
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE users ADD COLUMN isActive INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val builder = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "servis_hp_pos_database"
-                ).addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                ).addMigrations(
+                    MIGRATION_10_11,
+                    MIGRATION_11_12,
+                    MIGRATION_12_13,
+                    MIGRATION_13_14,
+                    MIGRATION_14_15,
+                    MIGRATION_15_16,
+                    MIGRATION_16_17
+                )
                  .fallbackToDestructiveMigration()
 
                 val instance = builder.build()

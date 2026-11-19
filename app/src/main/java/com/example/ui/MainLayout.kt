@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.DatePickerDialog
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -82,6 +83,16 @@ import com.example.ui.feature.shopping.ShoppingSection
 import com.example.ui.feature.customer.CustomerSection
 import com.example.ui.feature.settings.SettingsSection
 import com.example.ui.feature.settings.UserSwitchDialog
+import com.example.ui.feature.ai.AiAssistantSection
+import com.example.ui.feature.notes.NotesRemindersSection
+import com.example.service.FixPlusBackgroundService
+import com.example.service.ReminderAlarmService
+import com.example.util.AppNotificationHelper
+import com.example.util.BackgroundServicePreferences
+import com.example.util.ReminderAlarmEngine
+import com.example.util.ReminderNotificationContract
+import android.Manifest
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.launch
@@ -109,7 +120,9 @@ enum class ShopTab(val label: String, val icon: androidx.compose.ui.graphics.vec
     INVENTARIS("Inventaris", Icons.Default.Inventory),
     BELANJA("Belanja", Icons.Default.Assignment),
     PELANGGAN("Pelanggan", Icons.Default.People),
-    SETTING("Setting", Icons.Default.Settings)
+    SETTING("Setting", Icons.Default.Settings),
+    AI_ASISTEN("AI Asisten", Icons.Default.AutoAwesome),
+    CATATAN("Catatan", Icons.Default.EventNote)
 }
 
 fun isTabAllowed(tab: ShopTab, user: User?): Boolean {
@@ -122,6 +135,8 @@ fun isTabAllowed(tab: ShopTab, user: User?): Boolean {
         ShopTab.BELANJA -> user.permissionInventory
         ShopTab.PELANGGAN -> user.permissionCustomers
         ShopTab.SETTING -> user.permissionSettings
+        ShopTab.AI_ASISTEN -> true
+        ShopTab.CATATAN -> true
     }
 }
 
@@ -133,9 +148,17 @@ fun LoginScreen(viewModel: AppViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainLayout(viewModel: AppViewModel) {
+fun MainLayout(
+    viewModel: AppViewModel,
+    requestedTabKey: String? = null,
+    onConsumeRequestedTab: () -> Unit = {}
+) {
     val currentUser by viewModel.currentUser.collectAsState()
     val isSessionLocked by viewModel.isSessionLocked.collectAsState()
+    val allNoteReminders by viewModel.noteReminders.collectAsState()
+    val activeReminderCount = remember(allNoteReminders) {
+        allNoteReminders.count { it.isReminder && !it.isCompleted }
+    }
 
     if (currentUser == null) {
         LoginScreen(viewModel)
@@ -160,20 +183,69 @@ fun MainLayout(viewModel: AppViewModel) {
             }
         }
     }
-    BackHandler {
-        // Do nothing to prevent back button from closing/minimizing the app
-    }
-
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    var selectedTab by remember { mutableStateOf(ShopTab.LAPORAN) }
+    var selectedTab by remember { mutableStateOf(ShopTab.KASIR) }
+    var pendingAiPrompt by remember { mutableStateOf<String?>(null) }
+    var showExitDialog by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        if (BackgroundServicePreferences.isBackgroundEnabled(context)) {
+            FixPlusBackgroundService.start(context)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppNotificationHelper.ensureAllChannels(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !AppNotificationHelper.hasNotificationPermission(context) &&
+            !BackgroundServicePreferences.hasAskedNotificationPermission(context)
+        ) {
+            BackgroundServicePreferences.markAskedNotificationPermission(context)
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (BackgroundServicePreferences.isBackgroundEnabled(context)) {
+            FixPlusBackgroundService.start(context)
+        }
+    }
+
+    LaunchedEffect(requestedTabKey) {
+        when (requestedTabKey) {
+            AppNotificationHelper.TAB_CATATAN -> {
+                selectedTab = ShopTab.CATATAN
+                onConsumeRequestedTab()
+            }
+            AppNotificationHelper.TAB_SERVIS -> {
+                selectedTab = ShopTab.SERVIS
+                onConsumeRequestedTab()
+            }
+            AppNotificationHelper.TAB_INVENTARIS -> {
+                selectedTab = ShopTab.INVENTARIS
+                onConsumeRequestedTab()
+            }
+            AppNotificationHelper.TAB_SETTING -> {
+                selectedTab = ShopTab.SETTING
+                onConsumeRequestedTab()
+            }
+        }
+    }
+
+    BackHandler(enabled = selectedTab == ShopTab.KASIR) {
+        showExitDialog = true
+    }
+
+    BackHandler(enabled = selectedTab != ShopTab.KASIR) {
+        selectedTab = ShopTab.KASIR
+    }
 
     // Auto-redirect to first available tab on login / permission update
     LaunchedEffect(currentUser) {
         val u = currentUser
         if (u != null && !isTabAllowed(selectedTab, u)) {
             val allowedTabs = ShopTab.values().filter { isTabAllowed(it, u) }
-            selectedTab = allowedTabs.firstOrNull() ?: ShopTab.LAPORAN
+            selectedTab = allowedTabs.firstOrNull() ?: ShopTab.KASIR
         }
     }
     
@@ -184,8 +256,6 @@ fun MainLayout(viewModel: AppViewModel) {
     // POS Cart/Billing state passed from Repair tab
     var selectedRepairForCheckout by remember { mutableStateOf<RepairRecord?>(null) }
     
-    val context = LocalContext.current
-    
     // Listen to tab transition from external screens
     LaunchedEffect(selectedRepairForCheckout) {
         if (selectedRepairForCheckout != null) {
@@ -194,16 +264,7 @@ fun MainLayout(viewModel: AppViewModel) {
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        viewModel.userInteracted()
-                    }
-                }
-            }
+        modifier = Modifier.fillMaxSize()
     ) {
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -256,8 +317,8 @@ fun MainLayout(viewModel: AppViewModel) {
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
 
-                        // List of sidebar tabs: LAPORAN, BELANJA, PELANGGAN, SETTING
-                        val sidebarTabs = listOf(ShopTab.LAPORAN, ShopTab.BELANJA, ShopTab.PELANGGAN, ShopTab.SETTING)
+                        // List of sidebar tabs: AI_ASISTEN, CATATAN, LAPORAN, BELANJA, PELANGGAN, SETTING
+                        val sidebarTabs = listOf(ShopTab.AI_ASISTEN, ShopTab.CATATAN, ShopTab.LAPORAN, ShopTab.BELANJA, ShopTab.PELANGGAN, ShopTab.SETTING)
                         sidebarTabs.filter { isTabAllowed(it, currentUser) }.forEach { tab ->
                             val isSelected = selectedTab == tab
                             NavigationDrawerItem(
@@ -268,19 +329,63 @@ fun MainLayout(viewModel: AppViewModel) {
                                     scope.launch { drawerState.close() }
                                 },
                                 icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                badge = if (tab == ShopTab.CATATAN && activeReminderCount > 0) {
+                                    { Badge { Text(activeReminderCount.toString()) } }
+                                } else null,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
                         }
 
                         Spacer(modifier = Modifier.weight(1f))
 
-                        // Footer showing active user switch information or version
+                        val isBgRunning by FixPlusBackgroundService.isRunning.collectAsState()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isBgRunning) Color(0xFF10B981).copy(alpha = 0.14f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                )
+                                .clickable {
+                                    if (isTabAllowed(ShopTab.SETTING, currentUser)) {
+                                        selectedTab = ShopTab.SETTING
+                                        scope.launch { drawerState.close() }
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isBgRunning) Color(0xFF10B981) else Color.Gray)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isBgRunning) "Latar Belakang & Notif: Aktif" else "Latar Belakang: Tidak Aktif",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isBgRunning) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = if (isBgRunning) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+
+                        // Footer showing active user info with quick Logout action
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(12.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -290,7 +395,7 @@ fun MainLayout(viewModel: AppViewModel) {
                                 modifier = Modifier.size(32.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = currentUser?.name ?: "Guest",
                                     fontWeight = FontWeight.Bold,
@@ -301,6 +406,19 @@ fun MainLayout(viewModel: AppViewModel) {
                                     text = currentUser?.role ?: "",
                                     fontSize = 11.sp,
                                     color = Color.Gray
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    viewModel.logout()
+                                },
+                                modifier = Modifier.testTag("btn_drawer_logout")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Logout,
+                                    contentDescription = "Keluar Akun",
+                                    tint = MaterialTheme.colorScheme.error
                                 )
                             }
                         }
@@ -340,6 +458,45 @@ fun MainLayout(viewModel: AppViewModel) {
                     val currentUser by viewModel.currentUser.collectAsState()
                     var showUserSwitchDialog by remember { mutableStateOf(false) }
                     
+                    BadgedBox(
+                        badge = {
+                            if (activeReminderCount > 0) {
+                                Badge { Text(activeReminderCount.toString()) }
+                            }
+                        },
+                        modifier = Modifier.padding(end = 4.dp)
+                    ) {
+                        FilledTonalIconButton(
+                            onClick = { selectedTab = ShopTab.CATATAN },
+                            modifier = Modifier.testTag("btn_top_notes_reminders"),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = if (selectedTab == ShopTab.CATATAN) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.EventNote,
+                                contentDescription = "Catatan dan Pengingat",
+                                tint = if (selectedTab == ShopTab.CATATAN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = { selectedTab = ShopTab.AI_ASISTEN },
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .testTag("btn_top_ai_assistant"),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (selectedTab == ShopTab.AI_ASISTEN) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "AI Asisten",
+                            tint = if (selectedTab == ShopTab.AI_ASISTEN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     Row(
                         modifier = Modifier
                             .padding(end = 12.dp)
@@ -408,14 +565,86 @@ fun MainLayout(viewModel: AppViewModel) {
         ) {
             val width = maxWidth
             val isTablet = width > 600.dp
+            val activeAlarm by ReminderAlarmEngine.activeAlarm.collectAsState()
 
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    fadeIn(animationSpec = spring()) togetherWith fadeOut(animationSpec = spring())
-                },
-                label = "TabTransition"
-            ) { tab ->
+            Column(modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(visible = activeAlarm != null) {
+                    activeAlarm?.let { alarm ->
+                        var remainingSec by remember(alarm.startedAt) {
+                            mutableStateOf(((alarm.maxDurationMs - (System.currentTimeMillis() - alarm.startedAt)).coerceAtLeast(0L) / 1000L).toInt())
+                        }
+                        LaunchedEffect(alarm.startedAt) {
+                            while (true) {
+                                val rem = ((alarm.maxDurationMs - (System.currentTimeMillis() - alarm.startedAt)).coerceAtLeast(0L) / 1000L).toInt()
+                                remainingSec = rem
+                                if (rem <= 0) break
+                                kotlinx.coroutines.delay(1000L)
+                            }
+                        }
+
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .clickable {
+                                    ReminderAlarmService.stopAlarm(context)
+                                    selectedTab = ShopTab.CATATAN
+                                }
+                                .testTag("active_reminder_alarm_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AlarmOn,
+                                    contentDescription = "Alarm Pengingat Aktif",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "⏰ ${alarm.title}",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val mins = remainingSec / 60
+                                    val secs = remainingSec % 60
+                                    Text(
+                                        text = "Berdering & bergetar (sisa %d:%02d) • Ketuk untuk hentikan".format(mins, secs),
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = { ReminderAlarmService.stopAlarm(context) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("btn_stop_active_alarm")
+                                ) {
+                                    Text("Matikan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            fadeIn(animationSpec = spring()) togetherWith fadeOut(animationSpec = spring())
+                        },
+                        label = "TabTransition"
+                    ) { tab ->
                 when (tab) {
                     ShopTab.LAPORAN -> ReportSection(viewModel, isTablet) { selectedTab = it }
                     ShopTab.SERVIS -> RepairSection(
@@ -427,12 +656,32 @@ fun MainLayout(viewModel: AppViewModel) {
                         viewModel = viewModel,
                         isTablet = isTablet,
                         pendingRepair = selectedRepairForCheckout,
-                        onClearPendingRepair = { selectedRepairForCheckout = null }
+                        onClearPendingRepair = { selectedRepairForCheckout = null },
+                        onNavigateToTab = { selectedTab = it }
                     )
                     ShopTab.INVENTARIS -> InventorySection(isTablet = isTablet)
                     ShopTab.BELANJA -> ShoppingSection(isTablet = isTablet)
                     ShopTab.PELANGGAN -> CustomerSection(isTablet = isTablet)
-                    ShopTab.SETTING -> SettingsSection(viewModel, isTablet, onBackToHome = { selectedTab = ShopTab.LAPORAN })
+                    ShopTab.SETTING -> SettingsSection(viewModel, isTablet, onBackToHome = { selectedTab = ShopTab.KASIR })
+                    ShopTab.AI_ASISTEN -> AiAssistantSection(
+                        isTablet = isTablet,
+                        pendingInitialPrompt = pendingAiPrompt,
+                        onConsumeInitialPrompt = { pendingAiPrompt = null },
+                        onOpenNotesTab = { selectedTab = ShopTab.CATATAN },
+                        onBackToHome = { selectedTab = ShopTab.KASIR }
+                    )
+                    ShopTab.CATATAN -> NotesRemindersSection(
+                        currentUserName = currentUser?.name ?: "Admin",
+                        isTablet = isTablet,
+                        onOpenAiAssistantWithPrompt = { prompt ->
+                            pendingAiPrompt = prompt
+                            selectedTab = ShopTab.AI_ASISTEN
+                        },
+                        onOpenAiAssistant = { selectedTab = ShopTab.AI_ASISTEN },
+                        onBackToHome = { selectedTab = ShopTab.KASIR }
+                    )
+                }
+            }
                 }
             }
 
@@ -479,6 +728,32 @@ fun MainLayout(viewModel: AppViewModel) {
                                 deleteConfirmType = null
                                 itemToDelete = null
                             }
+                        ) {
+                            Text("Batal")
+                        }
+                    }
+                )
+            }
+
+            // Exit confirmation dialog
+            if (showExitDialog) {
+                AlertDialog(
+                    onDismissRequest = { showExitDialog = false },
+                    title = { Text("Keluar Aplikasi", fontWeight = FontWeight.Bold) },
+                    text = { Text("Yakin ingin keluar dari aplikasi?") },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showExitDialog = false
+                                (context as? Activity)?.finish()
+                            }
+                        ) {
+                            Text("Keluar")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { showExitDialog = false }
                         ) {
                             Text("Batal")
                         }
