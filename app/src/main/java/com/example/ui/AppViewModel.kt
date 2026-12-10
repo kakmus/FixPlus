@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.data.telegram.TelegramBotEngine
 import com.example.domain.model.RepairStatus
 import com.example.domain.CheckoutUseCase
 import com.example.data.backup.GitHubBackupConfig
@@ -528,10 +529,12 @@ class AppViewModel @JvmOverloads constructor(
             )
             
             val newId = repository.insertRepairRecord(repair)
+            val resolvedId = if (repair.id > 0) repair.id else newId.toInt()
+            val savedRepair = repair.copy(id = resolvedId)
+            val appCtx = getApplication<Application>()
+
             if (status == RepairStatus.SELESAI && currentRepair?.status != RepairStatus.SELESAI) {
-                val appCtx = getApplication<Application>()
                 if (BackgroundServicePreferences.load(appCtx).repairAlertsEnabled) {
-                    val resolvedId = if (repair.id > 0) repair.id else newId.toInt()
                     AppNotificationHelper.showShopAlertNotification(
                         context = appCtx,
                         notificationId = 4000 + resolvedId,
@@ -540,6 +543,10 @@ class AppViewModel @JvmOverloads constructor(
                         targetTab = AppNotificationHelper.TAB_SERVIS
                     )
                 }
+            }
+
+            if (currentRepair != null && currentRepair.status != status) {
+                TelegramBotEngine.notifyRepairStatusUpdateIfSubscribed(appCtx, savedRepair)
             }
         }
     }
@@ -596,8 +603,11 @@ class AppViewModel @JvmOverloads constructor(
         )
         
         val newId = repository.insertRepairRecord(repair)
-        
-        return repair.copy(id = newId.toInt())
+        val savedRepair = repair.copy(id = if (repair.id > 0) repair.id else newId.toInt())
+        if (currentRepair != null && currentRepair.status != status) {
+            TelegramBotEngine.notifyRepairStatusUpdateIfSubscribed(getApplication(), savedRepair)
+        }
+        return savedRepair
     }
 
     fun deleteRepair(repair: RepairRecord) {

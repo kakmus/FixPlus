@@ -73,6 +73,7 @@ import android.widget.Toast
 import android.content.ClipboardManager
 import android.content.ClipData
 import com.example.data.*
+import com.example.data.telegram.TelegramBotEngine
 import com.example.domain.model.RepairStatus
 import com.example.ui.feature.auth.LoginScreen
 import com.example.ui.feature.report.ReportSection
@@ -200,6 +201,7 @@ fun MainLayout(
 
     LaunchedEffect(Unit) {
         AppNotificationHelper.ensureAllChannels(context)
+        TelegramBotEngine.startPollingIfReady(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !AppNotificationHelper.hasNotificationPermission(context) &&
             !BackgroundServicePreferences.hasAskedNotificationPermission(context)

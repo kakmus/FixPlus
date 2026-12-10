@@ -216,6 +216,7 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
     
     val menuItems = buildList {
         add(Triple("Profil", "Profil Toko", Icons.Default.Storefront))
+        add(Triple("Telegram", "Bot Telegram", Icons.Default.SupportAgent))
         add(Triple("Tema", "Tema & Tampilan", Icons.Default.Palette))
         add(Triple("Notifikasi", "Notif & Latar", Icons.Default.NotificationsActive))
         if (currentUser?.permissionUsers == true) {
@@ -277,6 +278,7 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
         Box(modifier = Modifier.weight(1f)) {
             when (activeSubTab) {
                 "Profil" -> ShopProfileSettings(viewModel)
+                "Telegram" -> TelegramBotSettings(viewModel)
                 "Tema" -> ThemeSettings(viewModel)
                 "Notifikasi" -> BackgroundNotificationSettings()
                 "Database" -> DatabaseSettings(viewModel)

@@ -95,7 +95,8 @@ object AppNotificationHelper {
         context: Context,
         activeRepairs: Int,
         dueReminders: Int,
-        lowStockCount: Int
+        lowStockCount: Int,
+        telegramBotActive: Boolean = false
     ): Notification {
         ensureAllChannels(context)
 
@@ -126,7 +127,10 @@ object AppNotificationHelper {
             append("$activeRepairs servis aktif")
             append(" • $lowStockCount part menipis")
             if (dueReminders > 0) {
-                append(" • $dueReminders pengingat jatuh tempo")
+                append(" • $dueReminders pengingat")
+            }
+            if (telegramBotActive) {
+                append(" • Bot Telegram Aktif")
             }
         }
 

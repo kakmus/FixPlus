@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.data.AppDatabase
+import com.example.data.telegram.TelegramBotEngine
 import com.example.domain.model.RepairStatus
 import com.example.util.AppNotificationHelper
 import com.example.util.BackgroundServicePreferences
@@ -93,18 +94,30 @@ class FixPlusBackgroundService : Service() {
             return START_NOT_STICKY
         }
 
-        promoteToForeground(activeRepairs = 0, dueReminders = 0, lowStockCount = 0)
+        promoteToForeground(
+            activeRepairs = 0,
+            dueReminders = 0,
+            lowStockCount = 0,
+            telegramBotActive = TelegramBotEngine.isPollingActive()
+        )
         _isRunning.value = true
+        TelegramBotEngine.startPollingIfReady(applicationContext)
         ensureMonitorLoop()
         return START_STICKY
     }
 
-    private fun promoteToForeground(activeRepairs: Int, dueReminders: Int, lowStockCount: Int) {
+    private fun promoteToForeground(
+        activeRepairs: Int,
+        dueReminders: Int,
+        lowStockCount: Int,
+        telegramBotActive: Boolean = false
+    ) {
         val notification = AppNotificationHelper.buildServiceForegroundNotification(
             context = this,
             activeRepairs = activeRepairs,
             dueReminders = dueReminders,
-            lowStockCount = lowStockCount
+            lowStockCount = lowStockCount,
+            telegramBotActive = telegramBotActive
         )
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
@@ -155,15 +168,19 @@ class FixPlusBackgroundService : Service() {
             it.isReminder && !it.isCompleted && (it.reminderAt ?: Long.MAX_VALUE) <= now
         }
 
+        TelegramBotEngine.startPollingIfReady(applicationContext)
+        val botActive = TelegramBotEngine.isPollingActive()
+
         // 1. Update foreground status notification only when counts change
-        val sig = "$activeRepairs:${dueReminders.size}:${lowStockParts.size}"
+        val sig = "$activeRepairs:${dueReminders.size}:${lowStockParts.size}:$botActive"
         if (sig != lastSummarySignature) {
             lastSummarySignature = sig
             val notification = AppNotificationHelper.buildServiceForegroundNotification(
                 context = applicationContext,
                 activeRepairs = activeRepairs,
                 dueReminders = dueReminders.size,
-                lowStockCount = lowStockParts.size
+                lowStockCount = lowStockParts.size,
+                telegramBotActive = botActive
             )
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             try {
