@@ -292,7 +292,7 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text("Telp: ${cust.phone}", fontSize = 13.sp, color = Color.DarkGray)
+                                        Text("Telp: ${cust.phone.ifBlank { "-" }}", fontSize = 13.sp, color = Color.DarkGray)
                                         if (cust.address.isNotEmpty()) {
                                             Text("Alamat: ${cust.address}", fontSize = 11.sp, color = Color.Gray)
                                         }
@@ -402,8 +402,8 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                                 OutlinedTextField(
                                     value = inputPhone,
                                     onValueChange = { inputPhone = it },
-                                    label = { Text("No WhatsApp (Contoh: 08123456789)") },
-                                    modifier = Modifier.fillMaxWidth()
+                                    label = { Text("No WhatsApp / HP (Opsional)") },
+                                    modifier = Modifier.fillMaxWidth().testTag("customer_phone_input")
                                 )
                             }
                             item {
@@ -436,15 +436,20 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                             TextButton(onClick = { showAddDialog = false }) { Text("Batal") }
                             Button(
                                 enabled = !isSaving,
+                                modifier = Modifier.testTag("save_customer_btn"),
                                 onClick = {
-                                    if (inputName.isEmpty() || inputPhone.isEmpty()) return@Button
+                                    val trimmedName = inputName.trim()
+                                    if (trimmedName.isEmpty()) {
+                                        Toast.makeText(context, "Nama pelanggan wajib diisi!", Toast.LENGTH_SHORT).show()
+                                        return@Button
+                                    }
                                     isSaving = true
                                     viewModel.saveCustomer(
                                         id = editCustomerId,
-                                        name = inputName,
-                                        phone = inputPhone,
-                                        email = inputEmail,
-                                        address = inputAddress,
+                                        name = trimmedName,
+                                        phone = inputPhone.trim(),
+                                        email = inputEmail.trim(),
+                                        address = inputAddress.trim(),
                                         loyaltyPoints = inputPoints.toIntOrNull() ?: 0
                                     )
                                     showAddDialog = false
@@ -475,6 +480,10 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                 },
                 onDismiss = { selectedCustomerDetail = null },
                 onWhatsAppBlast = {
+                    if (cust.phone.isBlank()) {
+                        Toast.makeText(context, "Pelanggan ini belum memiliki nomor HP/WhatsApp.", Toast.LENGTH_SHORT).show()
+                        return@CustomerDetailDialog
+                    }
                     val templateMsg = "Halo *${cust.name}*, terima kasih telah menjadi pelanggan setia FixPlus! Anda memiliki *${cust.loyaltyPoints} poin loyalitas* aktif. Tukarkan poin Anda dengan potongan diskon servis HP menarik hari ini! Hubungi kami untuk info lebih lanjut."
                     try {
                         var formattedPhone = cust.phone.trim()
@@ -538,7 +547,7 @@ fun CustomerDetailDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("No. WhatsApp / HP", fontSize = 11.sp, color = Color.Gray)
-                        Text(customer.phone, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                        Text(customer.phone.ifBlank { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Black)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Email", fontSize = 11.sp, color = Color.Gray)

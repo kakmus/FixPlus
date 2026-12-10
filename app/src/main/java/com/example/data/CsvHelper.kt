@@ -225,8 +225,8 @@ object CsvHelper {
             if (tokens.size < 4) continue // Need at least basic details
 
             val id = if (idIdx >= 0 && idIdx < tokens.size) tokens[idIdx].toIntOrNull() ?: 0 else 0
-            val customerId = if (custIdIdx >= 0 && custIdIdx < tokens.size) tokens[custIdIdx].toIntOrNull() ?: 0 else 0
-            val customerName = if (custNameIdx >= 0 && custNameIdx < tokens.size) tokens[custNameIdx] else ""
+            val customerId = if (custIdIdx >= 0 && custIdIdx < tokens.size) tokens[custIdIdx].toIntOrNull()?.takeIf { it > 0 } else null
+            val customerName = (if (custNameIdx >= 0 && custNameIdx < tokens.size) tokens[custNameIdx] else "").ifBlank { "Umum" }
             val customerPhone = if (custPhoneIdx >= 0 && custPhoneIdx < tokens.size) tokens[custPhoneIdx] else ""
             val deviceModel = if (devModelIdx >= 0 && devModelIdx < tokens.size) tokens[devModelIdx] else ""
             val serialOrImei = if (serialIdx >= 0 && serialIdx < tokens.size) tokens[serialIdx] else ""
@@ -249,7 +249,7 @@ object CsvHelper {
             val updatedAt = if (updatedIdx >= 0 && updatedIdx < tokens.size) tokens[updatedIdx].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis()
             val completedAt = if (completedIdx >= 0 && completedIdx < tokens.size && tokens[completedIdx].isNotEmpty()) tokens[completedIdx].toLongOrNull() else null
 
-            if (customerName.isNotEmpty() && deviceModel.isNotEmpty()) {
+            if (deviceModel.isNotEmpty()) {
                 list.add(
                     RepairRecord(
                         id = id,

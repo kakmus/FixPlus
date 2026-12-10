@@ -95,7 +95,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "6. Auto Backup DB ke GitHub",
+                            text = "5. Auto Backup DB ke GitHub",
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurface

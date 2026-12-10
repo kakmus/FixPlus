@@ -249,7 +249,7 @@ class DatabaseAiContextBuilder(
                 val est = r.estimatedCost ?: r.totalPrice
                 val rem = (r.totalPrice - dp).coerceAtLeast(0.0)
                 sb.appendLine(
-                    "- ${r.serviceId} | ${r.deviceModel} | Pelanggan:${r.customerName}(${r.customerPhone}) | " +
+                    "- ${r.serviceId} | ${r.deviceModel} | Pelanggan:${r.customerName}(${r.customerPhone.ifBlank { "-" }}) | " +
                         "Status:${r.status.label} | Kerusakan:${r.damageDescription.take(60)} | " +
                         "Teknisi:${r.technicianName ?: "-"} | Biaya:Rp ${fmt(r.totalPrice)}(est:${fmt(est)}, DP:${fmt(dp)}, sisa:${fmt(rem)}) | " +
                         "Masuk:${dateTimeFmt.format(Date(r.createdAt))}" +

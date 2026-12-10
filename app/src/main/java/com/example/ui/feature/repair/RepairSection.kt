@@ -140,7 +140,10 @@ fun RepairSection(
     var inputServiceFee by remember { mutableStateOf("") }
     var inputNotes by remember { mutableStateOf("") }
     val selectedPartsList = remember { mutableStateListOf<Pair<SparePart, Int>>() } // Part to Quantity
+    val selectedExternalPartsList = remember { mutableStateListOf<ExternalPart>() }
     var showSparePartSelectorDialog by remember { mutableStateOf(false) }
+    var showExternalPartDialog by remember { mutableStateOf(false) }
+    var editingExternalPartIndex by remember { mutableStateOf<Int?>(null) }
 
     // Autocomplete states for selecting customer
     var customerSearchQuery by remember { mutableStateOf("") }
@@ -170,6 +173,7 @@ fun RepairSection(
             inputDownPayment = ""
             inputEstimatedCompletionTime = ""
             selectedPartsList.clear()
+            selectedExternalPartsList.clear()
             customerSearchQuery = ""
             isNewCustomer = false
             newCustomerPhone = ""
@@ -189,6 +193,9 @@ fun RepairSection(
     var diagNotes by remember { mutableStateOf("") }
     var diagServiceFee by remember { mutableStateOf("") }
     val diagSelectedParts = remember { mutableStateListOf<Pair<SparePart, Int>>() }
+    val diagExternalParts = remember { mutableStateListOf<ExternalPart>() }
+    var showDiagExternalPartDialog by remember { mutableStateOf(false) }
+    var editingDiagExternalPartIndex by remember { mutableStateOf<Int?>(null) }
 
     val onStatusClick: (RepairRecord) -> Unit = { repair ->
         if (repair.status == RepairStatus.DIAMBIL) {
@@ -203,15 +210,31 @@ fun RepairSection(
                     diagNotes = repair.notes
                     diagServiceFee = if (repair.serviceFee > 0) repair.serviceFee.toInt().toString() else ""
                     diagSelectedParts.clear()
+                    diagExternalParts.clear()
                     try {
                         val arr = JSONArray(repair.usedPartsJson)
                         for (i in 0 until arr.length()) {
                             val obj = arr.getJSONObject(i)
-                            val pId = obj.getInt("partId")
-                            val pQty = obj.getInt("qty")
-                            val exactPart = spareParts.find { it.id == pId }
-                            if (exactPart != null) {
-                                diagSelectedParts.add(exactPart to pQty)
+                            val pId = obj.optInt("partId", 0)
+                            val pQty = obj.optInt("qty", 1)
+                            val isExternal = obj.optBoolean("isExternal", false) || pId <= 0
+                            if (isExternal) {
+                                val cleanName = obj.optString("name", "").removeSuffix(" (Toko Lain)").trim()
+                                if (cleanName.isNotEmpty() && pQty > 0) {
+                                    diagExternalParts.add(
+                                        ExternalPart(
+                                            name = cleanName,
+                                            costPrice = obj.optDouble("costPrice", 0.0),
+                                            sellPrice = obj.optDouble("sellPrice", 0.0),
+                                            qty = pQty
+                                        )
+                                    )
+                                }
+                            } else {
+                                val exactPart = spareParts.find { it.id == pId }
+                                if (exactPart != null) {
+                                    diagSelectedParts.add(exactPart to pQty)
+                                }
                             }
                         }
                     } catch (e: Exception) {}
@@ -265,8 +288,11 @@ fun RepairSection(
                 } else {
                     OutlinedTextField(
                         value = searchRepairQuery,
-                        onValueChange = { searchRepairQuery = it },
-                        placeholder = { Text("Cari Pelanggan, HP, atau ID...", fontSize = 13.sp) },
+                        onValueChange = {
+                            searchRepairQuery = it
+                            appliedSearchQuery = it.trim()
+                        },
+                        placeholder = { Text("Cari Nama, HP, atau Kode SRV...", fontSize = 13.sp) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Cari", modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -363,6 +389,9 @@ fun RepairSection(
                         (appliedSearchQuery.isEmpty() ||
                          it.customerName.contains(appliedSearchQuery, ignoreCase = true) ||
                          it.deviceModel.contains(appliedSearchQuery, ignoreCase = true) ||
+                         it.serviceId.contains(appliedSearchQuery, ignoreCase = true) ||
+                         it.serialOrImei.contains(appliedSearchQuery, ignoreCase = true) ||
+                         it.customerPhone.contains(appliedSearchQuery, ignoreCase = true) ||
                          it.id.toString() == appliedSearchQuery)
                     }
                 }
@@ -436,18 +465,34 @@ fun RepairSection(
                                         inputDownPayment = if (repair.downPayment != null && repair.downPayment!! > 0.0) repair.downPayment!!.toInt().toString() else ""
                                         inputEstimatedCompletionTime = repair.estimatedCompletionTime
                                         selectedPartsList.clear()
-                                        customerSearchQuery = repair.customerName
+                                        selectedExternalPartsList.clear()
+                                        customerSearchQuery = if ((repair.customerId ?: 0) > 0 || (repair.customerName.isNotBlank() && repair.customerName != "Umum")) repair.customerName else ""
                                         isNewCustomer = false
                                         newCustomerPhone = ""
                                         try {
                                             val arr = JSONArray(repair.usedPartsJson)
                                             for (i in 0 until arr.length()) {
                                                 val obj = arr.getJSONObject(i)
-                                                val pId = obj.getInt("partId")
-                                                val pQty = obj.getInt("qty")
-                                                val exactPart = spareParts.find { it.id == pId }
-                                                if (exactPart != null) {
-                                                    selectedPartsList.add(exactPart to pQty)
+                                                val pId = obj.optInt("partId", 0)
+                                                val pQty = obj.optInt("qty", 1)
+                                                val isExternal = obj.optBoolean("isExternal", false) || pId <= 0
+                                                if (isExternal) {
+                                                    val cleanName = obj.optString("name", "").removeSuffix(" (Toko Lain)").trim()
+                                                    if (cleanName.isNotEmpty() && pQty > 0) {
+                                                        selectedExternalPartsList.add(
+                                                            ExternalPart(
+                                                                name = cleanName,
+                                                                costPrice = obj.optDouble("costPrice", 0.0),
+                                                                sellPrice = obj.optDouble("sellPrice", 0.0),
+                                                                qty = pQty
+                                                            )
+                                                        )
+                                                    }
+                                                } else {
+                                                    val exactPart = spareParts.find { it.id == pId }
+                                                    if (exactPart != null) {
+                                                        selectedPartsList.add(exactPart to pQty)
+                                                    }
                                                 }
                                             }
                                         } catch (e: Exception) {}
@@ -473,7 +518,7 @@ fun RepairSection(
         FloatingActionButton(
             onClick = {
                 editRepairId = 0
-                inputCustomerId = if (customers.isNotEmpty()) customers.first().id else 0
+                inputCustomerId = 0
                 inputDeviceModel = ""
                 inputSerialImei = ""
                 inputDamage = ""
@@ -486,6 +531,7 @@ fun RepairSection(
                 inputDownPayment = ""
                 inputEstimatedCompletionTime = ""
                 selectedPartsList.clear()
+                selectedExternalPartsList.clear()
                 customerSearchQuery = ""
                 isNewCustomer = false
                 newCustomerPhone = ""
@@ -610,7 +656,7 @@ fun RepairSection(
                                     collapsible = false
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Pilih / Cari Pelanggan", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text("Pilih / Cari Pelanggan (Opsional)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                         
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -618,14 +664,32 @@ fun RepairSection(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             OutlinedTextField(
-                                                value = if (customerSearchQuery.isEmpty()) "Belum Memilih Pelanggan" else customerSearchQuery,
+                                                value = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) "Umum (Tanpa Data Pelanggan)" else customerSearchQuery,
                                                 onValueChange = { },
                                                 readOnly = true,
-                                                placeholder = { Text("Klik Cari Pelanggan...") },
+                                                placeholder = { Text("Umum (Tanpa Data Pelanggan)") },
                                                 leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                                trailingIcon = {
+                                                    if (inputCustomerId > 0 || customerSearchQuery.isNotBlank()) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                inputCustomerId = 0
+                                                                customerSearchQuery = ""
+                                                                isNewCustomer = false
+                                                                newCustomerPhone = ""
+                                                            },
+                                                            modifier = Modifier.testTag("clear_customer_btn")
+                                                        ) {
+                                                            Icon(Icons.Default.Clear, contentDescription = "Jadikan Pelanggan Umum")
+                                                        }
+                                                    }
+                                                },
                                                 modifier = Modifier.weight(1f),
                                                 shape = RoundedCornerShape(12.dp),
-                                                textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold, color = if (customerSearchQuery.isEmpty()) Color.Gray else Color.Black)
+                                                textStyle = LocalTextStyle.current.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) Color.Gray else Color.Black
+                                                )
                                             )
                                             
                                             Button(
@@ -641,12 +705,23 @@ fun RepairSection(
                                             val matched = customers.find { it.id == inputCustomerId }
                                             if (matched != null) {
                                                 Text(
-                                                    text = "Pelanggan Terdaftar: ${matched.phone}",
+                                                    text = if (matched.phone.isNotBlank()) {
+                                                        "Pelanggan Terdaftar: ${matched.phone}"
+                                                    } else {
+                                                        "Pelanggan Terdaftar (Tanpa No. HP)"
+                                                    },
                                                     fontSize = 12.sp,
                                                     color = Color(0xFF006D32),
                                                     modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                                                 )
                                             }
+                                        } else {
+                                            Text(
+                                                text = "Transaksi ini akan dicatat sebagai pelanggan Umum.",
+                                                fontSize = 12.sp,
+                                                color = Color.Gray,
+                                                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                            )
                                         }
                                     }
                                 }
@@ -821,7 +896,7 @@ fun RepairSection(
                                         Text("Sparepart Terpakai", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                         
                                         // Display currently selected parts
-                                        if (selectedPartsList.isEmpty()) {
+                                        if (selectedPartsList.isEmpty() && selectedExternalPartsList.isEmpty()) {
                                             Text("Belum ada sparepart yang ditambahkan.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
                                         } else {
                                             selectedPartsList.forEach { (part, qty) ->
@@ -836,7 +911,7 @@ fun RepairSection(
                                                 ) {
                                                     Column(modifier = Modifier.weight(1f)) {
                                                         Text(part.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                                        Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", fontSize = 11.sp, color = Color.Gray)
+                                                        Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", fontSize = 11.sp, color = Color.Gray)
                                                     }
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         IconButton(onClick = {
@@ -872,6 +947,30 @@ fun RepairSection(
                                                     }
                                                 }
                                             }
+
+                                            selectedExternalPartsList.forEachIndexed { idx, extPart ->
+                                                ExternalPartRowCard(
+                                                    extPart = extPart,
+                                                    viewModel = viewModel,
+                                                    onEdit = {
+                                                        editingExternalPartIndex = idx
+                                                        showExternalPartDialog = true
+                                                    },
+                                                    onDecrement = {
+                                                        if (extPart.qty > 1) {
+                                                            selectedExternalPartsList[idx] = extPart.copy(qty = extPart.qty - 1)
+                                                        } else {
+                                                            selectedExternalPartsList.removeAt(idx)
+                                                        }
+                                                    },
+                                                    onIncrement = {
+                                                        selectedExternalPartsList[idx] = extPart.copy(qty = extPart.qty + 1)
+                                                    },
+                                                    onDelete = {
+                                                        selectedExternalPartsList.removeAt(idx)
+                                                    }
+                                                )
+                                            }
                                         }
 
                                         Spacer(modifier = Modifier.height(8.dp))
@@ -897,6 +996,29 @@ fun RepairSection(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text("Pilih Sparepart dari List (Kasir)", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = {
+                                                editingExternalPartIndex = null
+                                                showExternalPartDialog = true
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("add_external_part_btn"),
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.AddShoppingCart,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text("Tambah Sparepart dari Toko Lain", fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -1040,25 +1162,22 @@ fun RepairSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Button(
+                                    modifier = Modifier.testTag("save_repair_btn"),
                                     onClick = {
-                                        if (inputDeviceModel.isEmpty() || inputDamage.isEmpty()) {
-                                            return@Button
-                                        }
-                                        if (!isNewCustomer && inputCustomerId == 0) {
-                                            return@Button
-                                        }
-                                        if (isNewCustomer && customerSearchQuery.trim().isEmpty()) {
+                                        if (inputDeviceModel.isBlank() || inputDamage.isBlank()) {
+                                            Toast.makeText(context, "Model HP dan keluhan kerusakan wajib diisi!", Toast.LENGTH_SHORT).show()
                                             return@Button
                                         }
 
                                         coroutineScope.launch {
-                                            val finalCustomerId = if (isNewCustomer) {
+                                            val trimmedQueryName = customerSearchQuery.trim()
+                                            val finalCustomerId: Int? = if (isNewCustomer && trimmedQueryName.isNotEmpty()) {
                                                 viewModel.insertCustomerAndGetId(
-                                                    name = customerSearchQuery.trim(),
-                                                    phone = if (newCustomerPhone.trim().isEmpty()) "081" else newCustomerPhone.trim()
+                                                    name = trimmedQueryName,
+                                                    phone = newCustomerPhone.trim()
                                                 )
                                             } else {
-                                                inputCustomerId
+                                                inputCustomerId.takeIf { it > 0 }
                                             }
 
                                             val finalServiceFee = if (editRepairId != 0 || isQuickService) {
@@ -1080,17 +1199,31 @@ fun RepairSection(
                                                 partsArray.put(obj)
                                                 partsSum += (part.sellPrice * qty)
                                             }
+                                            selectedExternalPartsList.forEach { extPart ->
+                                                val obj = JSONObject()
+                                                obj.put("partId", 0)
+                                                obj.put("name", "${extPart.name} (Toko Lain)")
+                                                obj.put("qty", extPart.qty)
+                                                obj.put("sellPrice", extPart.sellPrice)
+                                                obj.put("costPrice", extPart.costPrice)
+                                                obj.put("isExternal", true)
+                                                partsArray.put(obj)
+                                                partsSum += (extPart.sellPrice * extPart.qty)
+                                            }
                                             
                                             val totalCost = finalServiceFee + partsSum
-                                            val selectedCustomerObj = customers.find { it.id == finalCustomerId }
-                                            val selectedTechObj = technicians.find { it.id == inputTechnicianId }
+                                            val selectedCustomerObj = finalCustomerId?.let { id -> customers.find { it.id == id } }
+                                            val finalCustomerName = selectedCustomerObj?.name
+                                                ?: trimmedQueryName.ifBlank { "Umum" }
+                                            val finalCustomerPhone = selectedCustomerObj?.phone
+                                                ?: newCustomerPhone.trim()
 
                                             val currentLoggedUser = viewModel.currentUser.value?.name ?: "System"
                                             val newRepair = viewModel.saveRepairRecordAndGet(
                                                 id = editRepairId,
                                                 customerId = finalCustomerId,
-                                                customerName = selectedCustomerObj?.name ?: customerSearchQuery.trim(),
-                                                customerPhone = selectedCustomerObj?.phone ?: (if (newCustomerPhone.trim().isEmpty()) "081" else newCustomerPhone.trim()),
+                                                customerName = finalCustomerName,
+                                                customerPhone = finalCustomerPhone,
                                                 deviceModel = inputDeviceModel,
                                                 serialOrImei = "",
                                                 damageDescription = inputDamage,
@@ -1140,6 +1273,13 @@ fun RepairSection(
                         showCustomerSelectDialog = false
                     }
                 },
+                onSelectGeneral = {
+                    inputCustomerId = 0
+                    customerSearchQuery = ""
+                    isNewCustomer = false
+                    newCustomerPhone = ""
+                    showCustomerSelectDialog = false
+                },
                 onDismiss = { showCustomerSelectDialog = false }
             )
         }
@@ -1163,6 +1303,28 @@ fun RepairSection(
             )
         }
 
+        if (showExternalPartDialog) {
+            val initialExtPart = editingExternalPartIndex?.let { selectedExternalPartsList.getOrNull(it) }
+            ExternalPartInputDialog(
+                initialPart = initialExtPart,
+                viewModel = viewModel,
+                onSave = { extPart ->
+                    val editIdx = editingExternalPartIndex
+                    if (editIdx != null && editIdx in selectedExternalPartsList.indices) {
+                        selectedExternalPartsList[editIdx] = extPart
+                    } else {
+                        selectedExternalPartsList.add(extPart)
+                    }
+                    editingExternalPartIndex = null
+                    showExternalPartDialog = false
+                },
+                onDismiss = {
+                    editingExternalPartIndex = null
+                    showExternalPartDialog = false
+                }
+            )
+        }
+
         if (showStandardConfirmDialog && activeStatusUpdateRepair != null) {
             val repair = activeStatusUpdateRepair!!
             val nextStatus = repair.status.next ?: RepairStatus.ANTRI
@@ -1181,7 +1343,7 @@ fun RepairSection(
                             )
                             viewModel.saveRepairRecord(
                                 id = updatedRepair.id,
-                                customerId = updatedRepair.customerId ?: 0,
+                                customerId = updatedRepair.customerId,
                                 customerName = updatedRepair.customerName,
                                 customerPhone = updatedRepair.customerPhone,
                                 deviceModel = updatedRepair.deviceModel,
@@ -1293,7 +1455,7 @@ fun RepairSection(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             
-                            if (diagSelectedParts.isEmpty()) {
+                            if (diagSelectedParts.isEmpty() && diagExternalParts.isEmpty()) {
                                 Text("Belum ada sparepart ditambahkan.", color = Color.Gray, fontSize = 13.sp)
                             } else {
                                 diagSelectedParts.forEach { (part, qty) ->
@@ -1343,9 +1505,48 @@ fun RepairSection(
                                         }
                                     }
                                 }
+
+                                diagExternalParts.forEachIndexed { idx, extPart ->
+                                    ExternalPartRowCard(
+                                        extPart = extPart,
+                                        viewModel = viewModel,
+                                        onEdit = {
+                                            editingDiagExternalPartIndex = idx
+                                            showDiagExternalPartDialog = true
+                                        },
+                                        onDecrement = {
+                                            if (extPart.qty > 1) {
+                                                diagExternalParts[idx] = extPart.copy(qty = extPart.qty - 1)
+                                            } else {
+                                                diagExternalParts.removeAt(idx)
+                                            }
+                                        },
+                                        onIncrement = {
+                                            diagExternalParts[idx] = extPart.copy(qty = extPart.qty + 1)
+                                        },
+                                        onDelete = {
+                                            diagExternalParts.removeAt(idx)
+                                        }
+                                    )
+                                }
                             }
                             
                             Spacer(modifier = Modifier.height(4.dp))
+
+                            OutlinedButton(
+                                onClick = {
+                                    editingDiagExternalPartIndex = null
+                                    showDiagExternalPartDialog = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("diag_add_external_part_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.AddShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Tambah Sparepart dari Toko Lain", fontWeight = FontWeight.Bold)
+                            }
                             
                             var partSearchQueryInDialog by remember { mutableStateOf("") }
                             OutlinedTextField(
@@ -1404,6 +1605,28 @@ fun RepairSection(
                             }
                         }
 
+                        if (showDiagExternalPartDialog) {
+                            val initialExtPart = editingDiagExternalPartIndex?.let { diagExternalParts.getOrNull(it) }
+                            ExternalPartInputDialog(
+                                initialPart = initialExtPart,
+                                viewModel = viewModel,
+                                onSave = { extPart ->
+                                    val editIdx = editingDiagExternalPartIndex
+                                    if (editIdx != null && editIdx in diagExternalParts.indices) {
+                                        diagExternalParts[editIdx] = extPart
+                                    } else {
+                                        diagExternalParts.add(extPart)
+                                    }
+                                    editingDiagExternalPartIndex = null
+                                    showDiagExternalPartDialog = false
+                                },
+                                onDismiss = {
+                                    editingDiagExternalPartIndex = null
+                                    showDiagExternalPartDialog = false
+                                }
+                            )
+                        }
+
                         Divider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
 
                         // Bottom actions
@@ -1443,11 +1666,22 @@ fun RepairSection(
                                         partsArray.put(obj)
                                         partsSum += (part.sellPrice * qty)
                                     }
+                                    diagExternalParts.forEach { extPart ->
+                                        val obj = JSONObject()
+                                        obj.put("partId", 0)
+                                        obj.put("name", "${extPart.name} (Toko Lain)")
+                                        obj.put("qty", extPart.qty)
+                                        obj.put("sellPrice", extPart.sellPrice)
+                                        obj.put("costPrice", extPart.costPrice)
+                                        obj.put("isExternal", true)
+                                        partsArray.put(obj)
+                                        partsSum += (extPart.sellPrice * extPart.qty)
+                                    }
                                     val totalCost = serviceFeeVal + partsSum
                                     
                                     viewModel.saveRepairRecord(
                                         id = repair.id,
-                                        customerId = repair.customerId ?: 0,
+                                        customerId = repair.customerId,
                                         customerName = repair.customerName,
                                         customerPhone = repair.customerPhone,
                                         deviceModel = repair.deviceModel,
@@ -1504,7 +1738,7 @@ fun RepairSection(
                                 )
                                 viewModel.saveRepairRecord(
                                     id = updatedRepair.id,
-                                    customerId = updatedRepair.customerId ?: 0,
+                                    customerId = updatedRepair.customerId,
                                     customerName = updatedRepair.customerName,
                                     customerPhone = updatedRepair.customerPhone,
                                     deviceModel = updatedRepair.deviceModel,
@@ -1535,7 +1769,7 @@ fun RepairSection(
                                 )
                                 viewModel.saveRepairRecord(
                                     id = updatedRepair.id,
-                                    customerId = updatedRepair.customerId ?: 0,
+                                    customerId = updatedRepair.customerId,
                                     customerName = updatedRepair.customerName,
                                     customerPhone = updatedRepair.customerPhone,
                                     deviceModel = updatedRepair.deviceModel,
@@ -1588,18 +1822,34 @@ fun RepairSection(
                     inputDownPayment = if (repair.downPayment != null && repair.downPayment!! > 0.0) repair.downPayment!!.toInt().toString() else ""
                     inputEstimatedCompletionTime = repair.estimatedCompletionTime
                     selectedPartsList.clear()
-                    customerSearchQuery = repair.customerName
+                    selectedExternalPartsList.clear()
+                    customerSearchQuery = if ((repair.customerId ?: 0) > 0 || (repair.customerName.isNotBlank() && repair.customerName != "Umum")) repair.customerName else ""
                     isNewCustomer = false
                     newCustomerPhone = ""
                     try {
                         val arr = JSONArray(repair.usedPartsJson)
                         for (i in 0 until arr.length()) {
                             val obj = arr.getJSONObject(i)
-                            val pId = obj.getInt("partId")
-                            val pQty = obj.getInt("qty")
-                            val exactPart = spareParts.find { it.id == pId }
-                            if (exactPart != null) {
-                                selectedPartsList.add(exactPart to pQty)
+                            val pId = obj.optInt("partId", 0)
+                            val pQty = obj.optInt("qty", 1)
+                            val isExternal = obj.optBoolean("isExternal", false) || pId <= 0
+                            if (isExternal) {
+                                val cleanName = obj.optString("name", "").removeSuffix(" (Toko Lain)").trim()
+                                if (cleanName.isNotEmpty() && pQty > 0) {
+                                    selectedExternalPartsList.add(
+                                        ExternalPart(
+                                            name = cleanName,
+                                            costPrice = obj.optDouble("costPrice", 0.0),
+                                            sellPrice = obj.optDouble("sellPrice", 0.0),
+                                            qty = pQty
+                                        )
+                                    )
+                                }
+                            } else {
+                                val exactPart = spareParts.find { it.id == pId }
+                                if (exactPart != null) {
+                                    selectedPartsList.add(exactPart to pQty)
+                                }
                             }
                         }
                     } catch (e: Exception) {}
@@ -1847,7 +2097,7 @@ fun RepairDetailDialog(
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Nomor HP / WA", fontSize = 12.sp, color = Color.Gray)
-                                Text(repair.customerPhone, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text(repair.customerPhone.ifBlank { "-" }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                             }
                         }
                     }
@@ -1898,9 +2148,20 @@ fun RepairDetailDialog(
                                     val name = part.optString("name")
                                     val qty = part.optInt("qty")
                                     val price = part.optDouble("sellPrice")
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("$qty x $name", fontSize = 12.sp, color = Color.DarkGray, modifier = Modifier.weight(1f))
-                                        Text(viewModel.formatCurrency(price * qty), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    val costPrice = part.optDouble("costPrice", 0.0)
+                                    val isExternal = part.optBoolean("isExternal", false) || part.optInt("partId", 0) <= 0
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("$qty x $name", fontSize = 12.sp, color = Color.DarkGray, modifier = Modifier.weight(1f))
+                                            Text(viewModel.formatCurrency(price * qty), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                        }
+                                        if (isExternal) {
+                                            Text(
+                                                text = "Beli: ${viewModel.formatCurrency(costPrice)}/pcs | Jual: ${viewModel.formatCurrency(price)}/pcs",
+                                                fontSize = 10.sp,
+                                                color = Color.Gray
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1939,6 +2200,177 @@ fun RepairDetailDialog(
                         }
                     }
                 }
+
+                // Online Customer Tracking QR & 1D Barcode Section
+                val trackingConfig by viewModel.onlineTrackingConfig.collectAsState()
+                val trackingSyncUi by viewModel.trackingSyncUiState.collectAsState()
+                val trackingLink = remember(repair.id, repair.serviceId, repair.updatedAt, trackingConfig) {
+                    viewModel.resolveTrackingLink(repair)
+                }
+                val qrBitmap = remember(trackingLink.qrPayload) {
+                    viewModel.generateTrackingQrBitmap(repair, sizePx = 300)
+                }
+                val barcodeBitmap = remember(repair.serviceId) {
+                    viewModel.generateTrackingBarcodeBitmap(repair, widthPx = 480, heightPx = 96)
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Tracking Online & Barcode",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (trackingLink.isOnlineUrl) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                        ) {
+                            Text(
+                                text = trackingLink.channelLabel,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (trackingLink.isOnlineUrl) Color(0xFF166534) else Color(0xFF92400E),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "QR Tracking Servis ${repair.serviceId}",
+                                modifier = Modifier
+                                    .size(150.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                    .padding(4.dp)
+                                    .testTag("detail_tracking_qr"),
+                                contentScale = ContentScale.Fit
+                            )
+
+                            Text(
+                                text = if (trackingLink.isOnlineUrl) {
+                                    "Pelanggan dapat scan QR ini untuk pantau status online"
+                                } else {
+                                    "Atur Portal Web / Bot Telegram di Pengaturan untuk link online"
+                                },
+                                fontSize = 11.sp,
+                                color = Color.DarkGray,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Image(
+                                bitmap = barcodeBitmap.asImageBitmap(),
+                                contentDescription = "Barcode ${repair.serviceId}",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(58.dp)
+                                    .testTag("detail_tracking_barcode"),
+                                contentScale = ContentScale.Fit
+                            )
+
+                            trackingLink.displayUrl?.let { url ->
+                                Text(
+                                    text = url,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        val copyVal = trackingLink.displayUrl ?: repair.serviceId
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Tracking Servis", copyVal))
+                                        Toast.makeText(context, "Link/kode tracking disalin!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("detail_copy_tracking_btn")
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Salin", fontSize = 11.sp, maxLines = 1)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val cardBmp = viewModel.generateTrackingCardBitmap(repair)
+                                        shareTrackingCardAsImage(context, repair, cardBmp, trackingLink.displayUrl)
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("detail_share_qr_btn")
+                                ) {
+                                    Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Bagikan QR", fontSize = 11.sp, maxLines = 1)
+                                }
+
+                                if (trackingConfig.isWebPortalConfigured(context)) {
+                                    Button(
+                                        onClick = {
+                                            viewModel.syncOnlineTrackingNow(
+                                                includePortalHtml = trackingConfig.portalPublishedAt == 0L
+                                            ) { res ->
+                                                val msg = if (res.isSuccess) {
+                                                    "Status tiket berhasil disinkronkan online!"
+                                                } else {
+                                                    res.exceptionOrNull()?.localizedMessage ?: "Gagal sinkronisasi"
+                                                }
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        enabled = !trackingSyncUi.isSyncing,
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("detail_sync_tracking_btn")
+                                    ) {
+                                        if (trackingSyncUi.isSyncing) {
+                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                                        } else {
+                                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        }
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Sync", fontSize = 11.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -1965,7 +2397,13 @@ fun RepairDetailDialog(
 
                     // Kirim WA Action
                     Button(
-                        onClick = { showWhatsAppEditorDialog = true },
+                        onClick = {
+                            if (repair.customerPhone.isBlank()) {
+                                Toast.makeText(context, "Pelanggan ${repair.customerName} belum memiliki nomor HP/WhatsApp.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                showWhatsAppEditorDialog = true
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f).testTag("detail_wa_btn")
@@ -2077,6 +2515,9 @@ fun WhatsAppEditorDialog(
             }
         } catch (e: Exception) {}
 
+        val trackingLink = viewModel.resolveTrackingLink(tempRepair)
+        val linkDisplay = trackingLink.displayUrl ?: tempRepair.serviceId
+
         finalMessageText = templateText
             .replace("{nama}", tempRepair.customerName)
             .replace("{customer}", tempRepair.customerName)
@@ -2096,6 +2537,10 @@ fun WhatsAppEditorDialog(
             .replace("{total_price}", viewModel.formatCurrency(tempRepair.totalPrice))
             .replace("{suku_cadang}", partsListStr)
             .replace("{parts}", partsListStr)
+            .replace("{kode_servis}", tempRepair.serviceId)
+            .replace("{service_id}", tempRepair.serviceId)
+            .replace("{link_tracking}", linkDisplay)
+            .replace("{tracking_url}", linkDisplay)
     }
 
     AlertDialog(
@@ -2130,8 +2575,9 @@ fun WhatsAppEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
+                        val phoneSuffix = if (repair.customerPhone.isNotBlank()) " (${repair.customerPhone})" else " (Tanpa No. HP)"
                         Text(
-                            text = "Pelanggan: ${repair.customerName} (${repair.customerPhone})",
+                            text = "Pelanggan: ${repair.customerName}$phoneSuffix",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             color = Color.Black
@@ -2270,12 +2716,14 @@ fun WhatsAppEditorDialog(
                                         Text("{hp} : Model Handphone", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{kerusakan} : Deskripsi Kerusakan", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{status} : Status Servis", fontSize = 9.sp, color = Color.DarkGray)
+                                        Text("{kode_servis} : Kode Tiket SRV", fontSize = 9.sp, color = Color.DarkGray)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("{diagnosa} : Hasil Diagnosa", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{biaya_jasa} : Biaya Jasa", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{total} : Estimasi Total", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{suku_cadang} : List Sparepart", fontSize = 9.sp, color = Color.DarkGray)
+                                        Text("{link_tracking} : Link Tracking", fontSize = 9.sp, color = Color.DarkGray)
                                     }
                                 }
                             }
@@ -2327,12 +2775,10 @@ fun generateRepairReceiptBitmap(
     val parsedParts = parseUsedParts(repair.usedPartsJson)
     
     val width = 600
-    // Dynamic height calculation
-    val baseHeight = if (mode == "tanda_terima") 920 else 980
-    val partsHeight = if (mode == "nota_pengambilan") parsedParts.size * 65 else 0
-    val height = baseHeight + partsHeight
+    // Generous canvas height; cropped cleanly to final y + bottom padding
+    val maxHeight = (if (mode == "tanda_terima") 1500 else 1700) + (parsedParts.size * 70)
     
-    val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+    val bitmap = android.graphics.Bitmap.createBitmap(width, maxHeight, android.graphics.Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.WHITE)
     
@@ -2364,6 +2810,13 @@ fun generateRepairReceiptBitmap(
         typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.ITALIC)
     }
 
+    val smallUrlPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.DKGRAY
+        isAntiAlias = true
+        textSize = 14f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL)
+    }
+
     var y = 60f
     val margin = 40f
     val dash = "----------------------------------------"
@@ -2387,6 +2840,8 @@ fun generateRepairReceiptBitmap(
         // Receipt Details
         canvas.drawText("No Servis:   #${repair.id}", margin, y, paint)
         y += 30f
+        canvas.drawText("Kode Tiket:  ${repair.serviceId}", margin, y, boldPaint)
+        y += 30f
         
         val dateStr = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.createdAt))
         canvas.drawText("Tgl Masuk:   $dateStr", margin, y, paint)
@@ -2396,7 +2851,7 @@ fun generateRepairReceiptBitmap(
         y += 30f
         canvas.drawText("Nama:        ${repair.customerName}", margin, y, paint)
         y += 30f
-        canvas.drawText("Telp/WA:     ${repair.customerPhone}", margin, y, paint)
+        canvas.drawText("Telp/WA:     ${repair.customerPhone.ifBlank { "-" }}", margin, y, paint)
         y += 35f
         
         canvas.drawText("PERANGKAT & KELUHAN:", margin, y, boldPaint)
@@ -2442,7 +2897,7 @@ fun generateRepairReceiptBitmap(
         
         val footerTip = "Harap bawa tanda terima ini saat mengambil HP."
         canvas.drawText(footerTip, (width - italicPaint.measureText(footerTip)) / 2, y, italicPaint)
-        y += 30f
+        y += 35f
     } else {
         val titleText = "NOTA PELUNASAN SERVIS"
         canvas.drawText(titleText, (width - boldPaint.measureText(titleText)) / 2, y, boldPaint)
@@ -2450,6 +2905,8 @@ fun generateRepairReceiptBitmap(
         
         // Receipt Details
         canvas.drawText("No Servis:   #${repair.id}", margin, y, paint)
+        y += 30f
+        canvas.drawText("Kode Tiket:  ${repair.serviceId}", margin, y, boldPaint)
         y += 30f
         
         val dateStr = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.createdAt))
@@ -2463,7 +2920,7 @@ fun generateRepairReceiptBitmap(
         y += 30f
         canvas.drawText("Nama:        ${repair.customerName}", margin, y, paint)
         y += 30f
-        canvas.drawText("Telp/WA:     ${repair.customerPhone}", margin, y, paint)
+        canvas.drawText("Telp/WA:     ${repair.customerPhone.ifBlank { "-" }}", margin, y, paint)
         y += 35f
         
         canvas.drawText("PERANGKAT:", margin, y, boldPaint)
@@ -2547,10 +3004,49 @@ fun generateRepairReceiptBitmap(
         y += 30f
         val warrantyText = if (warrantyDays == 0) "Tanpa Garansi." else "Garansi servis berlaku selama $warrantyDays hari."
         canvas.drawText(warrantyText, (width - paint.measureText(warrantyText)) / 2, y, paint)
-        y += 30f
+        y += 35f
     }
-    
-    return bitmap
+
+    // Tracking Online QR & 1D Code-128 Barcode section on receipt
+    val trackingLink = viewModel.resolveTrackingLink(repair)
+    val qrSize = 180
+    val qrBitmap = viewModel.generateTrackingQrBitmap(repair, sizePx = qrSize)
+    val barcodeWidth = 440
+    val barcodeHeight = 82
+    val barcodeBitmap = viewModel.generateTrackingBarcodeBitmap(repair, widthPx = barcodeWidth, heightPx = barcodeHeight)
+
+    canvas.drawText(dash, (width - paint.measureText(dash)) / 2, y, paint)
+    y += 32f
+    val trackingTitle = "TRACKING STATUS SERVIS ONLINE"
+    canvas.drawText(trackingTitle, (width - boldPaint.measureText(trackingTitle)) / 2, y, boldPaint)
+    y += 16f
+
+    canvas.drawBitmap(qrBitmap, (width - qrSize) / 2f, y, null)
+    y += qrSize + 24f
+
+    val scanHint = if (trackingLink.isOnlineUrl) {
+        "Scan QR untuk pantau progres online"
+    } else {
+        "Kode Tiket: ${repair.serviceId}"
+    }
+    canvas.drawText(scanHint, (width - italicPaint.measureText(scanHint)) / 2, y, italicPaint)
+    y += 22f
+
+    trackingLink.displayUrl?.let { url ->
+        val trimmedUrl = if (url.length > 56) url.take(53) + "..." else url
+        canvas.drawText(trimmedUrl, (width - smallUrlPaint.measureText(trimmedUrl)) / 2, y, smallUrlPaint)
+        y += 22f
+    }
+
+    canvas.drawBitmap(barcodeBitmap, (width - barcodeWidth) / 2f, y, null)
+    y += barcodeHeight + 24f
+
+    val croppedHeight = y.toInt().coerceIn(400, maxHeight)
+    return if (croppedHeight < maxHeight) {
+        android.graphics.Bitmap.createBitmap(bitmap, 0, 0, width, croppedHeight)
+    } else {
+        bitmap
+    }
 }
 
 fun shareReceiptAsImage(
@@ -2592,6 +3088,45 @@ fun shareReceiptAsImage(
     }
 }
 
+fun shareTrackingCardAsImage(
+    context: android.content.Context,
+    repair: RepairRecord,
+    bitmap: android.graphics.Bitmap,
+    trackingUrl: String?
+) {
+    try {
+        val fileName = "FixPlus_Tracking_${repair.serviceId}.png"
+        val cacheFile = java.io.File(context.cacheDir, fileName)
+        java.io.FileOutputStream(cacheFile).use { outStream ->
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, outStream)
+            outStream.flush()
+        }
+
+        val authority = "${context.packageName}.fileprovider"
+        val imageUri = androidx.core.content.FileProvider.getUriForFile(context, authority, cacheFile)
+
+        val messageText = if (!trackingUrl.isNullOrBlank()) {
+            "Halo ${repair.customerName}, pantau progres servis HP ${repair.deviceModel} (Kode: ${repair.serviceId}) secara online lewat link berikut atau scan QR Code pada kartu:\n$trackingUrl"
+        } else {
+            "Halo ${repair.customerName}, berikut kartu barcode tiket servis HP ${repair.deviceModel} (Kode: ${repair.serviceId})."
+        }
+
+        val shareIntent = android.content.Intent().apply {
+            action = android.content.Intent.ACTION_SEND
+            type = "image/png"
+            putExtra(android.content.Intent.EXTRA_STREAM, imageUri)
+            putExtra(android.content.Intent.EXTRA_TEXT, messageText)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        val chooser = android.content.Intent.createChooser(shareIntent, "Bagikan Kartu Tracking via")
+        chooser.flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+        context.startActivity(chooser)
+    } catch (e: Exception) {
+        android.widget.Toast.makeText(context, "Gagal membagikan kartu QR: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
 fun getFormattedRepairReceiptText(repair: RepairRecord, mode: String, viewModel: AppViewModel, warrantyDays: Int): String {
     val sName = viewModel.shopName.value.uppercase()
     val sAddress = viewModel.shopAddress.value
@@ -2599,6 +3134,7 @@ fun getFormattedRepairReceiptText(repair: RepairRecord, mode: String, viewModel:
     val sFooter = viewModel.shopFooter.value
     val kasirName = viewModel.currentUser.value?.name ?: "System"
     val parsedParts = parseUsedParts(repair.usedPartsJson)
+    val trackingLink = viewModel.resolveTrackingLink(repair)
     
     val sb = java.lang.StringBuilder()
     sb.append("========= ${sName} ========\n")
@@ -2609,11 +3145,12 @@ fun getFormattedRepairReceiptText(repair: RepairRecord, mode: String, viewModel:
     if (mode == "tanda_terima") {
         sb.append("*TANDA TERIMA SERVIS*\n\n")
         sb.append("No Servis: #${repair.id}\n")
+        sb.append("Kode Tracking: *${repair.serviceId}*\n")
         val dateStr = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.createdAt))
         sb.append("Tgl Masuk: $dateStr\n\n")
         sb.append("*PELANGGAN:*\n")
         sb.append("Nama: ${repair.customerName}\n")
-        sb.append("Telp: ${repair.customerPhone}\n\n")
+        sb.append("Telp: ${repair.customerPhone.ifBlank { "-" }}\n\n")
         sb.append("*PERANGKAT & KELUHAN:*\n")
         sb.append("Model HP: ${repair.deviceModel}\n")
         sb.append("S/N: ${repair.serialOrImei.ifEmpty { "-" }}\n")
@@ -2629,13 +3166,14 @@ fun getFormattedRepairReceiptText(repair: RepairRecord, mode: String, viewModel:
     } else {
         sb.append("*NOTA PELUNASAN SERVIS*\n\n")
         sb.append("No Servis: #${repair.id}\n")
+        sb.append("Kode Tracking: *${repair.serviceId}*\n")
         val dateStr = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.createdAt))
         val updateDateStr = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.updatedAt))
         sb.append("Tgl Masuk: $dateStr\n")
         sb.append("Tgl Keluar: $updateDateStr\n\n")
         sb.append("*PELANGGAN:*\n")
         sb.append("Nama: ${repair.customerName}\n")
-        sb.append("Telp: ${repair.customerPhone}\n\n")
+        sb.append("Telp: ${repair.customerPhone.ifBlank { "-" }}\n\n")
         sb.append("*PERANGKAT:*\n")
         sb.append("HP: ${repair.deviceModel}\n")
         sb.append("S/N: ${repair.serialOrImei.ifEmpty { "-" }}\n\n")
@@ -2663,6 +3201,9 @@ fun getFormattedRepairReceiptText(repair: RepairRecord, mode: String, viewModel:
             sb.append("Garansi servis $warrantyDays hari.")
         }
     }
+    if (!trackingLink.displayUrl.isNullOrBlank()) {
+        sb.append("\n\nCek Status Servis Online:\n${trackingLink.displayUrl}")
+    }
     sb.append("\n========================================\n")
     return sb.toString()
 }
@@ -2683,12 +3224,23 @@ fun RepairReceiptDialog(
     val shopAddress by viewModel.shopAddress.collectAsState()
     val shopPhone by viewModel.shopPhone.collectAsState()
     val shopFooter by viewModel.shopFooter.collectAsState()
+    val trackingConfig by viewModel.onlineTrackingConfig.collectAsState()
     val kasirName = viewModel.currentUser.value?.name ?: "System"
+
+    val trackingLink = remember(repair.id, repair.serviceId, repair.updatedAt, trackingConfig) {
+        viewModel.resolveTrackingLink(repair)
+    }
+    val qrBitmap = remember(trackingLink.qrPayload) {
+        viewModel.generateTrackingQrBitmap(repair, sizePx = 280)
+    }
+    val barcodeBitmap = remember(repair.serviceId) {
+        viewModel.generateTrackingBarcodeBitmap(repair, widthPx = 460, heightPx = 90)
+    }
     
     var receiptBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     
     // Generate bitmap preview dynamically when inputs or mode changes
-    LaunchedEffect(repair, shopName, shopAddress, shopPhone, shopFooter) {
+    LaunchedEffect(repair, shopName, shopAddress, shopPhone, shopFooter, trackingConfig) {
         receiptBitmap = generateRepairReceiptBitmap(context, repair, selectedMode, viewModel, selectedWarrantyDays)
     }
 
@@ -2720,10 +3272,14 @@ fun RepairReceiptDialog(
                 Text("TANDA TERIMA SERVIS", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Black)
                 Spacer(modifier = Modifier.height(6.dp))
                 
-                // No Servis & Tgl Masuk
+                // No Servis, Kode Tracking & Tgl Masuk
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("No Servis:", fontSize = 11.sp, color = Color.Black)
                     Text("#${repair.id}", fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Kode Tracking:", fontSize = 11.sp, color = Color.Black)
+                    Text(repair.serviceId, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
                 val dateStr = remember(repair.createdAt) {
                     java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.createdAt))
@@ -2752,7 +3308,7 @@ fun RepairReceiptDialog(
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Telp/WA:", fontSize = 11.sp, color = Color.DarkGray)
-                    Text(repair.customerPhone, fontSize = 11.sp, color = Color.Black)
+                    Text(repair.customerPhone.ifBlank { "-" }, fontSize = 11.sp, color = Color.Black)
                 }
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -2823,7 +3379,66 @@ fun RepairReceiptDialog(
                 Text("Harap bawa tanda terima ini saat mengambil HP.", fontSize = 11.sp, color = Color.DarkGray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(shopFooter, fontSize = 11.sp, color = Color.Gray, textAlign = TextAlign.Center)
-                
+
+                Spacer(modifier = Modifier.height(14.dp))
+                RepairDashedDivider()
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "TRACKING STATUS SERVIS ONLINE",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Image(
+                    bitmap = qrBitmap.asImageBitmap(),
+                    contentDescription = "QR Tracking Struk ${repair.serviceId}",
+                    modifier = Modifier
+                        .size(140.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                        .background(Color.White)
+                        .padding(4.dp)
+                        .testTag("receipt_tracking_qr"),
+                    contentScale = ContentScale.Fit
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (trackingLink.isOnlineUrl) {
+                        "Scan QR untuk cek progres servis online"
+                    } else {
+                        "Kode Tiket: ${repair.serviceId}"
+                    },
+                    fontSize = 10.sp,
+                    color = Color.DarkGray,
+                    textAlign = TextAlign.Center
+                )
+                trackingLink.displayUrl?.let { url ->
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = url,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("receipt_tracking_url")
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Image(
+                    bitmap = barcodeBitmap.asImageBitmap(),
+                    contentDescription = "Barcode Struk ${repair.serviceId}",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .testTag("receipt_tracking_barcode"),
+                    contentScale = ContentScale.Fit
+                )
+
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 // Action Buttons cloned from cashier payment style
@@ -3352,5 +3967,231 @@ fun SparePartSelectionDialog(
         }
     }
 }
+
+@Composable
+fun ExternalPartRowCard(
+    extPart: ExternalPart,
+    viewModel: AppViewModel,
+    onEdit: () -> Unit,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .clickable { onEdit() }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(extPart.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Box(
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = "Toko Lain",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+            }
+            Text(
+                text = "Beli: ${viewModel.formatCurrency(extPart.costPrice)} | Jual: ${viewModel.formatCurrency(extPart.sellPrice)}",
+                fontSize = 11.sp,
+                color = Color.DarkGray
+            )
+            Text(
+                text = "Subtotal: ${viewModel.formatCurrency(extPart.sellPrice * extPart.qty)}",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Remove, contentDescription = "Kurangi jumlah", modifier = Modifier.size(16.dp))
+            }
+            Text("${extPart.qty}", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp))
+            IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Add, contentDescription = "Tambah jumlah", modifier = Modifier.size(16.dp))
+            }
+            IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Edit, contentDescription = "Edit sparepart", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Delete, contentDescription = "Hapus sparepart", tint = Color.Red, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun ExternalPartInputDialog(
+    initialPart: ExternalPart?,
+    viewModel: AppViewModel,
+    onSave: (ExternalPart) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var partName by remember(initialPart) { mutableStateOf(initialPart?.name ?: "") }
+    var costPriceInput by remember(initialPart) {
+        mutableStateOf(if (initialPart != null) initialPart.costPrice.toInt().toString() else "")
+    }
+    var sellPriceInput by remember(initialPart) {
+        mutableStateOf(if (initialPart != null) initialPart.sellPrice.toInt().toString() else "")
+    }
+    var qtyInput by remember(initialPart) {
+        mutableStateOf((initialPart?.qty ?: 1).toString())
+    }
+
+    val previewCost = costPriceInput.toDoubleOrNull() ?: 0.0
+    val previewSell = sellPriceInput.toDoubleOrNull() ?: 0.0
+    val previewQty = (qtyInput.toIntOrNull() ?: 0).coerceAtLeast(0)
+    val totalBuy = previewCost * previewQty
+    val totalSell = previewSell * previewQty
+    val estimatedProfit = totalSell - totalBuy
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initialPart == null) "Sparepart dari Toko Lain" else "Edit Sparepart Toko Lain",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = partName,
+                    onValueChange = { partName = it },
+                    label = { Text("Nama Sparepart") },
+                    placeholder = { Text("Contoh: LCD iPhone 11 Original") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("ext_part_name_input"),
+                    shape = RoundedCornerShape(10.dp)
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = costPriceInput,
+                        onValueChange = { value -> costPriceInput = value.filter { it.isDigit() } },
+                        label = { Text("Harga Beli (Rp)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("ext_part_cost_input"),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    OutlinedTextField(
+                        value = sellPriceInput,
+                        onValueChange = { value -> sellPriceInput = value.filter { it.isDigit() } },
+                        label = { Text("Harga Jual (Rp)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("ext_part_sell_input"),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = qtyInput,
+                    onValueChange = { value -> qtyInput = value.filter { it.isDigit() } },
+                    label = { Text("Jumlah (Qty)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("ext_part_qty_input"),
+                    shape = RoundedCornerShape(10.dp)
+                )
+
+                if (previewQty > 0 && (previewCost > 0 || previewSell > 0)) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Total Harga Beli:", fontSize = 11.sp, color = Color.DarkGray)
+                                Text(viewModel.formatCurrency(totalBuy), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Total Harga Jual:", fontSize = 11.sp, color = Color.DarkGray)
+                                Text(viewModel.formatCurrency(totalSell), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Estimasi Margin:", fontSize = 11.sp, color = Color.DarkGray)
+                                Text(
+                                    text = viewModel.formatCurrency(estimatedProfit),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (estimatedProfit >= 0) Color(0xFF006D32) else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmedName = partName.trim()
+                    val cost = costPriceInput.toDoubleOrNull()
+                    val sell = sellPriceInput.toDoubleOrNull()
+                    val qty = qtyInput.toIntOrNull()
+                    when {
+                        trimmedName.isEmpty() -> {
+                            Toast.makeText(context, "Nama sparepart wajib diisi!", Toast.LENGTH_SHORT).show()
+                        }
+                        cost == null -> {
+                            Toast.makeText(context, "Harga beli wajib diisi!", Toast.LENGTH_SHORT).show()
+                        }
+                        sell == null || sell <= 0.0 -> {
+                            Toast.makeText(context, "Harga jual wajib diisi dan lebih dari 0!", Toast.LENGTH_SHORT).show()
+                        }
+                        qty == null || qty <= 0 -> {
+                            Toast.makeText(context, "Jumlah sparepart minimal 1!", Toast.LENGTH_SHORT).show()
+                        }
+                        else -> {
+                            onSave(
+                                ExternalPart(
+                                    name = trimmedName,
+                                    costPrice = cost,
+                                    sellPrice = sell,
+                                    qty = qty
+                                )
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("save_ext_part_btn"),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        }
+    )
+}
+
 
 

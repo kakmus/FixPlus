@@ -67,6 +67,12 @@ object TelegramBotEngine {
 
     fun startPollingIfReady(context: Context) {
         val appCtx = context.applicationContext
+        if (_botUsername.value.isNullOrBlank()) {
+            _botUsername.value = TelegramBotPreferences.getCachedBotUsername(appCtx)
+        }
+        if (_botDisplayName.value.isNullOrBlank()) {
+            _botDisplayName.value = TelegramBotPreferences.getCachedBotDisplayName(appCtx)
+        }
         if (!TelegramBotPreferences.isBotEnabled(appCtx)) {
             stopPolling()
             _status.value = TelegramBotStatus.DISABLED
@@ -117,6 +123,7 @@ object TelegramBotEngine {
         return infoResult.onSuccess { info ->
             _botUsername.value = info.username
             _botDisplayName.value = info.firstName
+            TelegramBotPreferences.setCachedBotProfile(appCtx, info.username, info.firstName)
             _lastError.value = null
             apiClient.deleteWebhook(dropPendingUpdates = false)
             apiClient.setMyCommands()
@@ -201,6 +208,7 @@ object TelegramBotEngine {
             apiClient.getMe().onSuccess { info ->
                 _botUsername.value = info.username
                 _botDisplayName.value = info.firstName
+                TelegramBotPreferences.setCachedBotProfile(appCtx, info.username, info.firstName)
             }
             apiClient.deleteWebhook(dropPendingUpdates = false)
             apiClient.setMyCommands().onSuccess {

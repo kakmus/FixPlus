@@ -15,8 +15,13 @@ import com.example.data.backup.GitHubBackupConfig
 import com.example.data.backup.GitHubBackupManager
 import com.example.data.backup.GitHubBackupResult
 import com.example.data.backup.GitHubRepoInfo
+import com.example.data.tracking.OnlineTrackingConfig
+import com.example.data.tracking.OnlineTrackingManager
+import com.example.data.tracking.ResolvedTrackingLink
+import com.example.data.tracking.TrackingMode
 import com.example.util.AppNotificationHelper
 import com.example.util.BackgroundServicePreferences
+import com.example.util.BarcodeGenerator
 import androidx.room.InvalidationTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,11 +72,18 @@ class AppViewModel @JvmOverloads constructor(
     val shopPhone = MutableStateFlow(prefs.getString("shop_phone", "081234567890") ?: "081234567890")
     val shopFooter = MutableStateFlow(prefs.getString("shop_footer", "Terima kasih atas kunjungan Anda!") ?: "Terima kasih atas kunjungan Anda!")
 
-    // === Google Sheets Manager & State ===
-    val sheetManager = com.example.data.sheets.SheetManager(application)
-    val googleSheetId = MutableStateFlow(sheetManager.getSavedSheetId())
-    val isGoogleSheetSyncing = MutableStateFlow(false)
-    val googleSheetSyncResult = MutableStateFlow<com.example.data.sheets.SyncSummary?>(null)
+    // === Online Customer Tracking Manager & State ===
+    val onlineTrackingManager = OnlineTrackingManager(application)
+    private val _onlineTrackingConfig = MutableStateFlow(onlineTrackingManager.loadConfig())
+    val onlineTrackingConfig: StateFlow<OnlineTrackingConfig> = _onlineTrackingConfig.asStateFlow()
+
+    data class TrackingSyncUiState(
+        val isSyncing: Boolean = false,
+        val lastError: String? = null
+    )
+    private val _trackingSyncUiState = MutableStateFlow(TrackingSyncUiState())
+    val trackingSyncUiState: StateFlow<TrackingSyncUiState> = _trackingSyncUiState.asStateFlow()
+    private var trackingAutoSyncJob: Job? = null
 
     // === GitHub Auto Backup Manager & State (2-Minute Debounce) ===
     val gitHubBackupManager = GitHubBackupManager(application)
@@ -478,7 +490,7 @@ class AppViewModel @JvmOverloads constructor(
 
     fun saveRepairRecord(
         id: Int,
-        customerId: Int,
+        customerId: Int?,
         customerName: String,
         customerPhone: String,
         deviceModel: String,
@@ -500,12 +512,15 @@ class AppViewModel @JvmOverloads constructor(
     ) {
         viewModelScope.launch {
             val currentRepair = if (id != 0) repository.getRepairById(id) else null
+            val resolvedCustomerId = customerId?.takeIf { it > 0 }
+            val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
+            val resolvedCustomerPhone = customerPhone.trim()
             
             val repair = RepairRecord(
                 id = if (id == 0) 0 else id,
-                customerId = customerId,
-                customerName = customerName,
-                customerPhone = customerPhone,
+                customerId = resolvedCustomerId,
+                customerName = resolvedCustomerName,
+                customerPhone = resolvedCustomerPhone,
                 deviceModel = deviceModel,
                 serialOrImei = serialOrImei,
                 damageDescription = damageDescription,
@@ -553,7 +568,7 @@ class AppViewModel @JvmOverloads constructor(
 
     suspend fun saveRepairRecordAndGet(
         id: Int,
-        customerId: Int,
+        customerId: Int?,
         customerName: String,
         customerPhone: String,
         deviceModel: String,
@@ -574,12 +589,15 @@ class AppViewModel @JvmOverloads constructor(
         pointsReward: Int? = null
     ): RepairRecord {
         val currentRepair = if (id != 0) repository.getRepairById(id) else null
+        val resolvedCustomerId = customerId?.takeIf { it > 0 }
+        val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
+        val resolvedCustomerPhone = customerPhone.trim()
         
         val repair = RepairRecord(
             id = if (id == 0) 0 else id,
-            customerId = customerId,
-            customerName = customerName,
-            customerPhone = customerPhone,
+            customerId = resolvedCustomerId,
+            customerName = resolvedCustomerName,
+            customerPhone = resolvedCustomerPhone,
             deviceModel = deviceModel,
             serialOrImei = serialOrImei,
             damageDescription = damageDescription,
@@ -851,6 +869,9 @@ class AppViewModel @JvmOverloads constructor(
             }
         } catch (e: Exception) {}
 
+        val trackingLink = resolveTrackingLink(repair)
+        val linkDisplay = trackingLink.displayUrl ?: repair.serviceId
+
         return template
             .replace("{nama}", repair.customerName)
             .replace("{customer}", repair.customerName)
@@ -870,11 +891,111 @@ class AppViewModel @JvmOverloads constructor(
             .replace("{total_price}", formatCurrency(repair.totalPrice))
             .replace("{suku_cadang}", partsListStr)
             .replace("{parts}", partsListStr)
+            .replace("{kode_servis}", repair.serviceId)
+            .replace("{service_id}", repair.serviceId)
+            .replace("{link_tracking}", linkDisplay)
+            .replace("{tracking_url}", linkDisplay)
+    }
+
+    fun resolveTrackingLink(repair: RepairRecord): ResolvedTrackingLink {
+        return onlineTrackingManager.resolveTrackingLink(repair)
+    }
+
+    fun generateTrackingQrBitmap(repair: RepairRecord, sizePx: Int = 340): android.graphics.Bitmap {
+        val payload = onlineTrackingManager.resolveTrackingLink(repair).qrPayload
+        return BarcodeGenerator.generateQrBitmap(payload, sizePx)
+    }
+
+    fun generateTrackingBarcodeBitmap(
+        repair: RepairRecord,
+        widthPx: Int = 520,
+        heightPx: Int = 105
+    ): android.graphics.Bitmap {
+        return BarcodeGenerator.generateCode128Bitmap(repair.serviceId, widthPx, heightPx, showLabel = true)
+    }
+
+    fun generateTrackingCardBitmap(repair: RepairRecord): android.graphics.Bitmap {
+        return onlineTrackingManager.generateTrackingCardBitmap(repair)
+    }
+
+    fun updateOnlineTrackingConfig(
+        webPortalEnabled: Boolean = _onlineTrackingConfig.value.webPortalEnabled,
+        autoSyncOnChange: Boolean = _onlineTrackingConfig.value.autoSyncOnChange,
+        preferredMode: TrackingMode = _onlineTrackingConfig.value.preferredMode,
+        useBackupGitHubCreds: Boolean = _onlineTrackingConfig.value.useBackupGitHubCreds,
+        githubToken: String = _onlineTrackingConfig.value.githubToken,
+        githubRepo: String = _onlineTrackingConfig.value.githubRepo,
+        githubBranch: String = _onlineTrackingConfig.value.githubBranch,
+        docsFolder: String = _onlineTrackingConfig.value.docsFolder,
+        customUrlTemplate: String = _onlineTrackingConfig.value.customUrlTemplate
+    ) {
+        val updated = _onlineTrackingConfig.value.copy(
+            webPortalEnabled = webPortalEnabled,
+            autoSyncOnChange = autoSyncOnChange,
+            preferredMode = preferredMode,
+            useBackupGitHubCreds = useBackupGitHubCreds,
+            githubToken = githubToken,
+            githubRepo = githubRepo,
+            githubBranch = githubBranch,
+            docsFolder = docsFolder,
+            customUrlTemplate = customUrlTemplate
+        )
+        _onlineTrackingConfig.value = updated
+        onlineTrackingManager.saveConfig(updated)
+    }
+
+    fun syncOnlineTrackingNow(
+        includePortalHtml: Boolean = true,
+        onComplete: ((Result<String>) -> Unit)? = null
+    ) {
+        if (_trackingSyncUiState.value.isSyncing) {
+            onComplete?.invoke(Result.failure(Exception("Sinkronisasi tracking sedang berjalan.")))
+            return
+        }
+        viewModelScope.launch {
+            val res = executeTrackingSync(includePortalHtml = includePortalHtml)
+            onComplete?.invoke(res)
+        }
+    }
+
+    private fun scheduleTrackingAutoSync() {
+        val cfg = _onlineTrackingConfig.value
+        val ctx = getApplication<Application>()
+        if (!cfg.webPortalEnabled || !cfg.autoSyncOnChange || !cfg.isWebPortalConfigured(ctx)) return
+        trackingAutoSyncJob?.cancel()
+        trackingAutoSyncJob = viewModelScope.launch {
+            delay(4_000L)
+            val includeHtml = _onlineTrackingConfig.value.portalPublishedAt == 0L
+            executeTrackingSync(includePortalHtml = includeHtml)
+        }
+    }
+
+    private suspend fun executeTrackingSync(includePortalHtml: Boolean): Result<String> {
+        _trackingSyncUiState.value = TrackingSyncUiState(isSyncing = true, lastError = null)
+        val snapshotRepairs = repository.allRepairs.first()
+        val result = onlineTrackingManager.publishPortalAndData(
+            repairs = snapshotRepairs,
+            includePortalHtml = includePortalHtml
+        )
+        if (result.isSuccess) {
+            _onlineTrackingConfig.value = onlineTrackingManager.loadConfig()
+            _trackingSyncUiState.value = TrackingSyncUiState(isSyncing = false, lastError = null)
+        } else {
+            _trackingSyncUiState.value = TrackingSyncUiState(
+                isSyncing = false,
+                lastError = result.exceptionOrNull()?.localizedMessage ?: "Gagal sinkronisasi tracking."
+            )
+        }
+        return result
     }
 
     fun sendWhatsAppMessage(context: Context, phone: String, message: String) {
         try {
             var formattedPhone = phone.trim()
+            if (formattedPhone.isEmpty()) {
+                Toast.makeText(context, "Nomor WhatsApp pelanggan belum tersedia.", Toast.LENGTH_SHORT).show()
+                return
+            }
             if (formattedPhone.startsWith("0")) {
                 formattedPhone = "62" + formattedPhone.substring(1)
             }
@@ -1251,7 +1372,7 @@ class AppViewModel @JvmOverloads constructor(
         repairsList.forEach { r ->
             val obj = JSONObject()
             obj.put("id", r.id)
-            obj.put("customerId", r.customerId)
+            obj.put("customerId", r.customerId ?: -1)
             obj.put("customerName", r.customerName)
             obj.put("customerPhone", r.customerPhone)
             obj.put("deviceModel", r.deviceModel)
@@ -1437,8 +1558,8 @@ class AppViewModel @JvmOverloads constructor(
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
                     val oldId = obj.getInt("id")
-                    val oldCustId = obj.getInt("customerId")
-                    val newCustId = customerMap[oldCustId] ?: oldCustId
+                    val oldCustId = obj.optInt("customerId", -1)
+                    val newCustId = if (oldCustId <= 0) null else (customerMap[oldCustId] ?: oldCustId)
 
                     val oldTechId = obj.optInt("technicianId", -1)
                     val newTechId = if (oldTechId == -1) null else (techMap[oldTechId] ?: oldTechId)
@@ -1469,8 +1590,8 @@ class AppViewModel @JvmOverloads constructor(
                             RepairRecord(
                                 id = 0, // Auto-generate
                                 customerId = newCustId,
-                                customerName = obj.getString("customerName"),
-                                customerPhone = obj.getString("customerPhone"),
+                                customerName = obj.optString("customerName", "Umum").ifBlank { "Umum" },
+                                customerPhone = obj.optString("customerPhone", ""),
                                 deviceModel = deviceModel,
                                 serialOrImei = obj.optString("serialOrImei", ""),
                                 damageDescription = obj.getString("damageDescription"),
@@ -1696,76 +1817,6 @@ class AppViewModel @JvmOverloads constructor(
         }
     }
 
-    // === Google Sheets Synchronization Methods ===
-
-    fun updateGoogleSheetId(id: String) {
-        sheetManager.saveSheetId(id)
-        googleSheetId.value = id
-    }
-
-    fun updateGoogleSheetApiKey(apiKey: String) {
-        sheetManager.setApiKey(apiKey)
-    }
-
-    fun updateGoogleSheetAccessToken(token: String) {
-        sheetManager.setAccessToken(token)
-    }
-
-    suspend fun testGoogleSheetConnection(sheetId: String): Result<com.example.data.sheets.SpreadsheetInfo> {
-        return sheetManager.testConnection(sheetId)
-    }
-
-    fun syncAllToGoogleSheet(sheetId: String, onComplete: (com.example.data.sheets.SyncSummary) -> Unit) {
-        viewModelScope.launch {
-            isGoogleSheetSyncing.value = true
-            val currentCustomers = customers.value
-            val currentParts = spareParts.value
-            val currentRepairs = repairs.value
-            val currentTransactions = transactions.value
-            val revenue = totalRevenue.value
-            val cost = currentTransactions.filter { !it.isVoided }.sumOf { t ->
-                parseReceiptItems(t.itemsJson).sumOf { it.costPrice * it.qty }
-            }
-            val profit = revenue - cost
-
-            val summary = sheetManager.syncAll(
-                spreadsheetId = sheetId,
-                customers = currentCustomers,
-                parts = currentParts,
-                repairs = currentRepairs,
-                transactions = currentTransactions,
-                totalRevenue = revenue,
-                totalCost = cost,
-                netProfit = profit
-            )
-            googleSheetSyncResult.value = summary
-            isGoogleSheetSyncing.value = false
-            onComplete(summary)
-        }
-    }
-
-    suspend fun importCustomersFromGoogleSheet(sheetId: String): Result<Int> {
-        val result = sheetManager.fetchCustomers(sheetId)
-        return if (result.isSuccess) {
-            val list = result.getOrDefault(emptyList())
-            list.forEach { repository.insertCustomer(it) }
-            Result.success(list.size)
-        } else {
-            Result.failure(result.exceptionOrNull() ?: Exception("Gagal mengimpor pelanggan"))
-        }
-    }
-
-    suspend fun importSparePartsFromGoogleSheet(sheetId: String): Result<Int> {
-        val result = sheetManager.fetchSpareParts(sheetId)
-        return if (result.isSuccess) {
-            val list = result.getOrDefault(emptyList())
-            list.forEach { repository.insertSparePart(it) }
-            Result.success(list.size)
-        } else {
-            Result.failure(result.exceptionOrNull() ?: Exception("Gagal mengimpor sparepart"))
-        }
-    }
-
     // === GitHub Auto Backup (2-Minute Debounce on Data Changes) ===
 
     private fun initialAutoBackupState(config: GitHubBackupConfig): AutoBackupUiState {
@@ -1795,6 +1846,9 @@ class AppViewModel @JvmOverloads constructor(
     }
 
     private fun onDatabaseTablesChanged(tables: Set<String>) {
+        if (tables.contains("repair_records")) {
+            scheduleTrackingAutoSync()
+        }
         val config = _gitHubBackupConfig.value
         if (!config.enabled) return
         if (!config.isValid()) {
@@ -2037,6 +2091,7 @@ class AppViewModel @JvmOverloads constructor(
 
     override fun onCleared() {
         super.onCleared()
+        trackingAutoSyncJob?.cancel()
         autoBackupDebounceJob?.cancel()
         dbInvalidationObserver?.let { obs ->
             try {

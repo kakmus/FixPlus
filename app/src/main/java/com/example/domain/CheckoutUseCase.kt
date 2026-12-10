@@ -41,7 +41,10 @@ class CheckoutUseCase(private val appDao: AppDao) {
         createdBy: String = "Admin"
     ): Transaction {
         // 1. Ambil data repair (jika ada) & item retail dari cart — SELALU dari DB terkini, bukan snapshot lama.
-        val repair = if (repairRecordId != null) appDao.getRepairById(repairRecordId) else null
+        val repair = repairRecordId?.takeIf { it > 0 }?.let { appDao.getRepairById(it) }
+        val safeRepairId = repair?.id
+        val validCustomerId = customerId?.takeIf { it > 0 }?.takeIf { appDao.getCustomerById(it) != null }
+        val safeCustomerName = customerName.trim().ifBlank { "Umum" }
         
         var repairPartsTotalFromDb = 0.0
         val repairPartsToDeduct = mutableListOf<Pair<Int, Int>>()
@@ -77,12 +80,12 @@ class CheckoutUseCase(private val appDao: AppDao) {
                 val name = item.optString("name", "")
                 val itemType = item.optString("itemType", "")
                 if (itemType.isNotEmpty()) {
-                    if (itemType == "other" || itemType == "external_sparepart") {
+                    if ((itemType == "other" || itemType == "external_sparepart") && !item.optBoolean("fromRepair", false)) {
                         otherItemsTotal += item.optDouble("price", 0.0) * item.optInt("qty", 1)
                     }
                 } else {
                     // Fallback to older string-based categorization for backward compatibility
-                    if (!name.startsWith("Sparepart:") && !name.startsWith("Jasa Servis") && name != "Biaya Lainnya") {
+                    if (!name.startsWith("Sparepart:") && !name.startsWith("Sparepart Toko Lain:") && !name.startsWith("Jasa Servis") && name != "Biaya Lainnya") {
                         otherItemsTotal += item.optDouble("price", 0.0) * item.optInt("qty", 1)
                     } else if (name == "Biaya Lainnya") {
                         otherItemsTotal += item.optDouble("price", 0.0)
@@ -100,8 +103,8 @@ class CheckoutUseCase(private val appDao: AppDao) {
 
         // 4. Validasi: jika amountPaid < grandTotal → TOLAK proses, tampilkan "Kurang bayar Rp X",
         // kecuali kasir eksplisit memilih mode "Piutang/Bon" (dicatat sebagai utang, bukan lunas).
-        if (paymentStatus != PaymentStatus.BON_PIUTANG && paidAmount < calculatedGrandTotal) {
-            val shortage = calculatedGrandTotal - paidAmount
+        if (paymentStatus != PaymentStatus.BON_PIUTANG && paidAmount + 0.01 < calculatedGrandTotal) {
+            val shortage = (calculatedGrandTotal - paidAmount).coerceAtLeast(1.0)
             throw IllegalArgumentException("Kurang bayar Rp ${shortage.toInt()}")
         }
 
@@ -116,9 +119,9 @@ class CheckoutUseCase(private val appDao: AppDao) {
 
         val finalTransaction = Transaction(
             invoiceNumber = invoiceNumber,
-            repairRecordId = repairRecordId,
-            customerId = customerId,
-            customerName = customerName,
+            repairRecordId = safeRepairId,
+            customerId = validCustomerId,
+            customerName = safeCustomerName,
             subtotal = calculatedSubtotal,
             discount = discount,
             grandTotal = calculatedGrandTotal,
@@ -134,8 +137,8 @@ class CheckoutUseCase(private val appDao: AppDao) {
         // 5. Jalankan dalam SATU @Transaction Room:
         // (This performs checking stock, atomical reduction, insert transaction, update repair status, award loyalty points)
         appDao.executeCheckoutTransaction(
-            repairRecordId = repairRecordId,
-            customerId = customerId,
+            repairRecordId = safeRepairId,
+            customerId = validCustomerId,
             adjustedServiceFee = serviceFee,
             usedPartsJson = usedPartsJson,
             usedPartsPrice = usedPartsPrice,

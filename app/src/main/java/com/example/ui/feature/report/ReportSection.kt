@@ -4,7 +4,6 @@ import com.example.ui.components.EmptyState
 
 import com.example.ui.*
 import com.example.ui.feature.settings.PeriodicReportTab
-import com.example.ui.feature.settings.PriceEstimationTab
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.pager.HorizontalPager
@@ -235,8 +234,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         !isUserAdmin -> "DASHBOARD"
                         reportSubTab == 0 -> "DASHBOARD"
                         reportSubTab == 1 -> "LAPORAN KEUANGAN"
-                        reportSubTab == 2 -> "ANALISIS GRAFIK & DETAIL"
-                        else -> "ESTIMASI HARGA SERVIS"
+                        else -> "ANALISIS GRAFIK & DETAIL"
                     },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = FontWeight.Bold,
@@ -263,7 +261,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("Ringkasan", "Keuangan (SAK)", "Grafik & Detail", "Estimasi Harga").forEachIndexed { index, title ->
+                    listOf("Ringkasan", "Keuangan (SAK)", "Grafik & Detail").forEachIndexed { index, title ->
                         val isSelected = reportSubTab == index
                         Box(
                             modifier = Modifier
@@ -1281,14 +1279,6 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     viewModel = viewModel,
                     isTablet = isTablet,
                     transactions = activeTransactions,
-                    repairs = repairs
-                )
-            }
-        } else if (reportSubTab == 3) {
-            item {
-                PriceEstimationTab(
-                    viewModel = viewModel,
-                    isTablet = isTablet,
                     repairs = repairs
                 )
             }

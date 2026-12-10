@@ -1,0 +1,76 @@
+# Changelog — Servis HP & POS
+
+Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
+
+---
+
+## [Terkini / Unreleased]
+
+### Ditambahkan
+- **Tracking Servis Online dengan QR Code & Barcode**:
+  - Pembuatan **QR Code** (mengarah ke Portal Web Tracking Online / Bot Telegram Deep-Link / URL Kustom) dan **Barcode 1D Code-128** (`SRV-...`) pada detail tiket servis, kartu tracking siap bagikan, dan struk tanda terima/nota digital.
+  - **Portal Web Tracking Online (GitHub Pages)**: Publikasi otomatis portal web responsif & feed `tickets.json` tersanitasi setiap kali status servis berubah, lengkap dengan lini masa progres, biaya, DP/sisa, estimasi selesai, garansi, dan tombol WhatsApp/Telegram toko.
+  - **Telegram Deep-Link Tracking**: Scan QR berformat `t.me/<bot>?start=<kode>` langsung menampilkan status perbaikan di Telegram sekaligus mendaftarkan notifikasi pembaruan status.
+  - Placeholder `{kode_servis}` & `{link_tracking}` di editor WhatsApp, pencarian kode tiket `SRV-` di daftar servis, serta tab pengaturan **`Tracking Online`** untuk konfigurasi mode dan publikasi portal.
+- **Aturan Dokumentasi Proyek**: Menambahkan panduan wajib pencatatan pekerjaan selesai (`WORK_LOG.md`) dan pembaruan log fitur (`CHANGELOG.md`) di `PROJECT_RULES.md`.
+- **Sparepart Dari Toko Lain di Data Servis**: Dukungan menambah sparepart eksternal/toko lain lengkap dengan **harga beli**, **harga jual**, dan **jumlah (qty)** pada data servis dan rincian checkout tanpa memotong stok inventaris toko.
+- **Transaksi Servis & Pelanggan Fleksibel**:
+  - Tambah pelanggan baru kini diperbolehkan tanpa nomor HP.
+  - Tambah transaksi servis baru diperbolehkan tanpa memilih pelanggan terdaftar dan otomatis tercatat sebagai **`Umum`**.
+- **Bot Telegram Layanan Pelanggan**: Polling otomatis bot Telegram untuk melayani pelanggan terkait cek status servisan, estimasi biaya & waktu pengerjaan, jam buka, lokasi, informasi garansi, serta pengiriman notifikasi update status servis otomatis.
+- **Aktifkan / Nonaktifkan User**: Admin dapat menonaktifkan akun pengguna (seperti kasir/teknisi) sehingga akun nonaktif tidak dapat masuk atau membuka aplikasi.
+- **Alarm Pengingat Berkelanjutan**: Catatan & pengingat kini membunyikan suara dan getar terus-menerus maksimal 3 menit hingga dihentikan pengguna.
+
+### Diubah
+- **Mode Pembayaran Servis di Kasir**: Saat membayar transaksi dari menu Servis (`pendingRepair`), katalog sparepart (beserta bar pencarian/urutan dan tombol keranjang kosong) disembunyikan dan rincian biaya servis langsung ditampilkan secara terbuka agar kasir fokus pada tagihan servis.
+
+### Diperbaiki
+- **Checkout Kasir dari Servis Selesai**:
+  - Mengatasi bug perhitungan ganda sparepart toko lain dari data servis yang memicu pesan error `"Kurang bayar Rp ..."`.
+  - Memvalidasi `customerId` dan `repairRecordId` (termasuk ID `0` atau pelanggan `Umum` / terhapus) untuk mencegah error `SQLiteConstraintException: FOREIGN KEY constraint failed`.
+  - Mereset sisa input diskon/nominal bayar dari transaksi sebelumnya saat membuka atau membatalkan tagihan servis, menambah toleransi pembulatan pembayaran, serta mencegah klik ganda pada tombol proses bayar.
+
+### Dihapus
+- **Backup / Sinkronisasi Google Sheets**: Menghapus fitur sinkronisasi & backup Google Sheets beserta UI pengaturannya, pengelola API/Apps Script, dan dependensi terkait di proyek.
+- **Tab Estimasi Harga di Laporan**: Menghapus menu/sub-tab *Estimasi Harga* dari halaman Laporan (`Ringkasan`, `Keuangan (SAK)`, dan `Grafik & Detail` tetap aktif).
+
+---
+
+## Daftar Fitur Aplikasi Terkini
+
+1. **Manajemen Servis HP (`Servis`) & Tracking Online**
+   - Pencatatan servis masuk dengan pelacakan status lengkap (`Antri`, `Diagnosa`, `Konfirmasi`, `Disetujui`, `Dikerjakan`, `Selesai`, `Diambil`, `Dibatalkan`, `Tidak Bisa`) dan pencarian cepat berdasarkan kode tiket `SRV-`, nomor HP, atau IMEI.
+   - **QR Code & Barcode 1D (Code-128)** pada detail servis, kartu tracking digital siap bagikan, serta struk tanda terima dan nota servis untuk pelacakan status online pelanggan via Portal Web (GitHub Pages), Bot Telegram Deep-Link, atau URL kustom.
+   - Dukungan pelanggan terdaftar maupun pelanggan **`Umum`** tanpa harus mengisi data pelanggan.
+   - Pemilihan sparepart dari inventaris toko maupun **Sparepart Dari Toko Lain** (harga beli, harga jual, jumlah), biaya jasa, DP, estimasi biaya/waktu selesai, tingkat kesulitan & poin teknisi, serta masa garansi.
+   - Integrasi langsung ke Kasir POS saat status `Servis Selesai` atau Servis Cepat.
+
+2. **Kasir POS Terintegrasi (`Kasir`)**
+   - Penjualan sparepart retail dari katalog inventaris (pencarian, pengurutan, keranjang belanja).
+   - Checkout pembayaran servis (dengan tampilan khusus bebas katalog saat membayar servis, penyesuaian biaya jasa/part toko lain/biaya lainnya, potongan diskon, DP otomatis, metode Tunai/Transfer/E-Wallet/Kartu, status Lunas atau Piutang/Bon, serta pengurangan stok atomik).
+   - Struk digital dengan opsi simpan gambar ke galeri dan bagikan teks struk, riwayat transaksi terfilter, edit transaksi (Admin), dan void/pembatalan dengan pengembalian stok otomatis.
+
+3. **Inventaris & Belanja (`Inventaris` & `Belanja`)**
+   - Manajemen stok sparepart (SKU, modal, harga jual, lokasi rak, peringatan stok kritis).
+   - Manajemen daftar belanja restock, Pre-Order (`PreOrder`), dan permintaan barang (`RequestedItem`).
+
+4. **Pelanggan (`Pelanggan`)**
+   - Direktori pelanggan dengan nomor HP opsional, riwayat servis, dan akumulasi poin loyalitas otomatis dari transaksi.
+
+5. **Laporan & Analitik (`Laporan`)**
+   - **Ringkasan Dashboard**: Servis aktif, stok kritis, omset & profit bersih, performa teknisi.
+   - **Keuangan (SAK)**: Laporan laba rugi, aset inventaris, kas & piutang, serta ringkasan saran finansial.
+   - **Grafik & Detail**: Analisis tren keuangan dan volume servis harian, bulanan, tahunan, maupun rentang kustom. *(Tab Estimasi Harga telah dihapus dari Laporan).*
+
+6. **Catatan & Pengingat Alarm (`Catatan`)**
+   - Pembuatan catatan & jadwal pengingat prioritas dengan layanan alarm suara dan getar berkelanjutan hingga 3 menit sampai dimatikan pengguna.
+
+7. **AI Asisten (`AI Asisten`)**
+   - Asisten AI terhubung konteks database toko untuk diagnosa kerusakan, saran restock, analisis performa toko, dan eksekusi aksi catatan/pengingat.
+
+8. **Layanan Pelanggan Bot Telegram (`Setting` -> Bot Telegram)**
+   - Layanan pelanggan otomatis via Telegram (`/cek`, `/estimasi`, `/jambuka`, `/lokasi`, `/garansi`), simulator respons, dan notifikasi progres servis otomatis ke pelanggan yang berlangganan.
+
+9. **Manajemen Pengguna, Keamanan & Pengaturan (`Setting`)**
+   - Multi-role user dengan izin akses granular per modul, PIN login & kunci sesi otomatis, serta kontrol **aktifkan/nonaktifkan user**.
+   - Pengaturan profil toko & footer nota, **Tracking Online** (Portal Web GitHub Pages, Bot Telegram Deep-Link, URL kustom, dan pratinjau QR/Barcode), backup/restore file `.db`, ekspor/impor CSV, Auto Backup GitHub, dan log audit aktivitas. *(Integrasi backup Google Sheets telah dihapus).*

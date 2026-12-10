@@ -154,21 +154,27 @@ fun CashierSection(
     var isEditingBill by remember { mutableStateOf(false) }
     var showCheckoutConfirmDialog by remember { mutableStateOf(false) }
     var showDetailPembayaranSheet by remember { mutableStateOf(false) }
+    var isProcessingCheckout by remember { mutableStateOf(false) }
 
     var selectedWarrantyDays by remember { mutableStateOf(0) }
 
-    // If a repair checkout was triggered, pre-fill details!
+    // If a repair checkout was triggered, pre-fill details and reset stale payment state!
     LaunchedEffect(pendingRepair) {
         if (pendingRepair != null) {
-            checkoutCustomerId = pendingRepair.customerId
-            checkoutCustomerName = pendingRepair.customerName
-            serviceFeeInput = pendingRepair.serviceFee.toInt().toString()
+            checkoutCustomerId = pendingRepair.customerId?.takeIf { it > 0 }
+            checkoutCustomerName = pendingRepair.customerName.trim().ifBlank { "Umum" }
+            serviceFeeInput = pendingRepair.serviceFee.toLong().coerceAtLeast(0L).toString()
             otherFeeInput = "0"
             externalParts.clear()
+            discountInput = "0"
+            amountPaidInput = ""
+            selectedPaymentMethod = "Tunai"
+            selectedPaymentStatus = com.example.data.PaymentStatus.LUNAS
             isEditingBill = false
+            showDetailPembayaranSheet = false
+            showCheckoutConfirmDialog = false
             selectedWarrantyDays = pendingRepair.warrantyDays
             showNewTransactionForm = true // Auto-switch to Transaksi Baru when checkout from repair page
-            selectedPaymentStatus = com.example.data.PaymentStatus.LUNAS
         }
     }
 
@@ -351,7 +357,12 @@ fun CashierSection(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = { showNewTransactionForm = false },
+                        onClick = {
+                            if (pendingRepair != null) {
+                                onClearPendingRepair()
+                            }
+                            showNewTransactionForm = false
+                        },
                         modifier = Modifier.size(40.dp).testTag("pos_back_button")
                     ) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Kembali")
@@ -421,34 +432,36 @@ fun CashierSection(
                         }
                     }
 
-                    // 2. Shopping Cart Button with Badge
+                    // 2. Shopping Cart Button with Badge (hidden during repair payment unless cart already has items)
                     val totalCartItems = cartItems.sumOf { it.second }
-                    IconButton(
-                        onClick = { showCartDialog = true },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("cart_icon_button")
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (totalCartItems > 0) {
-                                    Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                        Text(
-                                            text = totalCartItems.toString(),
-                                            color = Color.White,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                    if (pendingRepair == null || totalCartItems > 0) {
+                        IconButton(
+                            onClick = { showCartDialog = true },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("cart_icon_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (totalCartItems > 0) {
+                                        Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                            Text(
+                                                text = totalCartItems.toString(),
+                                                color = Color.White,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingCart,
+                                    contentDescription = "Keranjang Belanja",
+                                    tint = if (totalCartItems > 0) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ShoppingCart,
-                                contentDescription = "Keranjang Belanja",
-                                tint = if (totalCartItems > 0) MaterialTheme.colorScheme.primary else Color.Gray,
-                                modifier = Modifier.size(22.dp)
-                            )
                         }
                     }
                 }
@@ -467,7 +480,7 @@ fun CashierSection(
         // If paying for a repair, display interactive repair bill card
         if (pendingRepair != null) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                var showRepairBillDetail by remember { mutableStateOf(false) }
+                var showRepairBillDetail by remember(pendingRepair.id) { mutableStateOf(true) }
                 val parsedParts = remember(pendingRepair) { parseUsedParts(pendingRepair.usedPartsJson) }
                 val fee = serviceFeeInput.toDoubleOrNull() ?: 0.0
                 val existingPartsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
@@ -514,7 +527,15 @@ fun CashierSection(
                                 }
                             }
                             Button(
-                                onClick = { onClearPendingRepair() },
+                                onClick = {
+                                    checkoutCustomerId = null
+                                    checkoutCustomerName = "Umum"
+                                    serviceFeeInput = "0"
+                                    otherFeeInput = "0"
+                                    externalParts.clear()
+                                    selectedWarrantyDays = 0
+                                    onClearPendingRepair()
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 modifier = Modifier.height(32.dp)
@@ -543,7 +564,15 @@ fun CashierSection(
                                     )
                                 }
                                 Button(
-                                    onClick = { onClearPendingRepair() },
+                                    onClick = {
+                                        checkoutCustomerId = null
+                                        checkoutCustomerName = "Umum"
+                                        serviceFeeInput = "0"
+                                        otherFeeInput = "0"
+                                        externalParts.clear()
+                                        selectedWarrantyDays = 0
+                                        onClearPendingRepair()
+                                    },
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     modifier = Modifier.height(32.dp)
@@ -576,12 +605,25 @@ fun CashierSection(
                                 if (parsedParts.isNotEmpty()) {
                                     Text("Sparepart Terpasang:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
                                     parsedParts.forEach { partObj ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text("• ${partObj.optString("name")} x${partObj.optInt("qty")}", fontSize = 13.sp, color = Color.DarkGray)
-                                            Text(viewModel.formatCurrency(partObj.optDouble("sellPrice") * partObj.optInt("qty")), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        val isExt = partObj.optBoolean("isExternal", false) || partObj.optInt("partId", 0) <= 0
+                                        val pQty = partObj.optInt("qty", 1)
+                                        val pSell = partObj.optDouble("sellPrice", 0.0)
+                                        val pCost = partObj.optDouble("costPrice", 0.0)
+                                        Column(modifier = Modifier.fillMaxWidth().padding(start = 8.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("• ${partObj.optString("name")} x$pQty", fontSize = 13.sp, color = Color.DarkGray)
+                                                Text(viewModel.formatCurrency(pSell * pQty), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                            }
+                                            if (isExt) {
+                                                Text(
+                                                    text = "  Beli: ${viewModel.formatCurrency(pCost)} | Jual: ${viewModel.formatCurrency(pSell)}",
+                                                    fontSize = 11.sp,
+                                                    color = Color.Gray
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -634,7 +676,7 @@ fun CashierSection(
                             Text("1. Biaya Jasa Servis (Bisa Diedit)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedTextField(
                                 value = serviceFeeInput,
-                                onValueChange = { serviceFeeInput = it },
+                                onValueChange = { serviceFeeInput = it.filter { ch -> ch.isDigit() } },
                                 label = { Text("Jasa Servis (IDR)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
@@ -649,12 +691,25 @@ fun CashierSection(
                                 Text("• Tidak ada sparepart inventaris terpasang", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(start = 8.dp))
                             } else {
                                 parsedParts.forEach { partObj ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("• ${partObj.optString("name")} x${partObj.optInt("qty")}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                        Text(viewModel.formatCurrency(partObj.optDouble("sellPrice") * partObj.optInt("qty")), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    val isExt = partObj.optBoolean("isExternal", false) || partObj.optInt("partId", 0) <= 0
+                                    val pQty = partObj.optInt("qty", 1)
+                                    val pSell = partObj.optDouble("sellPrice", 0.0)
+                                    val pCost = partObj.optDouble("costPrice", 0.0)
+                                    Column(modifier = Modifier.fillMaxWidth().padding(start = 8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("• ${partObj.optString("name")} x$pQty", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                            Text(viewModel.formatCurrency(pSell * pQty), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        if (isExt) {
+                                            Text(
+                                                text = "  Beli: ${viewModel.formatCurrency(pCost)} | Jual: ${viewModel.formatCurrency(pSell)}",
+                                                fontSize = 11.sp,
+                                                color = Color.Gray
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -776,7 +831,7 @@ fun CashierSection(
                             Text("4. Biaya Lainnya / Penyesuaian Harga", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedTextField(
                                 value = otherFeeInput,
-                                onValueChange = { otherFeeInput = it },
+                                onValueChange = { otherFeeInput = it.filter { ch -> ch.isDigit() } },
                                 label = { Text("Biaya Lainnya / Biaya Jasa Tambahan (IDR)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
@@ -802,6 +857,7 @@ fun CashierSection(
         }
     }
 
+        if (pendingRepair == null) {
         // Expandable Search & Sort Bar Row (Mimicking Inventory page style)
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             Row(
@@ -1070,6 +1126,7 @@ fun CashierSection(
                     }
                 }
             }
+        }
         }
 
         // Cart list is hidden from the main grid view and displayed elegantly via the top cart icon dialog
@@ -1850,7 +1907,7 @@ fun CashierSection(
 
                     OutlinedTextField(
                         value = discountInput,
-                        onValueChange = { discountInput = it },
+                        onValueChange = { discountInput = it.filter { ch -> ch.isDigit() } },
                         label = { Text("Potongan Harga / Diskon (Rp)") },
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1890,7 +1947,7 @@ fun CashierSection(
 
                     OutlinedTextField(
                         value = amountPaidInput,
-                        onValueChange = { amountPaidInput = it },
+                        onValueChange = { amountPaidInput = it.filter { ch -> ch.isDigit() } },
                         label = { Text("Jumlah Bayar Tunai (Rp) - Kosongkan jika pas") },
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -2076,9 +2133,12 @@ fun CashierSection(
             },
             confirmButton = {
                 Button(
+                    enabled = !isProcessingCheckout,
                     onClick = {
+                        if (isProcessingCheckout) return@Button
+                        isProcessingCheckout = true
                         showCheckoutConfirmDialog = false
-                        
+
                         // Serialize items in transaction
                         val itemsArray = JSONArray()
                         if (pendingRepair != null) {
@@ -2092,11 +2152,17 @@ fun CashierSection(
                             feeObj.put("itemType", "service")
                             itemsArray.put(feeObj)
                             
-                            // 2. Existing Spareparts
+                            // 2. Existing Spareparts (from inventory or pre-added external parts in service)
+                            // Marked as itemType = "sparepart" so CheckoutUseCase does not double-count them in otherItemsTotal.
                             val parsedParts = parseUsedParts(pendingRepair.usedPartsJson)
                             parsedParts.forEach { partObj ->
+                                val isExt = partObj.optBoolean("isExternal", false) || partObj.optInt("partId", 0) <= 0
+                                val rawPartName = partObj.optString("name")
                                 val pObj = JSONObject()
-                                pObj.put("name", "Sparepart: ${partObj.optString("name")}")
+                                pObj.put(
+                                    "name",
+                                    if (isExt) "Sparepart Toko Lain: ${rawPartName.removeSuffix(" (Toko Lain)").trim()}" else "Sparepart: $rawPartName"
+                                )
                                 pObj.put("qty", partObj.optInt("qty", 1))
                                 pObj.put("price", partObj.optDouble("sellPrice", 0.0))
                                 val pCost = partObj.optDouble("costPrice", 0.0)
@@ -2105,7 +2171,7 @@ fun CashierSection(
                                 itemsArray.put(pObj)
                             }
                             
-                            // 3. External Spareparts
+                            // 3. External Spareparts newly added in Kasir
                             externalParts.forEach { extPart ->
                                 val pObj = JSONObject()
                                 pObj.put("name", "Sparepart Toko Lain: ${extPart.name}")
@@ -2190,11 +2256,14 @@ fun CashierSection(
 
                                 // Clean cart and state
                                 cartItems.clear()
+                                checkoutCustomerId = null
+                                checkoutCustomerName = "Umum"
                                 discountInput = "0"
                                 amountPaidInput = ""
                                 serviceFeeInput = "0"
                                 otherFeeInput = "0"
                                 externalParts.clear()
+                                selectedWarrantyDays = 0
                                 selectedPaymentStatus = com.example.data.PaymentStatus.LUNAS
                                 onClearPendingRepair()
 
@@ -2203,6 +2272,8 @@ fun CashierSection(
                                 showReceiptReceipt = savedTransaction
                             } catch (e: Exception) {
                                 Toast.makeText(context, e.message ?: "Terjadi kesalahan pembayaran", Toast.LENGTH_LONG).show()
+                            } finally {
+                                isProcessingCheckout = false
                             }
                         }
                     },

@@ -43,6 +43,8 @@ object TelegramBotPreferences {
     private const val KEY_WELCOME_MESSAGE = "welcome_message"
     private const val KEY_SUBSCRIPTIONS_JSON = "customer_chat_subscriptions_json"
     private const val KEY_TOKEN_FINGERPRINT = "token_fingerprint"
+    private const val KEY_BOT_USERNAME = "cached_bot_username"
+    private const val KEY_BOT_DISPLAY_NAME = "cached_bot_display_name"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -55,8 +57,23 @@ object TelegramBotPreferences {
             p.edit()
                 .putString(KEY_TOKEN_FINGERPRINT, fingerprint)
                 .putLong(KEY_LAST_OFFSET, 0L)
+                .remove(KEY_BOT_USERNAME)
+                .remove(KEY_BOT_DISPLAY_NAME)
                 .apply()
         }
+    }
+
+    fun getCachedBotUsername(context: Context): String? =
+        prefs(context).getString(KEY_BOT_USERNAME, null)?.takeIf { it.isNotBlank() }
+
+    fun getCachedBotDisplayName(context: Context): String? =
+        prefs(context).getString(KEY_BOT_DISPLAY_NAME, null)?.takeIf { it.isNotBlank() }
+
+    fun setCachedBotProfile(context: Context, username: String, displayName: String) {
+        prefs(context).edit()
+            .putString(KEY_BOT_USERNAME, username.trim())
+            .putString(KEY_BOT_DISPLAY_NAME, displayName.trim())
+            .apply()
     }
 
     fun load(context: Context): TelegramBotSettingsState {

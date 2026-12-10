@@ -87,7 +87,14 @@ class TelegramCustomerResponder(
         val arg = text.substringAfter(" ", "").trim()
 
         when (normalizedCmd) {
-            "/start", "/menu", "menu" -> return buildWelcomeReply(senderName, botSettings, shop)
+            "/start" -> {
+                return if (arg.isNotBlank()) {
+                    buildRepairLookupReply(chatId, arg, shop)
+                } else {
+                    buildWelcomeReply(senderName, botSettings, shop)
+                }
+            }
+            "/menu", "menu" -> return buildWelcomeReply(senderName, botSettings, shop)
             "/cek", "/status" -> {
                 return if (arg.isBlank()) {
                     buildCekPromptReply(shop)

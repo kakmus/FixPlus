@@ -216,6 +216,7 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
     
     val menuItems = buildList {
         add(Triple("Profil", "Profil Toko", Icons.Default.Storefront))
+        add(Triple("Tracking", "Tracking Online", Icons.Default.QrCode2))
         add(Triple("Telegram", "Bot Telegram", Icons.Default.SupportAgent))
         add(Triple("Tema", "Tema & Tampilan", Icons.Default.Palette))
         add(Triple("Notifikasi", "Notif & Latar", Icons.Default.NotificationsActive))
@@ -278,6 +279,7 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
         Box(modifier = Modifier.weight(1f)) {
             when (activeSubTab) {
                 "Profil" -> ShopProfileSettings(viewModel)
+                "Tracking" -> OnlineTrackingSettings(viewModel)
                 "Telegram" -> TelegramBotSettings(viewModel)
                 "Tema" -> ThemeSettings(viewModel)
                 "Notifikasi" -> BackgroundNotificationSettings()
@@ -541,17 +543,6 @@ fun DatabaseSettings(viewModel: AppViewModel) {
     var resetTechnicians by remember { mutableStateOf(false) }
     var resetTransactions by remember { mutableStateOf(false) }
     var resetUsers by remember { mutableStateOf(false) }
-
-    val savedSheetId by viewModel.googleSheetId.collectAsState()
-    var sheetIdInput by remember(savedSheetId) { mutableStateOf(savedSheetId) }
-    var apiKeyInput by remember { mutableStateOf(viewModel.sheetManager.getSavedApiKey()) }
-    var tokenInput by remember { mutableStateOf(viewModel.sheetManager.getSavedAccessToken()) }
-    var showAdvancedSheetAuth by remember { mutableStateOf(false) }
-    val isGoogleSheetSyncing by viewModel.isGoogleSheetSyncing.collectAsState()
-    val syncSummaryResult by viewModel.googleSheetSyncResult.collectAsState()
-    var connectionStatusMsg by remember { mutableStateOf<String?>(null) }
-    var isCheckingConnection by remember { mutableStateOf(false) }
-    var showSheetSetupGuideDialog by remember { mutableStateOf(false) }
 
     var showResetConfirm by remember { mutableStateOf(false) }
 
@@ -1107,356 +1098,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
             }
         }
 
-        // 5. GOOGLE SHEETS INTEGRATION & SYNC
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.5.dp, Color(0xFF0F9D58)),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .background(Color(0xFF0F9D58).copy(alpha = 0.12f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudSync,
-                                    contentDescription = "Google Sheets",
-                                    tint = Color(0xFF0F9D58),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text("5. Sinkronisasi Google Sheets", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
-                                Text("Cadangkan data & kirim laporan ke spreadsheet cloud", fontSize = 11.sp, color = Color.Gray)
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFE6F4EA)
-                        ) {
-                            Text(
-                                "Google Sheets API",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F9D58)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Sinkronkan data Pelanggan, Inventaris Sparepart, Tiket Servis, Transaksi Kasir, dan Laporan Ringkasan Keuangan langsung ke Google Spreadsheet Anda.",
-                        fontSize = 12.sp,
-                        color = Color.DarkGray
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { showSheetSetupGuideDialog = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0F9D58)),
-                            border = BorderStroke(1.dp, Color(0xFF0F9D58).copy(alpha = 0.5f))
-                        ) {
-                            Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Panduan Setup (Bebas Error)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
-
-                        Button(
-                            onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText("Apps Script", com.example.data.sheets.SheetManager.APPS_SCRIPT_TEMPLATE)
-                                clipboard.setPrimaryClip(clip)
-                                Toast.makeText(context, "Kode Skrip Webhook berhasil disalin! Silakan paste di Apps Script.", Toast.LENGTH_LONG).show()
-                            },
-                            modifier = Modifier.weight(1.2f),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Salin Kode Skrip", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
-
-                    // Webhook URL / Sheet ID Input
-                    OutlinedTextField(
-                        value = sheetIdInput,
-                        onValueChange = {
-                            sheetIdInput = it
-                            viewModel.updateGoogleSheetId(it)
-                        },
-                        label = { Text("URL Webhook Apps Script ATAU Google Sheet ID") },
-                        placeholder = { Text("https://script.google.com/macros/s/.../exec") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true,
-                        leadingIcon = {
-                            Icon(Icons.Default.Link, contentDescription = null, tint = Color(0xFF0F9D58))
-                        },
-                        trailingIcon = {
-                            if (sheetIdInput.isNotBlank()) {
-                                IconButton(onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText("Target", sheetIdInput)
-                                    clipboard.setPrimaryClip(clip)
-                                    Toast.makeText(context, "Teks disalin!", Toast.LENGTH_SHORT).show()
-                                }) {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = "Salin", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFFEF3C7),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "💡 Solusi Akses Ditolak: Google tetap memblokir koneksi Sheets API langsung tanpa API Key meskipun sheet sudah diset Publik/Editor. Gunakan URL Webhook Google Apps Script (100% gratis & tanpa API Key). Klik 'Salin Kode Skrip' di atas!",
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(10.dp),
-                            color = Color(0xFF92400E)
-                        )
-                    }
-
-                    // Advanced Auth Toggle
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showAdvancedSheetAuth = !showAdvancedSheetAuth }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (showAdvancedSheetAuth) "Sembunyikan Pengaturan Kredensial (API Key / Token)" else "Tampilkan Pengaturan Kredensial (API Key / Token)",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Icon(
-                            imageVector = if (showAdvancedSheetAuth) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    if (showAdvancedSheetAuth) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = apiKeyInput,
-                                onValueChange = {
-                                    apiKeyInput = it
-                                    viewModel.updateGoogleSheetApiKey(it)
-                                },
-                                label = { Text("Google Cloud API Key (Opsional)") },
-                                placeholder = { Text("AIzaSy...") },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = tokenInput,
-                                onValueChange = {
-                                    tokenInput = it
-                                    viewModel.updateGoogleSheetAccessToken(it)
-                                },
-                                label = { Text("Bearer Access Token OAuth (Opsional)") },
-                                placeholder = { Text("ya29.a0...") },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true
-                            )
-                        }
-                    }
-
-                    // Connection test status
-                    if (connectionStatusMsg != null) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = connectionStatusMsg ?: "",
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(10.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    // Buttons Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                if (sheetIdInput.isBlank()) {
-                                    Toast.makeText(context, "Masukkan Google Sheet ID terlebih dahulu!", Toast.LENGTH_SHORT).show()
-                                    return@OutlinedButton
-                                }
-                                scope.launch {
-                                    isCheckingConnection = true
-                                    connectionStatusMsg = "Memeriksa koneksi ke spreadsheet..."
-                                    val res = viewModel.testGoogleSheetConnection(sheetIdInput.trim())
-                                    isCheckingConnection = false
-                                    if (res.isSuccess) {
-                                        val info = res.getOrNull()
-                                        connectionStatusMsg = "Koneksi Berhasil! Judul: \"${info?.title}\", Tab: ${info?.sheetNames?.joinToString(", ")}"
-                                        Toast.makeText(context, "Koneksi ke Sheet Berhasil!", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        connectionStatusMsg = "Gagal terhubung: ${res.exceptionOrNull()?.localizedMessage}"
-                                        Toast.makeText(context, "Gagal terhubung ke Google Sheet", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            enabled = !isCheckingConnection && !isGoogleSheetSyncing
-                        ) {
-                            if (isCheckingConnection) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Default.Refresh, contentDescription = "Uji", modifier = Modifier.size(16.dp))
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Uji Koneksi", maxLines = 1, fontSize = 12.sp)
-                        }
-
-                        Button(
-                            onClick = {
-                                if (sheetIdInput.isBlank()) {
-                                    Toast.makeText(context, "Masukkan Google Sheet ID terlebih dahulu!", Toast.LENGTH_SHORT).show()
-                                    return@Button
-                                }
-                                viewModel.syncAllToGoogleSheet(sheetIdInput.trim()) { summary ->
-                                    if (summary.isSuccess) {
-                                        Toast.makeText(context, "Sinkronisasi ke Google Sheets Berhasil!", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        Toast.makeText(context, "Sinkronisasi selesai dengan catatan: ${summary.errorMessage}", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1.5f),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F9D58)),
-                            enabled = !isGoogleSheetSyncing
-                        ) {
-                            if (isGoogleSheetSyncing) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Default.CloudSync, contentDescription = "Sinkronkan", modifier = Modifier.size(16.dp))
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Sinkronkan Semua", maxLines = 1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    // Pull data buttons (from sheet to app)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                if (sheetIdInput.isBlank()) {
-                                    Toast.makeText(context, "Masukkan Google Sheet ID terlebih dahulu!", Toast.LENGTH_SHORT).show()
-                                    return@OutlinedButton
-                                }
-                                scope.launch {
-                                    val res = viewModel.importCustomersFromGoogleSheet(sheetIdInput.trim())
-                                    if (res.isSuccess) {
-                                        Toast.makeText(context, "Berhasil memuat ${res.getOrDefault(0)} pelanggan dari Google Sheet!", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        Toast.makeText(context, "Gagal memuat: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Tarik Pelanggan", fontSize = 11.sp, maxLines = 1)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                if (sheetIdInput.isBlank()) {
-                                    Toast.makeText(context, "Masukkan Google Sheet ID terlebih dahulu!", Toast.LENGTH_SHORT).show()
-                                    return@OutlinedButton
-                                }
-                                scope.launch {
-                                    val res = viewModel.importSparePartsFromGoogleSheet(sheetIdInput.trim())
-                                    if (res.isSuccess) {
-                                        Toast.makeText(context, "Berhasil memuat ${res.getOrDefault(0)} sparepart dari Google Sheet!", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        Toast.makeText(context, "Gagal memuat: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Inventory, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Tarik Sparepart", fontSize = 11.sp, maxLines = 1)
-                        }
-                    }
-
-                    // Result Summary Card
-                    if (syncSummaryResult != null) {
-                        val s = syncSummaryResult!!
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (s.isSuccess) Color(0xFFF0FDF4) else Color(0xFFFEF2F2)
-                            ),
-                            border = BorderStroke(1.dp, if (s.isSuccess) Color(0xFF86EFAC) else Color(0xFFFCA5A5)),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = if (s.isSuccess) "Status: Sinkronisasi Berhasil!" else "Status: Selesai dengan catatan",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = if (s.isSuccess) Color(0xFF166534) else Color(0xFF991B1B)
-                                )
-                                Text("• ${s.customersSynced} Pelanggan disinkronkan ke tab 'Pelanggan'", fontSize = 11.sp)
-                                Text("• ${s.sparePartsSynced} Sparepart disinkronkan ke tab 'Sparepart'", fontSize = 11.sp)
-                                Text("• ${s.repairsSynced} Tiket Servis disinkronkan ke tab 'Tiket_Servis'", fontSize = 11.sp)
-                                Text("• ${s.transactionsSynced} Transaksi Kasir disinkronkan ke tab 'Transaksi_Kasir'", fontSize = 11.sp)
-                                Text("• Laporan Ringkasan Keuangan: ${if (s.isFinancialReportSynced) "Terupdate di 'Laporan_Keuangan'" else "Belum"}", fontSize = 11.sp)
-                                if (s.errorMessage != null) {
-                                    Text("Catatan: ${s.errorMessage}", fontSize = 10.sp, color = Color(0xFFDC2626))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. GITHUB AUTO BACKUP DB SECTION
+        // 5. GITHUB AUTO BACKUP DB SECTION
         item {
             GitHubBackupCard(viewModel = viewModel)
         }
@@ -1491,112 +1133,6 @@ fun DatabaseSettings(viewModel: AppViewModel) {
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
                     Text("Batal")
-                }
-            }
-        )
-    }
-
-    if (showSheetSetupGuideDialog) {
-        AlertDialog(
-            onDismissRequest = { showSheetSetupGuideDialog = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.CloudSync,
-                        contentDescription = null,
-                        tint = Color(0xFF0F9D58),
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Panduan Setup Google Sheets", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        "Penjelasan: Mengapa terjadi 'Akses Ditolak' padahal sudah diset Publik & Editor?",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFDC2626)
-                    )
-                    Text(
-                        "Google Sheets API dari server Google mewajibkan kredensial resmi (API Key atau OAuth Token) untuk setiap pemanggilan API langsung, meskipun dokumen Anda sudah diset 'Siapa saja yang memiliki link: Editor'.\n\nUntuk mengatasinya secara 100% GRATIS dan TANPA perlu mendaftar Google Cloud API Key, gunakan fitur Webhook Google Apps Script:",
-                        fontSize = 12.sp,
-                        color = Color.DarkGray
-                    )
-
-                    Button(
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = ClipData.newPlainText("Apps Script", com.example.data.sheets.SheetManager.APPS_SCRIPT_TEMPLATE)
-                            clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, "Kode Skrip Webhook berhasil disalin! Silakan paste di Apps Script.", Toast.LENGTH_LONG).show()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
-                    ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Salin Kode Skrip Apps Script", fontWeight = FontWeight.Bold)
-                    }
-
-                    // Langkah 1
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Langkah 1: Buka Apps Script di Google Sheet", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                            Text("Buka dokumen Google Sheet Anda di browser laptop/HP, lalu klik menu atas: Ekstensi > Apps Script.", fontSize = 12.sp)
-                        }
-                    }
-
-                    // Langkah 2
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Langkah 2: Tempelkan Kode Skrip", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                            Text("Hapus tulisan default yang ada, lalu tekan 'Salin Kode Skrip Apps Script' di atas dan Tempel (Paste) ke editor Apps Script tersebut, kemudian tekan ikon Simpan (Ctrl+S).", fontSize = 12.sp)
-                        }
-                    }
-
-                    // Langkah 3
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Langkah 3: Terapkan Sebagai Aplikasi Web (Deploy)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFB45309))
-                            Text("• Klik tombol biru: Terapkan (Deploy) > Deployment baru (New deployment).\n• Klik ikon gerigi jenis > pilih 'Aplikasi Web' (Web app).\n• Pada 'Jalankan sebagai' (Execute as): pilih Akun Anda (Me).\n• Pada 'Siapa yang memiliki akses' (Who has access): pilih 'Siapa saja' (Anyone).\n• Klik Terapkan (Deploy) dan izinkan akses.", fontSize = 12.sp)
-                        }
-                    }
-
-                    // Langkah 4
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Langkah 4: Salin URL Web App ke Aplikasi", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F9D58))
-                            Text("Salin URL Aplikasi Web yang berakhiran '/exec', lalu tempelkan ke kolom input di aplikasi ini.\n\nKlik 'Uji Koneksi' dan 'Sinkronkan Semua'. Data Pelanggan, Sparepart, Servis, Transaksi, dan Laporan Keuangan akan terisi otomatis tanpa error!", fontSize = 12.sp)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showSheetSetupGuideDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F9D58))
-                ) {
-                    Text("Saya Mengerti", color = Color.White)
                 }
             }
         )
@@ -2355,6 +1891,7 @@ fun CustomerSelectionDialog(
     viewModel: AppViewModel,
     onSelect: (Customer) -> Unit,
     onAddNewCustomer: (String, String) -> Unit, // name, phone
+    onSelectGeneral: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val customers by viewModel.customers.collectAsState()
@@ -2413,7 +1950,7 @@ fun CustomerSelectionDialog(
                             newName = searchQuery
                             showAddForm = true 
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("dialog_add_customer_btn"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer, 
@@ -2423,6 +1960,18 @@ fun CustomerSelectionDialog(
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Buat Pelanggan Baru", fontWeight = FontWeight.SemiBold)
+                    }
+
+                    if (onSelectGeneral != null) {
+                        OutlinedButton(
+                            onClick = onSelectGeneral,
+                            modifier = Modifier.fillMaxWidth().testTag("select_general_customer_btn"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Tanpa Data Pelanggan (Umum)", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     
                     Divider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -2453,7 +2002,7 @@ fun CustomerSelectionDialog(
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column {
                                             Text(cust.name, fontWeight = FontWeight.Bold, color = Color.Black, fontSize = 14.sp)
-                                            Text(cust.phone, fontSize = 12.sp, color = Color.DarkGray)
+                                            Text(cust.phone.ifBlank { "Tanpa No. HP" }, fontSize = 12.sp, color = Color.DarkGray)
                                         }
                                     }
                                 }
@@ -2477,8 +2026,8 @@ fun CustomerSelectionDialog(
                         OutlinedTextField(
                             value = newPhone,
                             onValueChange = { newPhone = it },
-                            label = { Text("No WhatsApp (Contoh: 08123456789)") },
-                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("No WhatsApp / HP (Opsional)") },
+                            modifier = Modifier.fillMaxWidth().testTag("dialog_customer_phone_input"),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp)
@@ -2501,13 +2050,13 @@ fun CustomerSelectionDialog(
 
                         Button(
                             onClick = {
-                                if (newName.trim().isEmpty() || newPhone.trim().isEmpty()) {
-                                    Toast.makeText(context, "Nama dan No WhatsApp wajib diisi!", Toast.LENGTH_SHORT).show()
+                                if (newName.trim().isEmpty()) {
+                                    Toast.makeText(context, "Nama pelanggan wajib diisi!", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
                                 onAddNewCustomer(newName.trim(), newPhone.trim())
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).testTag("dialog_save_customer_btn"),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text("Simpan & Pilih")
