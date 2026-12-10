@@ -6,6 +6,34 @@ Catatan kronologis setiap pekerjaan yang telah selesai dikerjakan pada proyek **
 
 ## 2026-12-10
 
+### [WL-014] Pertahankan Pengaturan Repository & Dukungan Penuh Repository Baru
+- **Permintaan**: Setting repositorynya jangan dihapus karena menggunakan repository baru.
+- **Ringkasan Perubahan**:
+  - Memastikan kolom **Repository Publik Portal (`owner/nama-repo`)** di `OnlineTrackingSettings.kt` selalu tampil (tidak disembunyikan atau terhapus saat mengaktifkan opsi token dari Backup GitHub) dan tetap mempertahankan nilai repository yang tersimpan maupun yang sedang diketik dengan manajemen state `LaunchedEffect` yang stabil di `OnlineTrackingSettings.kt` dan `GitHubBackupCard.kt`.
+  - Memperbarui `OnlineTrackingManager.kt` agar tidak menimpa `KEY_REPO` saat memakai fallback repo backup, mendeteksi otomatis apakah `index.html` sudah ada di repository baru (langsung mengunggah `index.html` + `.nojekyll` bila belum ada), menyesuaikan branch default repository baru (mis. `master`/`main`), dan menangani commit awal pada repository baru yang masih kosong (`404`/`422`).
+  - Memperbarui `AppViewModel.updateOnlineTrackingConfig` agar saat berpindah ke repository baru, `portalPublishedAt` dan `pagesHtmlUrl` direset otomatis untuk memicu publikasi ulang portal web tanpa pernah menghapus nilai `githubRepo` atau `githubToken`.
+  - Memperluas fallback commit awal pada repository kosong di `GitHubBackupManager.kt`.
+- **Area Terdampak**: `OnlineTrackingManager.kt`, `OnlineTrackingSettings.kt`, `GitHubBackupCard.kt`, `GitHubBackupManager.kt`, `AppViewModel.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`Build succeeded`).
+
+### [WL-013] Perbaikan Error 404 Portal Web Tracking GitHub Pages & Diagnostik Otomatis
+- **Permintaan**: Web error 404 (saat membuka link portal web tracking GitHub).
+- **Ringkasan Perubahan**:
+  - Memperbarui `OnlineTrackingManager.publishPortalAndData` untuk memverifikasi metadata repository (`fetchRepoMetadata`), memblokir dengan pesan jelas bila repository masih berstatus **Private** (penyebab 404 pada GitHub Pages gratis), menyesuaikan branch/folder Pages bila sudah aktif sebelumnya, mengunggah `index.html`/`.nojekyll`/`tickets.json`, serta mengaktifkan/memperbarui GitHub Pages secara otomatis lewat API `GET`/`POST`/`PUT /repos/{owner}/{repo}/pages`.
+  - Menyimpan URL resmi `html_url` dari GitHub Pages (`KEY_PAGES_HTML_URL`) agar URL dasar portal selalu akurat sesuai domain GitHub Pages repository (termasuk variasi kapitalisasi/custom domain), dan mereset cache URL tersebut di `AppViewModel.updateOnlineTrackingConfig` saat repository/branch/folder berubah.
+  - Menambahkan `diagnoseWebPortal()` dan tombol **`Cek Status Web & Perbaiki Error 404`** beserta kartu hasil diagnostik di `OnlineTrackingSettings.kt` dan panduan syarat repo **Public** serta izin token **Contents & Pages: Read and write**.
+- **Area Terdampak**: `OnlineTrackingManager.kt`, `AppViewModel.kt`, `OnlineTrackingSettings.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`Build succeeded`).
+
+### [WL-012] Cantumkan Link Portal Web GitHub Selain Telegram
+- **Permintaan**: Cantumkan juga link portal web github selain telegram.
+- **Ringkasan Perubahan**:
+  - Memperbarui `ResolvedTrackingLink` dan `OnlineTrackingManager.resolveTrackingLink` agar selalu menyertakan **kedua URL aktif** (`webPortalUrl` Portal Web GitHub Pages dan `telegramUrl` Bot Telegram, plus `customUrl` bila diatur) tanpa saling menyembunyikan, serta mengaktifkan `webPortalEnabled` otomatis setelah portal diterbitkan.
+  - Memperbarui tampilan & teks tracking di Detail Servis, Struk Tanda Terima/Nota (gambar, teks, dialog pratinjau), Kartu Tracking PNG, dan pratinjau Pengaturan Tracking Online agar menampilkan, menyalin, dan membuka link **Portal Web (GitHub)** maupun **Bot Telegram** secara bersamaan.
+  - Memperbarui placeholder WhatsApp (`{link_tracking}` menampilkan semua link aktif, plus placeholder spesifik `{link_web}` dan `{link_telegram}`) serta menyertakan tautan Portal Web pada kartu hasil `/cek` & notifikasi push Bot Telegram.
+- **Area Terdampak**: `OnlineTrackingManager.kt`, `TelegramCustomerResponder.kt`, `AppViewModel.kt`, `RepairSection.kt`, `OnlineTrackingSettings.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`Build succeeded`).
+
 ### [WL-011] Tracking Servis Online dengan QR Code & Barcode Pelanggan
 - **Permintaan**: Tambahkan tracking servis online dengan barcode untuk pelanggan.
 - **Ringkasan Perubahan**:

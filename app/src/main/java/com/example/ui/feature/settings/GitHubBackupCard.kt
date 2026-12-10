@@ -42,10 +42,31 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
     val config by viewModel.gitHubBackupConfig.collectAsState()
     val uiState by viewModel.autoBackupUiState.collectAsState()
 
-    var repoInput by remember(config.repository) { mutableStateOf(config.repository) }
-    var tokenInput by remember(config.token) { mutableStateOf(config.token) }
-    var branchInput by remember(config.branch) { mutableStateOf(config.branch) }
-    var pathInput by remember(config.filePath) { mutableStateOf(config.filePath) }
+    var repoInput by remember { mutableStateOf(config.repository) }
+    var tokenInput by remember { mutableStateOf(config.token) }
+    var branchInput by remember { mutableStateOf(config.branch) }
+    var pathInput by remember { mutableStateOf(config.filePath) }
+
+    LaunchedEffect(config.repository) {
+        if (config.repository.isNotBlank() && config.repository.trim() != repoInput.trim()) {
+            repoInput = config.repository
+        }
+    }
+    LaunchedEffect(config.token) {
+        if (config.token.isNotBlank() && config.token.trim() != tokenInput.trim()) {
+            tokenInput = config.token
+        }
+    }
+    LaunchedEffect(config.branch) {
+        if (config.branch.isNotBlank() && config.branch.trim() != branchInput.trim()) {
+            branchInput = config.branch
+        }
+    }
+    LaunchedEffect(config.filePath) {
+        if (config.filePath.isNotBlank() && config.filePath.trim() != pathInput.trim()) {
+            pathInput = config.filePath
+        }
+    }
 
     var showToken by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }

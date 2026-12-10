@@ -47,16 +47,23 @@ data class OnlineTrackingConfig(
     val customUrlTemplate: String = "", // e.g. https://tracking.toko.id/?kode={kode}
     val lastSyncAt: Long = 0L,
     val lastSyncSummary: String? = null,
-    val portalPublishedAt: Long = 0L
+    val portalPublishedAt: Long = 0L,
+    val pagesHtmlUrl: String = ""
 ) {
     fun normalizedBranch(): String = githubBranch.trim().ifBlank { "main" }
 
     fun normalizedFolder(): String = docsFolder.trim().trim('/')
 
+    fun pagesApiPath(): String {
+        val folder = normalizedFolder()
+        return if (folder.equals("docs", ignoreCase = true)) "/docs" else "/"
+    }
+
     fun resolvedCredentials(context: Context): Pair<String, String> {
         return if (useBackupGitHubCreds) {
             val backupCfg = GitHubBackupManager(context).loadConfig()
-            backupCfg.token.trim() to backupCfg.repository.trim()
+            val resolvedRepo = githubRepo.trim().ifBlank { backupCfg.repository.trim() }
+            backupCfg.token.trim() to resolvedRepo
         } else {
             githubToken.trim() to githubRepo.trim()
         }
@@ -81,6 +88,10 @@ data class OnlineTrackingConfig(
 
     fun buildGitHubPagesBaseUrl(context: Context): String? {
         val (owner, repo) = parsedOwnerAndRepo(context) ?: return null
+        val saved = pagesHtmlUrl.trim()
+        if (saved.startsWith("https://") || saved.startsWith("http://")) {
+            return if (saved.endsWith("/")) saved else "$saved/"
+        }
         val ownerLower = owner.lowercase(Locale.ROOT)
         val repoLower = repo.lowercase(Locale.ROOT)
         val rootUrl = if (repoLower == "$ownerLower.github.io") {
@@ -102,8 +113,39 @@ data class ResolvedTrackingLink(
     val displayUrl: String?,
     val serviceCode: String,
     val channelLabel: String,
-    val isOnlineUrl: Boolean
-)
+    val isOnlineUrl: Boolean,
+    val webPortalUrl: String? = null,
+    val telegramUrl: String? = null,
+    val customUrl: String? = null
+) {
+    fun displayLinkItems(): List<Pair<String, String>> {
+        val items = mutableListOf<Pair<String, String>>()
+        val seen = mutableSetOf<String>()
+        fun addIfUnique(label: String, url: String?) {
+            val clean = url?.trim()?.takeIf { it.isNotBlank() } ?: return
+            if (seen.add(clean)) {
+                items.add(label to clean)
+            }
+        }
+        addIfUnique("Portal Web (GitHub)", webPortalUrl)
+        addIfUnique("Website Tracking", customUrl)
+        addIfUnique("Bot Telegram", telegramUrl)
+        if (items.isEmpty() && !displayUrl.isNullOrBlank()) {
+            addIfUnique(channelLabel, displayUrl)
+        }
+        return items
+    }
+
+    fun formattedLinksText(): String {
+        val items = displayLinkItems()
+        if (items.isEmpty()) return ""
+        return if (items.size == 1) {
+            items.first().second
+        } else {
+            items.joinToString("\n") { (label, url) -> "$label: $url" }
+        }
+    }
+}
 
 class OnlineTrackingManager(private val context: Context) {
 
@@ -122,6 +164,7 @@ class OnlineTrackingManager(private val context: Context) {
         private const val KEY_LAST_SYNC_AT = "tracking_last_sync_at"
         private const val KEY_LAST_SYNC_SUMMARY = "tracking_last_sync_summary"
         private const val KEY_PORTAL_PUBLISHED_AT = "tracking_portal_published_at"
+        private const val KEY_PAGES_HTML_URL = "tracking_pages_html_url"
         private const val USER_AGENT = "FixPlus-OnlineTracking/1.0"
         private const val API_VERSION = "2022-11-28"
     }
@@ -145,7 +188,8 @@ class OnlineTrackingManager(private val context: Context) {
             customUrlTemplate = prefs.getString(KEY_CUSTOM_URL, "") ?: "",
             lastSyncAt = prefs.getLong(KEY_LAST_SYNC_AT, 0L),
             lastSyncSummary = prefs.getString(KEY_LAST_SYNC_SUMMARY, null),
-            portalPublishedAt = prefs.getLong(KEY_PORTAL_PUBLISHED_AT, 0L)
+            portalPublishedAt = prefs.getLong(KEY_PORTAL_PUBLISHED_AT, 0L),
+            pagesHtmlUrl = prefs.getString(KEY_PAGES_HTML_URL, "") ?: ""
         )
     }
 
@@ -163,6 +207,7 @@ class OnlineTrackingManager(private val context: Context) {
             .putLong(KEY_LAST_SYNC_AT, config.lastSyncAt)
             .putString(KEY_LAST_SYNC_SUMMARY, config.lastSyncSummary)
             .putLong(KEY_PORTAL_PUBLISHED_AT, config.portalPublishedAt)
+            .putString(KEY_PAGES_HTML_URL, config.pagesHtmlUrl.trim())
             .apply()
     }
 
@@ -170,7 +215,11 @@ class OnlineTrackingManager(private val context: Context) {
         val cfg = loadConfig()
         val code = repair.serviceId
         val botUsername = TelegramBotPreferences.getCachedBotUsername(context)
-        val webBase = if (cfg.webPortalEnabled || cfg.preferredMode == TrackingMode.WEB_PORTAL) {
+        val hasDirectWebConfig = cfg.webPortalEnabled ||
+            cfg.preferredMode == TrackingMode.WEB_PORTAL ||
+            cfg.portalPublishedAt > 0L ||
+            cfg.githubRepo.isNotBlank()
+        val webBase = if (hasDirectWebConfig) {
             cfg.buildGitHubPagesBaseUrl(context)
         } else {
             null
@@ -182,55 +231,102 @@ class OnlineTrackingManager(private val context: Context) {
         return when (cfg.preferredMode) {
             TrackingMode.CUSTOM_URL -> {
                 if (customUrl != null) {
-                    ResolvedTrackingLink(customUrl, customUrl, code, "Website Kustom", true)
+                    ResolvedTrackingLink(
+                        qrPayload = customUrl,
+                        displayUrl = customUrl,
+                        serviceCode = code,
+                        channelLabel = "Website Kustom",
+                        isOnlineUrl = true,
+                        webPortalUrl = webUrl,
+                        telegramUrl = telegramUrl,
+                        customUrl = customUrl
+                    )
                 } else {
-                    fallbackAuto(code, webUrl, telegramUrl)
+                    fallbackAuto(code, webUrl, telegramUrl, customUrl)
                 }
             }
             TrackingMode.WEB_PORTAL -> {
                 if (webUrl != null) {
-                    ResolvedTrackingLink(webUrl, webUrl, code, "Portal Web Online", true)
+                    ResolvedTrackingLink(
+                        qrPayload = webUrl,
+                        displayUrl = webUrl,
+                        serviceCode = code,
+                        channelLabel = "Portal Web Online",
+                        isOnlineUrl = true,
+                        webPortalUrl = webUrl,
+                        telegramUrl = telegramUrl,
+                        customUrl = customUrl
+                    )
                 } else {
-                    fallbackAuto(code, null, telegramUrl)
+                    fallbackAuto(code, null, telegramUrl, customUrl)
                 }
             }
             TrackingMode.TELEGRAM -> {
                 if (telegramUrl != null) {
-                    ResolvedTrackingLink(telegramUrl, telegramUrl, code, "Bot Telegram", true)
+                    ResolvedTrackingLink(
+                        qrPayload = telegramUrl,
+                        displayUrl = telegramUrl,
+                        serviceCode = code,
+                        channelLabel = "Bot Telegram",
+                        isOnlineUrl = true,
+                        webPortalUrl = webUrl,
+                        telegramUrl = telegramUrl,
+                        customUrl = customUrl
+                    )
                 } else {
-                    fallbackAuto(code, webUrl, null)
+                    fallbackAuto(code, webUrl, null, customUrl)
                 }
             }
-            TrackingMode.AUTO -> fallbackAuto(code, customUrl ?: webUrl, telegramUrl)
+            TrackingMode.AUTO -> fallbackAuto(code, webUrl, telegramUrl, customUrl)
         }
     }
 
     private fun fallbackAuto(
         code: String,
-        preferredWebUrl: String?,
-        telegramUrl: String?
+        webUrl: String?,
+        telegramUrl: String?,
+        customUrl: String?
     ): ResolvedTrackingLink {
         return when {
-            preferredWebUrl != null -> ResolvedTrackingLink(
-                qrPayload = preferredWebUrl,
-                displayUrl = preferredWebUrl,
+            customUrl != null -> ResolvedTrackingLink(
+                qrPayload = customUrl,
+                displayUrl = customUrl,
+                serviceCode = code,
+                channelLabel = "Website Kustom",
+                isOnlineUrl = true,
+                webPortalUrl = webUrl,
+                telegramUrl = telegramUrl,
+                customUrl = customUrl
+            )
+            webUrl != null -> ResolvedTrackingLink(
+                qrPayload = webUrl,
+                displayUrl = webUrl,
                 serviceCode = code,
                 channelLabel = "Portal Web Online",
-                isOnlineUrl = true
+                isOnlineUrl = true,
+                webPortalUrl = webUrl,
+                telegramUrl = telegramUrl,
+                customUrl = null
             )
             telegramUrl != null -> ResolvedTrackingLink(
                 qrPayload = telegramUrl,
                 displayUrl = telegramUrl,
                 serviceCode = code,
                 channelLabel = "Bot Telegram",
-                isOnlineUrl = true
+                isOnlineUrl = true,
+                webPortalUrl = webUrl,
+                telegramUrl = telegramUrl,
+                customUrl = customUrl
             )
             else -> ResolvedTrackingLink(
                 qrPayload = code,
                 displayUrl = null,
                 serviceCode = code,
                 channelLabel = "Kode Tiket Lokal",
-                isOnlineUrl = false
+                isOnlineUrl = false,
+                webPortalUrl = null,
+                telegramUrl = null,
+                customUrl = null
             )
         }
     }
@@ -326,6 +422,13 @@ class OnlineTrackingManager(private val context: Context) {
         return root.toString(2)
     }
 
+    data class PortalDiagnosticResult(
+        val isLiveOk: Boolean,
+        val portalUrl: String?,
+        val summary: String,
+        val details: String
+    )
+
     suspend fun publishPortalAndData(
         repairs: List<RepairRecord>,
         includePortalHtml: Boolean = true
@@ -336,15 +439,54 @@ class OnlineTrackingManager(private val context: Context) {
             if (token.isBlank()) {
                 return@withContext Result.failure(IllegalArgumentException("Token GitHub (PAT) untuk Portal Tracking belum diisi."))
             }
-            val (owner, repo) = cfg.parsedOwnerAndRepo(context)
+            val (rawOwner, rawRepo) = cfg.parsedOwnerAndRepo(context)
                 ?: return@withContext Result.failure(IllegalArgumentException("Format repository GitHub harus 'owner/nama-repo'."))
 
-            val branch = cfg.normalizedBranch()
-            val folder = cfg.normalizedFolder()
+            // 1. Verifikasi repo & visibilitas (Public vs Private) + nama kanonis
+            val repoMeta = fetchRepoMetadata(rawOwner, rawRepo, token)
+            if (repoMeta.isFailure) {
+                return@withContext Result.failure(repoMeta.exceptionOrNull()!!)
+            }
+            val meta = repoMeta.getOrNull()!!
+            val owner = meta.owner
+            val repo = meta.repo
+            if (meta.isPrivate) {
+                return@withContext Result.failure(
+                    IllegalStateException(
+                        "Repository '$owner/$repo' bersifat PRIVATE sehingga link web akan Error 404. " +
+                            "Ubah repository menjadi PUBLIC di GitHub Settings atau buat repository baru yang Public khusus Portal Tracking."
+                    )
+                )
+            }
+
+            // 2. Cek apakah GitHub Pages sudah aktif dan samakan folder/branch jika perlu
+            var branch = cfg.normalizedBranch()
+            var folder = cfg.normalizedFolder()
+            val existingPages = getGitHubPagesInfo(owner, repo, token)
+            if (existingPages != null && cfg.portalPublishedAt == 0L && !existingPages.branch.isNullOrBlank()) {
+                // Jika repo sudah punya Pages aktif sebelum terbit pertama, ikuti konfigurasinya bila belum diubah
+                branch = existingPages.branch
+                folder = if (existingPages.path == "/docs") "docs" else ""
+            } else if (existingPages == null && cfg.portalPublishedAt == 0L && branch == "main" && meta.defaultBranch.isNotBlank() && meta.defaultBranch != "main") {
+                // Repo baru dengan default branch selain 'main' (mis. 'master')
+                branch = meta.defaultBranch
+            }
+            val pagesPath = if (folder.equals("docs", ignoreCase = true)) "/docs" else "/"
             val jsonPath = if (folder.isEmpty()) "tickets.json" else "$folder/tickets.json"
             val htmlPath = if (folder.isEmpty()) "index.html" else "$folder/index.html"
 
-            if (includePortalHtml) {
+            val encodedHtmlPath = htmlPath.split("/").filter { it.isNotBlank() }.joinToString("/") { encodeSegment(it) }
+            val shouldUploadHtml = if (includePortalHtml) {
+                true
+            } else {
+                fetchExistingFileSha(
+                    "https://api.github.com/repos/${encodeSegment(owner)}/${encodeSegment(repo)}/contents/$encodedHtmlPath",
+                    branch,
+                    token
+                ).getOrNull() == null
+            }
+
+            if (shouldUploadHtml) {
                 val htmlContent = buildPortalHtml().toByteArray(Charsets.UTF_8)
                 val htmlRes = uploadRepoFile(
                     owner = owner,
@@ -384,22 +526,250 @@ class OnlineTrackingManager(private val context: Context) {
                 return@withContext Result.failure(jsonRes.exceptionOrNull()!!)
             }
 
+            // 3. Aktifkan / perbarui konfigurasi GitHub Pages via API bila diizinkan token
+            val pagesEnsure = if (shouldUploadHtml || existingPages == null) {
+                ensureGitHubPagesEnabled(owner, repo, branch, pagesPath, token)
+            } else {
+                PagesEnsureOutcome(
+                    htmlUrl = existingPages.htmlUrl,
+                    pagesActive = true,
+                    warningMessage = null
+                )
+            }
+
+            val baseUrl = pagesEnsure.htmlUrl
+                ?.trimEnd('/')
+                ?.plus("/")
+                ?: cfg.copy(githubRepo = "$owner/$repo", docsFolder = folder, pagesHtmlUrl = "").buildGitHubPagesBaseUrl(context)
+
+            val httpStatus = if (baseUrl != null) checkPublicUrlHttpCode("${baseUrl}index.html") else -1
             val now = System.currentTimeMillis()
-            val summary = "Tersinkron (${repairs.size} tiket)"
+            val summary = when {
+                !pagesEnsure.pagesActive && pagesEnsure.warningMessage != null ->
+                    "File terunggah (${repairs.size} tiket) • Perlu aktifkan GitHub Pages"
+                httpStatus in 200..299 ->
+                    "Portal Web Aktif & Online (${repairs.size} tiket)"
+                else ->
+                    "File terunggah (${repairs.size} tiket) • Menunggu build GitHub Pages (30-60 dtk)"
+            }
+
             prefs.edit()
+                .putString(KEY_BRANCH, branch)
+                .putString(KEY_FOLDER, folder)
                 .putLong(KEY_LAST_SYNC_AT, now)
                 .putString(KEY_LAST_SYNC_SUMMARY, summary)
                 .apply {
-                    if (includePortalHtml) putLong(KEY_PORTAL_PUBLISHED_AT, now)
+                    if (cfg.githubRepo.isNotBlank()) {
+                        putString(KEY_REPO, "$owner/$repo")
+                    }
+                    if (!pagesEnsure.htmlUrl.isNullOrBlank()) {
+                        putString(KEY_PAGES_HTML_URL, pagesEnsure.htmlUrl)
+                    }
+                    if (shouldUploadHtml) {
+                        putLong(KEY_PORTAL_PUBLISHED_AT, now)
+                        putBoolean(KEY_WEB_ENABLED, true)
+                    }
                 }
                 .apply()
 
-            Result.success(summary)
+            if (!pagesEnsure.pagesActive && pagesEnsure.warningMessage != null) {
+                Result.failure(IllegalStateException(pagesEnsure.warningMessage))
+            } else {
+                Result.success(summary)
+            }
         } catch (e: UnknownHostException) {
             Result.failure(Exception("Offline: Tidak dapat menghubungi GitHub untuk sinkronisasi tracking."))
         } catch (e: Exception) {
             Log.e(TAG, "publishPortalAndData failed", e)
             Result.failure(Exception(e.localizedMessage ?: "Gagal mempublikasikan tracking online."))
+        }
+    }
+
+    suspend fun diagnoseWebPortal(): PortalDiagnosticResult = withContext(Dispatchers.IO) {
+        val cfg = loadConfig()
+        val (token, _) = cfg.resolvedCredentials(context)
+        val parsed = cfg.parsedOwnerAndRepo(context)
+        if (token.isBlank() || parsed == null) {
+            return@withContext PortalDiagnosticResult(
+                isLiveOk = false,
+                portalUrl = null,
+                summary = "Konfigurasi Belum Lengkap",
+                details = "Isi Repository Publik (owner/nama-repo) dan GitHub Token (PAT), lalu klik 'Terbitkan Portal & Sync Sekarang'."
+            )
+        }
+        val (rawOwner, rawRepo) = parsed
+        val metaRes = fetchRepoMetadata(rawOwner, rawRepo, token)
+        if (metaRes.isFailure) {
+            return@withContext PortalDiagnosticResult(
+                isLiveOk = false,
+                portalUrl = null,
+                summary = "Gagal Mengakses Repository",
+                details = metaRes.exceptionOrNull()?.localizedMessage ?: "Periksa nama repository dan token."
+            )
+        }
+        val meta = metaRes.getOrNull()!!
+        if (meta.isPrivate) {
+            return@withContext PortalDiagnosticResult(
+                isLiveOk = false,
+                portalUrl = null,
+                summary = "Penyebab 404: Repository Masih Private",
+                details = "Repository '${meta.owner}/${meta.repo}' berstatus PRIVATE. Akun GitHub gratis mengembalikan 404 untuk GitHub Pages di repo Private. Ubah ke PUBLIC di GitHub Settings > Danger Zone > Change visibility."
+            )
+        }
+
+        val branch = cfg.normalizedBranch()
+        val folder = cfg.normalizedFolder()
+        val pagesPath = cfg.pagesApiPath()
+        val htmlPath = if (folder.isEmpty()) "index.html" else "$folder/index.html"
+        val htmlExists = fetchExistingFileSha(
+            "https://api.github.com/repos/${encodeSegment(meta.owner)}/${encodeSegment(meta.repo)}/contents/${htmlPath.split("/").filter { it.isNotBlank() }.joinToString("/") { encodeSegment(it) }}",
+            branch,
+            token
+        ).getOrNull() != null
+
+        if (!htmlExists) {
+            return@withContext PortalDiagnosticResult(
+                isLiveOk = false,
+                portalUrl = cfg.buildGitHubPagesBaseUrl(context),
+                summary = "Penyebab 404: File index.html Belum Diunggah",
+                details = "File '$htmlPath' belum ditemukan di branch '$branch'. Klik tombol 'Terbitkan Portal & Sync Sekarang' terlebih dahulu."
+            )
+        }
+
+        val ensure = ensureGitHubPagesEnabled(meta.owner, meta.repo, branch, pagesPath, token)
+        val liveBase = ensure.htmlUrl?.trimEnd('/')?.plus("/")
+            ?: cfg.copy(githubRepo = "${meta.owner}/${meta.repo}", pagesHtmlUrl = "").buildGitHubPagesBaseUrl(context)
+
+        if (!ensure.htmlUrl.isNullOrBlank()) {
+            prefs.edit().putString(KEY_PAGES_HTML_URL, ensure.htmlUrl).apply()
+        }
+
+        if (!ensure.pagesActive) {
+            return@withContext PortalDiagnosticResult(
+                isLiveOk = false,
+                portalUrl = liveBase,
+                summary = "Penyebab 404: GitHub Pages Belum Aktif",
+                details = ensure.warningMessage ?: "Buka GitHub.com > ${meta.owner}/${meta.repo} > Settings > Pages > Source: Deploy from a branch ($branch / $pagesPath) > Save."
+            )
+        }
+
+        val indexCode = if (liveBase != null) checkPublicUrlHttpCode("${liveBase}index.html") else -1
+        val jsonCode = if (liveBase != null) checkPublicUrlHttpCode("${liveBase}tickets.json") else -1
+
+        return@withContext if (indexCode in 200..299 && jsonCode in 200..299) {
+            PortalDiagnosticResult(
+                isLiveOk = true,
+                portalUrl = liveBase,
+                summary = "Portal Web Online & Aktif (HTTP 200 OK)",
+                details = "Halaman web & data tiket (tickets.json) dapat diakses publik tanpa 404 di: $liveBase"
+            )
+        } else {
+            PortalDiagnosticResult(
+                isLiveOk = false,
+                portalUrl = liveBase,
+                summary = "GitHub Pages Aktif — Masih Proses Build (HTTP $indexCode)",
+                details = "GitHub Pages sudah dikonfigurasi pada branch '$branch' folder '$pagesPath'. Jika baru diterbitkan/diaktifkan, GitHub membutuhkan 30-90 detik untuk membuild halaman. Coba cek lagi sebentar lagi."
+            )
+        }
+    }
+
+    private data class RepoMeta(val owner: String, val repo: String, val isPrivate: Boolean, val defaultBranch: String)
+    private data class GitHubPagesInfo(val htmlUrl: String?, val status: String?, val branch: String?, val path: String?)
+    private data class PagesEnsureOutcome(val htmlUrl: String?, val pagesActive: Boolean, val warningMessage: String?)
+
+    private fun fetchRepoMetadata(owner: String, repo: String, token: String): Result<RepoMeta> {
+        val url = "https://api.github.com/repos/${encodeSegment(owner)}/${encodeSegment(repo)}"
+        val (code, body) = executeRequest("GET", url, token)
+        if (code !in 200..299) {
+            return Result.failure(Exception(mapHttpError(code, body, owner, repo)))
+        }
+        val json = JSONObject(body)
+        val canonOwner = json.optJSONObject("owner")?.optString("login")?.ifBlank { owner } ?: owner
+        val canonRepo = json.optString("name", repo).ifBlank { repo }
+        val isPrivate = json.optBoolean("private", false)
+        val defBranch = json.optString("default_branch", "main").ifBlank { "main" }
+        return Result.success(RepoMeta(canonOwner, canonRepo, isPrivate, defBranch))
+    }
+
+    private fun getGitHubPagesInfo(owner: String, repo: String, token: String): GitHubPagesInfo? {
+        val url = "https://api.github.com/repos/${encodeSegment(owner)}/${encodeSegment(repo)}/pages"
+        val (code, body) = executeRequest("GET", url, token)
+        if (code !in 200..299) return null
+        return runCatching {
+            val json = JSONObject(body)
+            val src = json.optJSONObject("source")
+            GitHubPagesInfo(
+                htmlUrl = json.optString("html_url").takeIf { it.isNotBlank() },
+                status = json.optString("status").takeIf { it.isNotBlank() },
+                branch = src?.optString("branch")?.takeIf { it.isNotBlank() },
+                path = src?.optString("path")?.takeIf { it.isNotBlank() }
+            )
+        }.getOrNull()
+    }
+
+    private fun ensureGitHubPagesEnabled(
+        owner: String,
+        repo: String,
+        branch: String,
+        pagesPath: String,
+        token: String
+    ): PagesEnsureOutcome {
+        val pagesUrl = "https://api.github.com/repos/${encodeSegment(owner)}/${encodeSegment(repo)}/pages"
+        val existing = getGitHubPagesInfo(owner, repo, token)
+        val sourcePayload = JSONObject().apply {
+            put(
+                "source",
+                JSONObject().apply {
+                    put("branch", branch)
+                    put("path", pagesPath)
+                }
+            )
+        }.toString()
+
+        if (existing != null) {
+            if (existing.branch == branch && existing.path == pagesPath) {
+                return PagesEnsureOutcome(existing.htmlUrl, true, null)
+            }
+            val (putCode, _) = executeRequest("PUT", pagesUrl, token, sourcePayload)
+            val updated = if (putCode in 200..299) getGitHubPagesInfo(owner, repo, token) else existing
+            return PagesEnsureOutcome(updated?.htmlUrl ?: existing.htmlUrl, true, null)
+        }
+
+        val (postCode, postBody) = executeRequest("POST", pagesUrl, token, sourcePayload)
+        if (postCode in 200..299 || postCode == 409) {
+            val htmlUrl = runCatching { JSONObject(postBody).optString("html_url").takeIf { it.isNotBlank() } }.getOrNull()
+                ?: getGitHubPagesInfo(owner, repo, token)?.htmlUrl
+            return PagesEnsureOutcome(htmlUrl, true, null)
+        }
+
+        val apiMsg = runCatching { JSONObject(postBody).optString("message", "") }.getOrDefault("")
+        val guideFolder = if (pagesPath == "/docs") "/docs" else "/ (root)"
+        val warnMsg = when {
+            postCode == 403 || postCode == 404 ->
+                "File sudah diunggah ke branch '$branch' ($guideFolder), namun GitHub Pages belum aktif dan Token tidak memiliki izin Pages/Administration (HTTP $postCode). " +
+                    "Aktifkan manual 1x di GitHub.com > $owner/$repo > Settings > Pages > Source: 'Deploy from a branch' ($branch / $guideFolder) > Save."
+            postCode == 422 ->
+                "Gagal mengaktifkan GitHub Pages (HTTP 422: $apiMsg). Pastikan repository Public & folder '$guideFolder' ada di branch '$branch'."
+            else ->
+                "File terunggah, namun aktivasi GitHub Pages otomatis gagal (HTTP $postCode: $apiMsg). Aktifkan manual di GitHub Settings > Pages."
+        }
+        return PagesEnsureOutcome(null, false, warnMsg)
+    }
+
+    private fun checkPublicUrlHttpCode(urlString: String): Int {
+        return try {
+            val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            val code = conn.responseCode
+            conn.disconnect()
+            code
+        } catch (_: Exception) {
+            -1
         }
     }
 
@@ -433,7 +803,12 @@ class OnlineTrackingManager(private val context: Context) {
                 respBody = retry.second
             }
         }
-        if (code == 404 && respBody.contains("Branch", ignoreCase = true)) {
+        if ((code == 404 || code == 422) && (
+                respBody.contains("Branch", ignoreCase = true) ||
+                    respBody.contains("Reference", ignoreCase = true) ||
+                    respBody.contains("empty", ignoreCase = true)
+                )
+        ) {
             val retry = putContent(baseUrl, token, branch, false, commitMessage, base64, null)
             code = retry.first
             respBody = retry.second
@@ -563,8 +938,10 @@ class OnlineTrackingManager(private val context: Context) {
         val qrBitmap = BarcodeGenerator.generateQrBitmap(linkInfo.qrPayload, sizePx = 320)
         val barcodeBitmap = BarcodeGenerator.generateCode128Bitmap(repair.serviceId, widthPx = 480, heightPx = 100, showLabel = true)
 
+        val linkItems = linkInfo.displayLinkItems()
+        val extraHeight = (linkItems.size - 1).coerceAtLeast(0) * 30
         val width = 640
-        val height = 900
+        val height = 900 + extraHeight
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.parseColor("#F4F7F5"))
@@ -666,14 +1043,20 @@ class OnlineTrackingManager(private val context: Context) {
         canvas.drawBitmap(barcodeBitmap, bcLeft, y, null)
         y += barcodeBitmap.height + 24f
 
-        linkInfo.displayUrl?.let { url ->
-            val urlPaint = Paint().apply {
-                color = Color.parseColor("#2563EB")
-                isAntiAlias = true
-                textSize = 14f
-                textAlign = Paint.Align.CENTER
+        val urlPaint = Paint().apply {
+            color = Color.parseColor("#2563EB")
+            isAntiAlias = true
+            textSize = 13f
+            textAlign = Paint.Align.CENTER
+        }
+        linkItems.forEach { (label, url) ->
+            val shortLabel = when {
+                label.contains("GitHub", ignoreCase = true) -> "Web"
+                label.contains("Telegram", ignoreCase = true) -> "Telegram"
+                else -> "Link"
             }
-            val displayShort = if (url.length > 56) url.take(53) + "..." else url
+            val fullLine = "$shortLabel: $url"
+            val displayShort = if (fullLine.length > 62) fullLine.take(59) + "..." else fullLine
             canvas.drawText(displayShort, width / 2f, y, urlPaint)
             y += 22f
         }

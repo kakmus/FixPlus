@@ -41,8 +41,10 @@ import androidx.compose.ui.unit.sp
 import com.example.data.RepairRecord
 import com.example.data.telegram.TelegramBotEngine
 import com.example.data.telegram.TelegramBotPreferences
+import com.example.data.tracking.OnlineTrackingManager
 import com.example.data.tracking.TrackingMode
 import com.example.ui.AppViewModel
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,22 +52,52 @@ import java.util.Locale
 @Composable
 fun OnlineTrackingSettings(viewModel: AppViewModel) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val config by viewModel.onlineTrackingConfig.collectAsState()
+    val backupConfig by viewModel.gitHubBackupConfig.collectAsState()
     val syncUiState by viewModel.trackingSyncUiState.collectAsState()
     val repairs by viewModel.repairs.collectAsState()
     val botUsernameState by TelegramBotEngine.botUsername.collectAsState()
     val cachedBotUsername = botUsernameState?.takeIf { it.isNotBlank() }
         ?: TelegramBotPreferences.getCachedBotUsername(context)
 
-    var repoInput by remember(config.githubRepo) { mutableStateOf(config.githubRepo) }
-    var tokenInput by remember(config.githubToken) { mutableStateOf(config.githubToken) }
-    var branchInput by remember(config.githubBranch) { mutableStateOf(config.githubBranch) }
-    var folderInput by remember(config.docsFolder) { mutableStateOf(config.docsFolder) }
-    var customUrlInput by remember(config.customUrlTemplate) { mutableStateOf(config.customUrlTemplate) }
+    var repoInput by remember { mutableStateOf(config.githubRepo) }
+    var tokenInput by remember { mutableStateOf(config.githubToken) }
+    var branchInput by remember { mutableStateOf(config.githubBranch) }
+    var folderInput by remember { mutableStateOf(config.docsFolder) }
+    var customUrlInput by remember { mutableStateOf(config.customUrlTemplate) }
+
+    LaunchedEffect(config.githubRepo) {
+        if (config.githubRepo.isNotBlank() && config.githubRepo.trim() != repoInput.trim()) {
+            repoInput = config.githubRepo
+        }
+    }
+    LaunchedEffect(config.githubToken) {
+        if (config.githubToken.isNotBlank() && config.githubToken.trim() != tokenInput.trim()) {
+            tokenInput = config.githubToken
+        }
+    }
+    LaunchedEffect(config.githubBranch) {
+        if (config.githubBranch.isNotBlank() && config.githubBranch.trim() != branchInput.trim()) {
+            branchInput = config.githubBranch
+        }
+    }
+    LaunchedEffect(config.docsFolder) {
+        if (config.docsFolder.trim() != folderInput.trim() && folderInput.isNotBlank()) {
+            folderInput = config.docsFolder
+        }
+    }
+    LaunchedEffect(config.customUrlTemplate) {
+        if (config.customUrlTemplate.isNotBlank() && config.customUrlTemplate.trim() != customUrlInput.trim()) {
+            customUrlInput = config.customUrlTemplate
+        }
+    }
 
     var showToken by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }
     var showGuideDialog by remember { mutableStateOf(false) }
+    var isDiagnosing by remember { mutableStateOf(false) }
+    var diagResult by remember { mutableStateOf<OnlineTrackingManager.PortalDiagnosticResult?>(null) }
 
     val sampleRepair = remember(repairs) {
         repairs.firstOrNull() ?: RepairRecord(
@@ -183,14 +215,36 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Text(
-                                text = previewLink.displayUrl ?: "Belum ada URL online aktif (QR berisi kode tiket lokal).",
-                                fontSize = 11.sp,
-                                color = if (previewLink.isOnlineUrl) MaterialTheme.colorScheme.primary else Color.Gray,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("tracking_settings_preview_url")
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("tracking_settings_preview_url"),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Portal Web (GitHub): " + (previewLink.webPortalUrl ?: "Belum aktif (isi Repo & Terbitkan di bagian 2)"),
+                                    fontSize = 10.sp,
+                                    color = if (previewLink.webPortalUrl != null) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Bot Telegram: " + (previewLink.telegramUrl ?: "Belum terdeteksi"),
+                                    fontSize = 10.sp,
+                                    color = if (previewLink.telegramUrl != null) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                previewLink.customUrl?.let { custom ->
+                                    Text(
+                                        text = "Web Kustom: $custom",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                             Image(
                                 bitmap = previewBarcodeBitmap.asImageBitmap(),
                                 contentDescription = "Pratinjau Barcode 1D",
@@ -203,46 +257,52 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         }
                     }
 
-                    if (!previewLink.displayUrl.isNullOrBlank()) {
-                        Row(
+                    val linkItems = previewLink.displayLinkItems()
+                    if (linkItems.isNotEmpty()) {
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("Link Tracking", previewLink.displayUrl))
-                                    Toast.makeText(context, "Link tracking contoh disalin!", Toast.LENGTH_SHORT).show()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("tracking_copy_preview_btn")
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Salin Link", fontSize = 12.sp, maxLines = 1)
-                            }
-
-                            Button(
-                                onClick = {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(previewLink.displayUrl))
-                                        context.startActivity(intent)
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, "Tidak dapat membuka link: ${e.message}", Toast.LENGTH_SHORT).show()
+                            linkItems.forEach { (label, url) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText(label, url))
+                                            Toast.makeText(context, "$label disalin!", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Salin ${if (label.contains("GitHub")) "Web" else if (label.contains("Telegram")) "TG" else "Link"}", fontSize = 11.sp, maxLines = 1)
                                     }
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("tracking_open_preview_btn")
-                            ) {
-                                Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Coba Buka", fontSize = 12.sp, maxLines = 1)
+
+                                    Button(
+                                        onClick = {
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            } catch (e: Exception) {
+                                                Toast.makeText(context, "Tidak dapat membuka link: ${e.message}", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Buka ${if (label.contains("GitHub")) "Portal Web" else if (label.contains("Telegram")) "Telegram" else "Link"}", fontSize = 11.sp, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }
@@ -471,6 +531,33 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         )
                     }
 
+                    OutlinedTextField(
+                        value = repoInput,
+                        onValueChange = {
+                            repoInput = it
+                            diagResult = null
+                            viewModel.updateOnlineTrackingConfig(githubRepo = it)
+                        },
+                        label = { Text("Repository Publik Portal (owner/nama-repo)") },
+                        placeholder = {
+                            Text(
+                                if (config.useBackupGitHubCreds && backupConfig.repository.isNotBlank()) {
+                                    "Kosong = ikut Repo Backup (${backupConfig.repository})"
+                                } else {
+                                    "contoh: tokoservis/tracking-servis"
+                                }
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tracking_github_repo_input"),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(Icons.Default.FolderShared, contentDescription = null, tint = Color(0xFF0284C7))
+                        }
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -478,12 +565,12 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = "Gunakan Token & Repo Backup GitHub",
+                                text = "Gunakan Token PAT dari Backup GitHub",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "Catatan: GitHub Pages gratis butuh repo Public, sedangkan Backup DB disarankan Private.",
+                                text = "Praktis jika Token Backup juga memiliki akses ke repository Portal di atas (Portal tetap butuh repo Public).",
                                 fontSize = 11.sp,
                                 color = Color(0xFFB45309)
                             )
@@ -491,6 +578,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         Switch(
                             checked = config.useBackupGitHubCreds,
                             onCheckedChange = { useBackup ->
+                                diagResult = null
                                 viewModel.updateOnlineTrackingConfig(useBackupGitHubCreds = useBackup)
                             },
                             modifier = Modifier.testTag("tracking_use_backup_creds_switch")
@@ -499,27 +587,10 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
 
                     if (!config.useBackupGitHubCreds) {
                         OutlinedTextField(
-                            value = repoInput,
-                            onValueChange = {
-                                repoInput = it
-                                viewModel.updateOnlineTrackingConfig(githubRepo = it)
-                            },
-                            label = { Text("Repository Publik Portal (owner/nama-repo)") },
-                            placeholder = { Text("contoh: tokoservis/tracking-servis") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("tracking_github_repo_input"),
-                            shape = RoundedCornerShape(12.dp),
-                            singleLine = true,
-                            leadingIcon = {
-                                Icon(Icons.Default.FolderShared, contentDescription = null, tint = Color(0xFF0284C7))
-                            }
-                        )
-
-                        OutlinedTextField(
                             value = tokenInput,
                             onValueChange = {
                                 tokenInput = it
+                                diagResult = null
                                 viewModel.updateOnlineTrackingConfig(githubToken = it)
                             },
                             label = { Text("GitHub Personal Access Token (PAT)") },
@@ -640,6 +711,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
 
                     Button(
                         onClick = {
+                            diagResult = null
                             viewModel.syncOnlineTrackingNow(includePortalHtml = true) { res ->
                                 val msg = if (res.isSuccess) {
                                     "Portal Web & data tracking berhasil diterbitkan ke GitHub!"
@@ -649,7 +721,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                             }
                         },
-                        enabled = !syncUiState.isSyncing,
+                        enabled = !syncUiState.isSyncing && !isDiagnosing,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -664,6 +736,76 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Terbitkan Portal & Sync Sekarang", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            isDiagnosing = true
+                            coroutineScope.launch {
+                                val res = viewModel.diagnoseWebTrackingPortal()
+                                diagResult = res
+                                isDiagnosing = false
+                            }
+                        },
+                        enabled = !syncUiState.isSyncing && !isDiagnosing,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("tracking_diagnose_btn")
+                    ) {
+                        if (isDiagnosing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.HealthAndSafety, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isDiagnosing) "Memeriksa Portal & GitHub Pages..." else "Cek Status Web & Perbaiki Error 404",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    diagResult?.let { diag ->
+                        val diagBg = if (diag.isLiveOk) Color(0xFFF0FDF4) else Color(0xFFFEF2F2)
+                        val diagFg = if (diag.isLiveOk) Color(0xFF15803D) else Color(0xFFB91C1C)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = diagBg,
+                            border = BorderStroke(1.dp, diagFg.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tracking_diagnose_result_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (diag.isLiveOk) Icons.Default.Verified else Icons.Default.WarningAmber,
+                                        contentDescription = null,
+                                        tint = diagFg,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = diag.summary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = diagFg
+                                    )
+                                }
+                                Text(
+                                    text = diag.details,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -777,19 +919,19 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("1. Buat Repository Public di GitHub", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                    Text("1. Buat Repository PUBLIC di GitHub (Penting Anti-404)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
                     Text(
-                        "Masuk ke github.com > New Repository > beri nama (misal: tracking-servis) > pilih Public > centang 'Add a README file'.",
+                        "Masuk ke github.com > New Repository > beri nama (misal: tracking-servis) > WAJIB pilih Public (repo Private menyebabkan Error 404 pada GitHub Pages gratis, jadi pisahkan dari repo Backup DB Private) > centang 'Add a README file'.",
                         fontSize = 12.sp
                     )
-                    Text("2. Aktifkan GitHub Pages", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                    Text("2. Buat PAT Token dengan Izin Contents & Pages", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
                     Text(
-                        "Di repository tersebut, buka Settings > Pages > Build and deployment > Source: 'Deploy from a branch' > pilih Branch 'main' dan Folder '/docs' > Save.",
+                        "Buat Fine-grained Token pada repo tersebut dengan izin 'Contents: Read and write' DAN 'Pages: Read and write' (atau Classic Token scope 'repo'). Dengan izin ini, aplikasi otomatis mengaktifkan GitHub Pages saat Anda menekan 'Terbitkan Portal & Sync Sekarang'.",
                         fontSize = 12.sp
                     )
-                    Text("3. Masukkan PAT Token & Terbitkan", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                    Text("3. Verifikasi Jika Masih Error 404", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
                     Text(
-                        "Buat Fine-grained Token (izin Contents: Read & Write pada repo tersebut), tempel di aplikasi, aktifkan portal, lalu klik 'Terbitkan Portal & Sync Sekarang'.",
+                        "Jika token belum memiliki izin Pages, aktifkan 1x di GitHub Settings > Pages > Source: 'Deploy from a branch' (main / /docs) > Save. GitHub perlu 30-90 detik untuk build pertama kali; gunakan tombol 'Cek Status Web & Perbaiki Error 404' untuk memastikan link sudah HTTP 200 OK.",
                         fontSize = 12.sp
                     )
                 }

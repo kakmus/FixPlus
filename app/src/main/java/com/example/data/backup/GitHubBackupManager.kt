@@ -218,7 +218,12 @@ class GitHubBackupManager(private val context: Context) {
             }
 
             // If repository is completely empty (no branch exists yet), retry without branch field
-            if (putResult.first == 404 && putResult.second.contains("Branch", ignoreCase = true)) {
+            if ((putResult.first == 404 || putResult.first == 422) && (
+                    putResult.second.contains("Branch", ignoreCase = true) ||
+                        putResult.second.contains("Reference", ignoreCase = true) ||
+                        putResult.second.contains("empty", ignoreCase = true)
+                    )
+            ) {
                 putResult = putContent(
                     url = baseContentUrl,
                     token = token,

@@ -870,7 +870,9 @@ class AppViewModel @JvmOverloads constructor(
         } catch (e: Exception) {}
 
         val trackingLink = resolveTrackingLink(repair)
-        val linkDisplay = trackingLink.displayUrl ?: repair.serviceId
+        val linkDisplay = trackingLink.formattedLinksText().ifBlank { repair.serviceId }
+        val webLinkOnly = trackingLink.webPortalUrl ?: trackingLink.customUrl ?: "-"
+        val telegramLinkOnly = trackingLink.telegramUrl ?: "-"
 
         return template
             .replace("{nama}", repair.customerName)
@@ -895,6 +897,8 @@ class AppViewModel @JvmOverloads constructor(
             .replace("{service_id}", repair.serviceId)
             .replace("{link_tracking}", linkDisplay)
             .replace("{tracking_url}", linkDisplay)
+            .replace("{link_web}", webLinkOnly)
+            .replace("{link_telegram}", telegramLinkOnly)
     }
 
     fun resolveTrackingLink(repair: RepairRecord): ResolvedTrackingLink {
@@ -929,7 +933,12 @@ class AppViewModel @JvmOverloads constructor(
         docsFolder: String = _onlineTrackingConfig.value.docsFolder,
         customUrlTemplate: String = _onlineTrackingConfig.value.customUrlTemplate
     ) {
-        val updated = _onlineTrackingConfig.value.copy(
+        val prev = _onlineTrackingConfig.value
+        val targetChanged = useBackupGitHubCreds != prev.useBackupGitHubCreds ||
+            githubRepo.trim() != prev.githubRepo.trim() ||
+            githubBranch.trim() != prev.githubBranch.trim() ||
+            docsFolder.trim() != prev.docsFolder.trim()
+        val updated = prev.copy(
             webPortalEnabled = webPortalEnabled,
             autoSyncOnChange = autoSyncOnChange,
             preferredMode = preferredMode,
@@ -938,10 +947,18 @@ class AppViewModel @JvmOverloads constructor(
             githubRepo = githubRepo,
             githubBranch = githubBranch,
             docsFolder = docsFolder,
-            customUrlTemplate = customUrlTemplate
+            customUrlTemplate = customUrlTemplate,
+            pagesHtmlUrl = if (targetChanged) "" else prev.pagesHtmlUrl,
+            portalPublishedAt = if (targetChanged) 0L else prev.portalPublishedAt
         )
         _onlineTrackingConfig.value = updated
         onlineTrackingManager.saveConfig(updated)
+    }
+
+    suspend fun diagnoseWebTrackingPortal(): OnlineTrackingManager.PortalDiagnosticResult {
+        val res = onlineTrackingManager.diagnoseWebPortal()
+        _onlineTrackingConfig.value = onlineTrackingManager.loadConfig()
+        return res
     }
 
     fun syncOnlineTrackingNow(

@@ -10,8 +10,9 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 - **Tracking Servis Online dengan QR Code & Barcode**:
   - Pembuatan **QR Code** (mengarah ke Portal Web Tracking Online / Bot Telegram Deep-Link / URL Kustom) dan **Barcode 1D Code-128** (`SRV-...`) pada detail tiket servis, kartu tracking siap bagikan, dan struk tanda terima/nota digital.
   - **Portal Web Tracking Online (GitHub Pages)**: Publikasi otomatis portal web responsif & feed `tickets.json` tersanitasi setiap kali status servis berubah, lengkap dengan lini masa progres, biaya, DP/sisa, estimasi selesai, garansi, dan tombol WhatsApp/Telegram toko.
+  - **Tampilan Ganda Portal Web GitHub & Bot Telegram**: Link **Portal Web (GitHub Pages)** dan **Bot Telegram** kini sama-sama dicantumkan pada detail tiket, struk digital/cetak, kartu QR, pratinjau Pengaturan Tracking Online, pesan WhatsApp (`{link_tracking}`, `{link_web}`, `{link_telegram}`), serta balasan/notifikasi Bot Telegram.
   - **Telegram Deep-Link Tracking**: Scan QR berformat `t.me/<bot>?start=<kode>` langsung menampilkan status perbaikan di Telegram sekaligus mendaftarkan notifikasi pembaruan status.
-  - Placeholder `{kode_servis}` & `{link_tracking}` di editor WhatsApp, pencarian kode tiket `SRV-` di daftar servis, serta tab pengaturan **`Tracking Online`** untuk konfigurasi mode dan publikasi portal.
+  - Pencarian kode tiket `SRV-` di daftar servis serta tab pengaturan **`Tracking Online`** untuk konfigurasi mode dan publikasi portal.
 - **Aturan Dokumentasi Proyek**: Menambahkan panduan wajib pencatatan pekerjaan selesai (`WORK_LOG.md`) dan pembaruan log fitur (`CHANGELOG.md`) di `PROJECT_RULES.md`.
 - **Sparepart Dari Toko Lain di Data Servis**: Dukungan menambah sparepart eksternal/toko lain lengkap dengan **harga beli**, **harga jual**, dan **jumlah (qty)** pada data servis dan rincian checkout tanpa memotong stok inventaris toko.
 - **Transaksi Servis & Pelanggan Fleksibel**:
@@ -25,6 +26,11 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 - **Mode Pembayaran Servis di Kasir**: Saat membayar transaksi dari menu Servis (`pendingRepair`), katalog sparepart (beserta bar pencarian/urutan dan tombol keranjang kosong) disembunyikan dan rincian biaya servis langsung ditampilkan secara terbuka agar kasir fokus pada tagihan servis.
 
 ### Diperbaiki
+- **Portal Web Tracking GitHub Pages (Error 404 & Repository Baru)**:
+  - Menjaga kolom **Repository Publik Portal** tetap tampil dan tersimpan walaupun opsi gunakan Token PAT dari Backup GitHub diaktifkan, serta mencegah reset input teks saat mengganti ke repository baru.
+  - Mendukung publikasi otomatis ke **repository baru** (termasuk repo baru yang masih kosong, branch default non-`main`, dan pengunggahan otomatis `index.html` + `.nojekyll` apabila belum ada di repo baru).
+  - Mengaktifkan dan menyelaraskan konfigurasi **GitHub Pages** secara otomatis melalui GitHub Pages REST API saat menerbitkan portal, termasuk menyimpan `html_url` resmi dari GitHub dan validasi repository Private vs Public.
+  - Menambahkan tombol **`Cek Status Web & Perbaiki Error 404`** di pengaturan **`Tracking Online`** untuk mendeteksi penyebab 404, mengaktifkan Pages bila belum aktif, dan memverifikasi status live HTTP 200 OK pada `index.html` maupun `tickets.json`.
 - **Checkout Kasir dari Servis Selesai**:
   - Mengatasi bug perhitungan ganda sparepart toko lain dari data servis yang memicu pesan error `"Kurang bayar Rp ..."`.
   - Memvalidasi `customerId` dan `repairRecordId` (termasuk ID `0` atau pelanggan `Umum` / terhapus) untuk mencegah error `SQLiteConstraintException: FOREIGN KEY constraint failed`.

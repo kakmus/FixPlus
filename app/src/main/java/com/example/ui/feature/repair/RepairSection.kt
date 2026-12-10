@@ -2285,15 +2285,42 @@ fun RepairDetailDialog(
                                 contentScale = ContentScale.Fit
                             )
 
-                            trackingLink.displayUrl?.let { url ->
-                                Text(
-                                    text = url,
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
+                            val activeLinks = trackingLink.displayLinkItems()
+                            if (activeLinks.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
+                                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                        .padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    activeLinks.forEach { (label, url) ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    clipboard.setPrimaryClip(ClipData.newPlainText(label, url))
+                                                    Toast.makeText(context, "$label disalin!", Toast.LENGTH_SHORT).show()
+                                                }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF475569)
+                                            )
+                                            Text(
+                                                text = url,
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             Row(
@@ -2303,9 +2330,9 @@ fun RepairDetailDialog(
                                 OutlinedButton(
                                     onClick = {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        val copyVal = trackingLink.displayUrl ?: repair.serviceId
+                                        val copyVal = trackingLink.formattedLinksText().ifBlank { repair.serviceId }
                                         clipboard.setPrimaryClip(ClipData.newPlainText("Tracking Servis", copyVal))
-                                        Toast.makeText(context, "Link/kode tracking disalin!", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Semua link tracking disalin!", Toast.LENGTH_SHORT).show()
                                     },
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
@@ -2322,7 +2349,8 @@ fun RepairDetailDialog(
                                 OutlinedButton(
                                     onClick = {
                                         val cardBmp = viewModel.generateTrackingCardBitmap(repair)
-                                        shareTrackingCardAsImage(context, repair, cardBmp, trackingLink.displayUrl)
+                                        val sharedText = trackingLink.formattedLinksText().ifBlank { null }
+                                        shareTrackingCardAsImage(context, repair, cardBmp, sharedText)
                                     },
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
@@ -2516,7 +2544,9 @@ fun WhatsAppEditorDialog(
         } catch (e: Exception) {}
 
         val trackingLink = viewModel.resolveTrackingLink(tempRepair)
-        val linkDisplay = trackingLink.displayUrl ?: tempRepair.serviceId
+        val linkDisplay = trackingLink.formattedLinksText().ifBlank { tempRepair.serviceId }
+        val webLinkOnly = trackingLink.webPortalUrl ?: trackingLink.customUrl ?: "-"
+        val telegramLinkOnly = trackingLink.telegramUrl ?: "-"
 
         finalMessageText = templateText
             .replace("{nama}", tempRepair.customerName)
@@ -2541,6 +2571,8 @@ fun WhatsAppEditorDialog(
             .replace("{service_id}", tempRepair.serviceId)
             .replace("{link_tracking}", linkDisplay)
             .replace("{tracking_url}", linkDisplay)
+            .replace("{link_web}", webLinkOnly)
+            .replace("{link_telegram}", telegramLinkOnly)
     }
 
     AlertDialog(
@@ -2717,13 +2749,15 @@ fun WhatsAppEditorDialog(
                                         Text("{kerusakan} : Deskripsi Kerusakan", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{status} : Status Servis", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{kode_servis} : Kode Tiket SRV", fontSize = 9.sp, color = Color.DarkGray)
+                                        Text("{link_web} : Portal Web GitHub", fontSize = 9.sp, color = Color.DarkGray)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("{diagnosa} : Hasil Diagnosa", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{biaya_jasa} : Biaya Jasa", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{total} : Estimasi Total", fontSize = 9.sp, color = Color.DarkGray)
                                         Text("{suku_cadang} : List Sparepart", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{link_tracking} : Link Tracking", fontSize = 9.sp, color = Color.DarkGray)
+                                        Text("{link_tracking} : Semua Link", fontSize = 9.sp, color = Color.DarkGray)
+                                        Text("{link_telegram} : Bot Telegram", fontSize = 9.sp, color = Color.DarkGray)
                                     }
                                 }
                             }
@@ -3032,10 +3066,16 @@ fun generateRepairReceiptBitmap(
     canvas.drawText(scanHint, (width - italicPaint.measureText(scanHint)) / 2, y, italicPaint)
     y += 22f
 
-    trackingLink.displayUrl?.let { url ->
-        val trimmedUrl = if (url.length > 56) url.take(53) + "..." else url
+    trackingLink.displayLinkItems().forEach { (label, url) ->
+        val prefix = when {
+            label.contains("GitHub", ignoreCase = true) -> "Web: "
+            label.contains("Telegram", ignoreCase = true) -> "TG: "
+            else -> ""
+        }
+        val combined = "$prefix$url"
+        val trimmedUrl = if (combined.length > 58) combined.take(55) + "..." else combined
         canvas.drawText(trimmedUrl, (width - smallUrlPaint.measureText(trimmedUrl)) / 2, y, smallUrlPaint)
-        y += 22f
+        y += 20f
     }
 
     canvas.drawBitmap(barcodeBitmap, (width - barcodeWidth) / 2f, y, null)
@@ -3201,8 +3241,9 @@ fun getFormattedRepairReceiptText(repair: RepairRecord, mode: String, viewModel:
             sb.append("Garansi servis $warrantyDays hari.")
         }
     }
-    if (!trackingLink.displayUrl.isNullOrBlank()) {
-        sb.append("\n\nCek Status Servis Online:\n${trackingLink.displayUrl}")
+    val linksText = trackingLink.formattedLinksText()
+    if (linksText.isNotBlank()) {
+        sb.append("\n\nCek Status Servis Online:\n$linksText")
     }
     sb.append("\n========================================\n")
     return sb.toString()
@@ -3416,17 +3457,32 @@ fun RepairReceiptDialog(
                     color = Color.DarkGray,
                     textAlign = TextAlign.Center
                 )
-                trackingLink.displayUrl?.let { url ->
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = url,
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("receipt_tracking_url")
-                    )
+                val receiptLinks = trackingLink.displayLinkItems()
+                if (receiptLinks.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("receipt_tracking_url"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        receiptLinks.forEach { (label, url) ->
+                            val shortPrefix = when {
+                                label.contains("GitHub", ignoreCase = true) -> "Portal Web: "
+                                label.contains("Telegram", ignoreCase = true) -> "Telegram: "
+                                else -> ""
+                            }
+                            Text(
+                                text = "$shortPrefix$url",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Image(

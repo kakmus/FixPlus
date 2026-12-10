@@ -7,6 +7,7 @@ import com.example.data.ServiceProduct
 import com.example.data.SparePart
 import com.example.data.ai.GroqApiClient
 import com.example.data.ai.GroqChatTurn
+import com.example.data.tracking.OnlineTrackingManager
 import com.example.domain.model.RepairStatus
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -310,6 +311,16 @@ class TelegramCustomerResponder(
             ""
         }
 
+        val webPortalUrl = OnlineTrackingManager(appCtx).resolveTrackingLink(r).let {
+            it.webPortalUrl ?: it.customUrl
+        }
+        val webLine = if (!webPortalUrl.isNullOrBlank()) {
+            val escUrl = TelegramBotApiClient.escapeHtml(webPortalUrl)
+            "\n• <b>Portal Web:</b> <a href=\"$escUrl\">$escUrl</a>"
+        } else {
+            ""
+        }
+
         return """
             <b>Kode Tiket:</b> <code>${TelegramBotApiClient.escapeHtml(r.serviceId)}</code> (#${r.id})
             • <b>Perangkat:</b> ${TelegramBotApiClient.escapeHtml(r.deviceModel)}
@@ -319,7 +330,7 @@ class TelegramCustomerResponder(
               <i>$statusHint</i>
             • <b>Biaya:</b> $displayCost$dpInfo
             • <b>Estimasi Pengerjaan:</b> ${TelegramBotApiClient.escapeHtml(etaText)}$warrantyText
-            • <b>Update Terakhir:</b> $updatedStr
+            • <b>Update Terakhir:</b> $updatedStr$webLine
         """.trimIndent()
     }
 
@@ -594,13 +605,23 @@ class TelegramCustomerResponder(
             ""
         }
 
+        val webPortalUrl = OnlineTrackingManager(appCtx).resolveTrackingLink(repair).let {
+            it.webPortalUrl ?: it.customUrl
+        }
+        val webLine = if (!webPortalUrl.isNullOrBlank()) {
+            val escUrl = TelegramBotApiClient.escapeHtml(webPortalUrl)
+            "\n• <b>Portal Web:</b> <a href=\"$escUrl\">$escUrl</a>"
+        } else {
+            ""
+        }
+
         return """
             🔔 <b>Update Status Servis — ${TelegramBotApiClient.escapeHtml(shop.name)}</b>
 
             • <b>Kode Tiket:</b> <code>${TelegramBotApiClient.escapeHtml(repair.serviceId)}</code>
             • <b>Perangkat:</b> ${TelegramBotApiClient.escapeHtml(repair.deviceModel)}
             • <b>Status Terbaru:</b> $emoji <b>${TelegramBotApiClient.escapeHtml(repair.status.label)}</b>
-              <i>$hint</i>$totalText
+              <i>$hint</i>$totalText$webLine
 
             Info lebih lanjut hubungi WA/Telp: <b>${TelegramBotApiClient.escapeHtml(shop.phone)}</b>
         """.trimIndent()
