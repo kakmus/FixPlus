@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "954636031646",
+    "project_id": "fixplus-fff42",
+    "storage_bucket": "fixplus-fff42.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:954636031646:android:e2a2d0da706dc8cdf20d8f",
+        "android_client_info": {
+          "package_name": "com.aistudio.servishp.gskdw"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCTbV2BzgHmoHG3CnSDT6ygm8FzTN04g8Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
