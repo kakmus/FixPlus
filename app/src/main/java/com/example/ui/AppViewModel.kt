@@ -85,6 +85,19 @@ class AppViewModel @JvmOverloads constructor(
     val trackingSyncUiState: StateFlow<TrackingSyncUiState> = _trackingSyncUiState.asStateFlow()
     private var trackingAutoSyncJob: Job? = null
 
+    // === Firebase Multi-Device Cloud Realtime Sync ===
+    val firestoreSyncManager = com.example.data.sync.FirestoreSyncManager(
+        application,
+        AppDatabase.getDatabase(application).appDao()
+    )
+    val cloudSyncUiState: StateFlow<com.example.data.sync.CloudSyncUiState> = firestoreSyncManager.syncUiState
+
+    fun triggerManualCloudSync() {
+        viewModelScope.launch {
+            firestoreSyncManager.syncAllNow()
+        }
+    }
+
     // === GitHub Auto Backup Manager & State (2-Minute Debounce) ===
     val gitHubBackupManager = GitHubBackupManager(application)
     private val _gitHubBackupConfig = MutableStateFlow(gitHubBackupManager.loadConfig())
@@ -235,6 +248,9 @@ class AppViewModel @JvmOverloads constructor(
 
             // Pasang observer perubahan Room setelah inisialisasi awal selesai
             attachDatabaseAutoBackupObserver()
+
+            // Mulai sinkronisasi realtime multi-device Firebase Firestore
+            firestoreSyncManager.startRealtimeSync()
         }
     }
 
@@ -312,13 +328,16 @@ class AppViewModel @JvmOverloads constructor(
                 status = status,
                 notes = notes
             )
-            repository.insertPreOrder(order)
+            val newId = repository.insertPreOrder(order)
+            val savedOrder = order.copy(id = if (order.id > 0) order.id else newId.toInt())
+            firestoreSyncManager.pushPreOrder(savedOrder)
         }
     }
 
     fun deletePreOrder(order: PreOrder) {
         viewModelScope.launch {
             repository.deletePreOrder(order)
+            firestoreSyncManager.deleteFromCloud("pre_orders", "po_${order.createdAt}")
         }
     }
 
@@ -347,13 +366,16 @@ class AppViewModel @JvmOverloads constructor(
                 status = status,
                 notes = notes
             )
-            repository.insertRequestedItem(item)
+            val newId = repository.insertRequestedItem(item)
+            val savedItem = item.copy(id = if (item.id > 0) item.id else newId.toInt())
+            firestoreSyncManager.pushRequestedItem(savedItem)
         }
     }
 
     fun deleteRequestedItem(item: RequestedItem) {
         viewModelScope.launch {
             repository.deleteRequestedItem(item)
+            firestoreSyncManager.deleteFromCloud("requested_items", "req_${item.createdAt}")
         }
     }
 
@@ -367,7 +389,9 @@ class AppViewModel @JvmOverloads constructor(
                 address = address,
                 loyaltyPoints = loyaltyPoints
             )
-            repository.insertCustomer(customer)
+            val newId = repository.insertCustomer(customer)
+            val savedCustomer = customer.copy(id = if (customer.id > 0) customer.id else newId.toInt())
+            firestoreSyncManager.pushCustomer(savedCustomer)
         }
     }
 
@@ -376,12 +400,19 @@ class AppViewModel @JvmOverloads constructor(
             name = name,
             phone = phone
         )
-        return repository.insertCustomer(customer).toInt()
+        val newId = repository.insertCustomer(customer).toInt()
+        val savedCustomer = customer.copy(id = newId)
+        firestoreSyncManager.pushCustomer(savedCustomer)
+        return newId
     }
 
     fun deleteCustomer(customer: Customer) {
         viewModelScope.launch {
             repository.deleteCustomer(customer)
+            val cleanKey = customer.phone.filter { it.isDigit() }.ifBlank {
+                customer.name.lowercase().trim().replace("\\s+".toRegex(), "_")
+            }
+            firestoreSyncManager.deleteFromCloud("customers", "cust_$cleanKey")
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_PELANGGAN",
@@ -400,13 +431,17 @@ class AppViewModel @JvmOverloads constructor(
                 phone = phone,
                 isAvailable = isAvailable
             )
-            repository.insertTechnician(tech)
+            val newId = repository.insertTechnician(tech)
+            val savedTech = tech.copy(id = if (tech.id > 0) tech.id else newId.toInt())
+            firestoreSyncManager.pushTechnician(savedTech)
         }
     }
 
     fun deleteTechnician(tech: Technician) {
         viewModelScope.launch {
             repository.deleteTechnician(tech)
+            val cleanName = tech.name.lowercase().trim().replace("\\s+".toRegex(), "_")
+            firestoreSyncManager.deleteFromCloud("technicians", "tech_$cleanName")
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_TEKNISI",
@@ -438,7 +473,9 @@ class AppViewModel @JvmOverloads constructor(
                 isShoppingSelected = existing?.isShoppingSelected ?: isShoppingSelected,
                 shoppingIgnoredUntil = existing?.shoppingIgnoredUntil ?: shoppingIgnoredUntil
             )
-            repository.insertSparePart(part)
+            val newId = repository.insertSparePart(part)
+            val savedPart = part.copy(id = if (part.id > 0) part.id else newId.toInt())
+            firestoreSyncManager.pushSparePart(savedPart)
         }
     }
 
@@ -446,6 +483,7 @@ class AppViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val updated = part.copy(isShoppingSelected = !part.isShoppingSelected)
             repository.insertSparePart(updated)
+            firestoreSyncManager.pushSparePart(updated)
         }
     }
 
@@ -461,6 +499,7 @@ class AppViewModel @JvmOverloads constructor(
                 isShoppingSelected = if (ignoredUntil > 0) false else part.isShoppingSelected
             )
             repository.insertSparePart(updated)
+            firestoreSyncManager.pushSparePart(updated)
         }
     }
 
@@ -469,7 +508,9 @@ class AppViewModel @JvmOverloads constructor(
             val parts = repository.allSpareParts.first()
             parts.forEach { part ->
                 if (part.isShoppingSelected) {
-                    repository.insertSparePart(part.copy(isShoppingSelected = false))
+                    val updated = part.copy(isShoppingSelected = false)
+                    repository.insertSparePart(updated)
+                    firestoreSyncManager.pushSparePart(updated)
                 }
             }
         }
@@ -478,6 +519,8 @@ class AppViewModel @JvmOverloads constructor(
     fun deleteSparePart(part: SparePart) {
         viewModelScope.launch {
             repository.deleteSparePart(part)
+            val cleanKey = part.sku.ifBlank { part.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
+            firestoreSyncManager.deleteFromCloud("spare_parts", "part_$cleanKey")
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_SPAREPART",
@@ -546,6 +589,7 @@ class AppViewModel @JvmOverloads constructor(
             val newId = repository.insertRepairRecord(repair)
             val resolvedId = if (repair.id > 0) repair.id else newId.toInt()
             val savedRepair = repair.copy(id = resolvedId)
+            firestoreSyncManager.pushRepair(savedRepair)
             val appCtx = getApplication<Application>()
 
             if (status == RepairStatus.SELESAI && currentRepair?.status != RepairStatus.SELESAI) {
@@ -622,6 +666,7 @@ class AppViewModel @JvmOverloads constructor(
         
         val newId = repository.insertRepairRecord(repair)
         val savedRepair = repair.copy(id = if (repair.id > 0) repair.id else newId.toInt())
+        firestoreSyncManager.pushRepair(savedRepair)
         if (currentRepair != null && currentRepair.status != status) {
             TelegramBotEngine.notifyRepairStatusUpdateIfSubscribed(getApplication(), savedRepair)
         }
@@ -631,6 +676,8 @@ class AppViewModel @JvmOverloads constructor(
     fun deleteRepair(repair: RepairRecord) {
         viewModelScope.launch {
             repository.deleteRepairRecord(repair)
+            val docId = repair.serviceId.ifBlank { "SRV-${repair.createdAt / 1000}" }
+            firestoreSyncManager.deleteFromCloud("repairs", docId)
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_REPAIR",
@@ -707,6 +754,12 @@ class AppViewModel @JvmOverloads constructor(
                     updatedCustomer = updatedCustomer,
                     updatedRepair = updatedRepair
                 )
+                firestoreSyncManager.pushTransaction(updated)
+                updatedCustomer?.let { firestoreSyncManager.pushCustomer(it) }
+                updatedRepair?.let { firestoreSyncManager.pushRepair(it) }
+                restoreStockList.forEach { (partId, _) ->
+                    repository.getSparePartById(partId)?.let { firestoreSyncManager.pushSparePart(it) }
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -716,6 +769,7 @@ class AppViewModel @JvmOverloads constructor(
     fun updateTransaction(transaction: Transaction) {
         viewModelScope.launch {
             repository.insertTransaction(transaction)
+            firestoreSyncManager.pushTransaction(transaction)
             try {
                 repository.insertAuditLog(
                     AuditLog(
@@ -751,7 +805,7 @@ class AppViewModel @JvmOverloads constructor(
         createdBy: String? = null
     ): Transaction {
         val resolvedCreator = createdBy ?: if (currentUser.value?.role == "Admin") "Admin" else "Karyawan"
-        return checkoutUseCase.execute(
+        val tx = checkoutUseCase.execute(
             repairRecordId = repairRecordId,
             customerId = customerId,
             customerName = customerName,
@@ -770,6 +824,17 @@ class AppViewModel @JvmOverloads constructor(
             cartItems = cartItems,
             createdBy = resolvedCreator
         )
+        firestoreSyncManager.pushTransaction(tx)
+        if (repairRecordId != null && repairRecordId > 0) {
+            repository.getRepairById(repairRecordId)?.let { firestoreSyncManager.pushRepair(it) }
+        }
+        if (customerId != null && customerId > 0) {
+            repository.getCustomerById(customerId)?.let { firestoreSyncManager.pushCustomer(it) }
+        }
+        cartItems.forEach { (partId, _) ->
+            repository.getSparePartById(partId)?.let { firestoreSyncManager.pushSparePart(it) }
+        }
+        return tx
     }
 
     // === Seed Sample Data ===
@@ -2108,6 +2173,7 @@ class AppViewModel @JvmOverloads constructor(
 
     override fun onCleared() {
         super.onCleared()
+        firestoreSyncManager.stopRealtimeSync()
         trackingAutoSyncJob?.cancel()
         autoBackupDebounceJob?.cancel()
         dbInvalidationObserver?.let { obs ->

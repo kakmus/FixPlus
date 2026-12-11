@@ -57,6 +57,9 @@ class NotesRemindersViewModel(
     private val aiPrefs = application.getSharedPreferences(AI_PREFS, Context.MODE_PRIVATE)
     private val groqClient = GroqApiClient()
     private val dbContextBuilder = DatabaseAiContextBuilder(repository)
+    private val firestoreSyncManager by lazy {
+        com.example.data.sync.FirestoreSyncManager(application, AppDatabase.getDatabase(application).appDao())
+    }
     private val geminiModel by lazy {
         Firebase.ai.generativeModel(modelName = "gemini-3.8-flash")
     }
@@ -107,6 +110,7 @@ class NotesRemindersViewModel(
             val savedId = repository.insertNoteReminder(entity).toInt()
             val resolvedId = if (entity.id > 0) entity.id else savedId
             val savedEntity = entity.copy(id = resolvedId)
+            firestoreSyncManager.pushNoteReminder(savedEntity)
 
             val ctx = getApplication<Application>()
             if (savedEntity.isReminder && !savedEntity.isCompleted && savedEntity.reminderAt != null) {
@@ -140,6 +144,7 @@ class NotesRemindersViewModel(
             )
             val ctx = getApplication<Application>()
             val updated = note.copy(isCompleted = newCompleted, completedAt = if (newCompleted) now else null)
+            firestoreSyncManager.pushNoteReminder(updated)
             if (newCompleted) {
                 ReminderScheduler.cancel(ctx, note.id)
                 if (ReminderAlarmEngine.activeAlarm.value?.noteId == note.id) {
@@ -160,12 +165,12 @@ class NotesRemindersViewModel(
 
     fun togglePinned(note: NoteReminder) {
         viewModelScope.launch(Dispatchers.IO) {
-            repository.insertNoteReminder(
-                note.copy(
-                    isPinned = !note.isPinned,
-                    updatedAt = System.currentTimeMillis()
-                )
+            val updated = note.copy(
+                isPinned = !note.isPinned,
+                updatedAt = System.currentTimeMillis()
             )
+            repository.insertNoteReminder(updated)
+            firestoreSyncManager.pushNoteReminder(updated)
         }
     }
 
@@ -173,6 +178,7 @@ class NotesRemindersViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
             repository.deleteNoteReminder(note)
+            firestoreSyncManager.deleteFromCloud("note_reminders", "note_${note.createdAt}")
             ReminderScheduler.cancel(ctx, note.id)
             if (ReminderAlarmEngine.activeAlarm.value?.noteId == note.id) {
                 ReminderAlarmService.stopAlarm(ctx)

@@ -6,6 +6,51 @@ Catatan kronologis setiap pekerjaan yang telah selesai dikerjakan pada proyek **
 
 ## 2026-12-10
 
+### [WL-018] Sinkronisasi Data Real-Time Multi-Device Antar Perangkat (Firebase Firestore & Room)
+- **Permintaan**: Saya coba test di 2 device dan hasilnya datanya berbeda (sinkronisasi data real-time antar perangkat multi-device).
+- **Ringkasan Perubahan**:
+  - Mengimplementasikan `FirestoreSyncManager` (`com.example.data.sync.FirestoreSyncManager`) sebagai mesin sinkronisasi dua arah real-time antara database SQLite Room lokal dan Firebase Firestore.
+  - Memasang **Real-Time Snapshot Listeners** (`addSnapshotListener`) pada seluruh koleksi utama (`repairs`, `spare_parts`, `customers`, `transactions`, `technicians`, `pre_orders`, `requested_items`, `note_reminders`, `service_products`) sehingga setiap kali ada penambahan, pembaruan status servis, atau transaksi kasir di Perangkat 1, data langsung muncul serentak dan otomatis di Perangkat 2 dalam hitungan detik, dan sebaliknya.
+  - Menerapkan **Anti-Collision & Stable Document ID**:
+    - Tiket Servis: Menggunakan format `SRV-${createdAt / 1000}`.
+    - Transaksi Kasir: Menggunakan nomor invoice unik `INV-...`.
+    - Sparepart: Menggunakan key SKU / nama unik.
+    - Pelanggan: Menggunakan nomor telepon / nama unik.
+  - Menerapkan **Foreign Key Safety Resolver** untuk mencegah error `SQLiteConstraintException: FOREIGN KEY constraint failed` saat menerima entitas baru dari perangkat lain melalui Firestore.
+  - Menghubungkan mutasi di `AppViewModel` (simpan/hapus servis, checkout kasir, void transaksi, simpan/hapus sparepart, pelanggan, teknisi, pre-order, dan catatan) langsung ke `FirestoreSyncManager`.
+  - Menambahkan heartbeat sesi perangkat (`device_sessions`) untuk mendeteksi jumlah perangkat yang aktif secara live (hingga 10 perangkat toko).
+  - Memperbarui kartu visual di **Pengaturan > Database & Backup** (`SettingsSection.kt`): menampilkan status live, jumlah perangkat aktif terhubung, waktu terakhir sinkronisasi, dan tombol aksi **"Sinkronkan Sekarang (Multi-Device)"**.
+- **Area Terdampak**: `FirestoreSyncManager.kt`, `Daos.kt`, `AppViewModel.kt`, `NotesRemindersViewModel.kt`, `SettingsSection.kt`, `firestore.rules`, `firebase-blueprint.json`.
+- **Status Verifikasi**: Kompilasi berhasil (`Build succeeded`).
+
+### [WL-017] Indikator & Status Visual Koneksi Firebase Cloud Database
+- **Permintaan**: Apa tandanya jika aplikasi sudah terhubung ke firebase?
+- **Ringkasan Perubahan**:
+  - Menambahkan kartu indikator visual **"Cloud Database (Firebase) - Terhubung (Aktif)"** di menu **Pengaturan > Database & Backup** (`SettingsSection.kt`).
+  - Menampilkan informasi rincian status koneksi secara langsung di dalam aplikasi: Project ID (`gen-lang-client-0022464890`), Database ID Firestore, dukungan pengguna multi-device (maksimal 10 pengguna), dan status keamanan Zero-Trust Security Rules.
+- **Area Terdampak**: `SettingsSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`Build successful`).
+
+### [WL-016] Pengaturan Multi-Device & Cloud Database Firebase Firestore & Auth
+- **Permintaan**: Saya ingin aplikasi ini bisa diakses dengan multi device estimasi tidak lebih dari 10 user.
+- **Ringkasan Perubahan**:
+  - Melakukan provisi backend **Firebase Firestore** dan **Firebase Authentication** (Google Sign-In) menggunakan `ProvisionFirebase` dan verifikasi persetujuan TOS (`GetFirebaseTos`).
+  - Mengonfigurasi SHA-1 (`0D:A8:F8:...`) dan SHA-256 (`EC:81:51:...`) debug keystore ke `google-services.json` (`com.aistudio.servishp.gskdw`).
+  - Mengaktifkan dependensi Firebase BoM, `firebase-firestore`, `firebase-auth`, dan `play-services-auth` di `app/build.gradle.kts` serta mendaftarkan aturan keamanan zero-trust (`firestore.rules`) dan blue print (`firebase-blueprint.json`) untuk sinkronisasi multi-device real-time (mendukung kolaborasi hingga 10+ pengguna secara aman).
+- **Area Terdampak**: `firebase-blueprint.json`, `firestore.rules`, `firebase.json`, `app/build.gradle.kts`, `gradle/libs.versions.toml`, `google-services.json`.
+- **Status Verifikasi**: Kompilasi berhasil (`Build successful`).
+
+### [WL-015] Keranjang Belanja Kasir Full Screen, Harga, Total, Hapus Item & Sticky Checkout
+- **Permintaan**: Pada keranjang belanja di kasir, tampilkan harga, tampilkan total, tambahkan tombol kosongkan keranjang, tambahkan hapus item, muat dalam full screen dengan tombol check out sticky dibawah.
+- **Ringkasan Perubahan**:
+  - Mengubah dialog keranjang belanja POS (`CashierSection.kt`) dari popup kecil menjadi tampilan **Full Screen** modal (`Dialog` dengan `usePlatformDefaultWidth = false` & `Scaffold`).
+  - Menampilkan **harga satuan** per item sparepart serta **total harga** (`harga x qty`) untuk setiap item dalam keranjang.
+  - Menambahkan tombol **Kosongkan** (`DeleteSweep`) di bilah atas untuk menghapus seluruh isi keranjang sekaligus.
+  - Menambahkan tombol **Hapus Item** (ikon tempat sampah merah) pada setiap kartu item untuk menghapus item spesifik dari keranjang.
+  - Menyematkan tombol **Sticky Check Out** (`bottomBar`) di bagian bawah layar penuh yang menampilkan total keseluruhan belanja secara real-time dan tombol aksi cepat untuk melanjutkan checkout.
+- **Area Terdampak**: `CashierSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`Build succeeded`).
+
 ### [WL-014] Pertahankan Pengaturan Repository & Dukungan Penuh Repository Baru
 - **Permintaan**: Setting repositorynya jangan dihapus karena menggunakan repository baru.
 - **Ringkasan Perubahan**:

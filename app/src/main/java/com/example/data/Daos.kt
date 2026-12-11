@@ -10,8 +10,17 @@ interface AppDao {
     @Query("SELECT * FROM customers ORDER BY name ASC")
     fun getAllCustomers(): Flow<List<Customer>>
 
+    @Query("SELECT * FROM customers ORDER BY name ASC")
+    suspend fun getAllCustomersList(): List<Customer>
+
     @Query("SELECT * FROM customers WHERE id = :id")
     suspend fun getCustomerById(id: Int): Customer?
+
+    @Query("SELECT * FROM customers WHERE phone = :phone AND phone != '' LIMIT 1")
+    suspend fun getCustomerByPhone(phone: String): Customer?
+
+    @Query("SELECT * FROM customers WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun getCustomerByName(name: String): Customer?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCustomer(customer: Customer): Long
@@ -26,6 +35,12 @@ interface AppDao {
     @Query("SELECT * FROM technicians ORDER BY name ASC")
     fun getAllTechnicians(): Flow<List<Technician>>
 
+    @Query("SELECT * FROM technicians ORDER BY name ASC")
+    suspend fun getAllTechniciansList(): List<Technician>
+
+    @Query("SELECT * FROM technicians WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun getTechnicianByName(name: String): Technician?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTechnician(technician: Technician): Long
 
@@ -36,11 +51,20 @@ interface AppDao {
     @Query("SELECT * FROM spare_parts ORDER BY name ASC")
     fun getAllSpareParts(): Flow<List<SparePart>>
 
+    @Query("SELECT * FROM spare_parts ORDER BY name ASC")
+    suspend fun getAllSparePartsList(): List<SparePart>
+
     @Query("SELECT * FROM spare_parts WHERE stock <= minStock")
     fun getLowStockSpareParts(): Flow<List<SparePart>>
 
     @Query("SELECT * FROM spare_parts WHERE id = :id")
     suspend fun getSparePartById(id: Int): SparePart?
+
+    @Query("SELECT * FROM spare_parts WHERE sku = :sku AND sku != '' LIMIT 1")
+    suspend fun getSparePartBySku(sku: String): SparePart?
+
+    @Query("SELECT * FROM spare_parts WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun getSparePartByName(name: String): SparePart?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSparePart(part: SparePart): Long
@@ -58,8 +82,14 @@ interface AppDao {
     @Query("SELECT * FROM repair_records ORDER BY updatedAt DESC")
     fun getAllRepairs(): Flow<List<RepairRecord>>
 
+    @Query("SELECT * FROM repair_records ORDER BY updatedAt DESC")
+    suspend fun getAllRepairsList(): List<RepairRecord>
+
     @Query("SELECT * FROM repair_records WHERE id = :id")
     suspend fun getRepairById(id: Int): RepairRecord?
+
+    @Query("SELECT * FROM repair_records WHERE createdAt = :createdAt LIMIT 1")
+    suspend fun getRepairByCreatedAt(createdAt: Long): RepairRecord?
 
     @Query("SELECT * FROM repair_records WHERE status = :status ORDER BY updatedAt DESC")
     fun getRepairsByStatus(status: RepairStatus): Flow<List<RepairRecord>>
@@ -73,6 +103,12 @@ interface AppDao {
     // === TRANSACTIONS ===
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
     fun getAllTransactions(): Flow<List<Transaction>>
+
+    @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
+    suspend fun getAllTransactionsList(): List<Transaction>
+
+    @Query("SELECT * FROM transactions WHERE invoiceNumber = :invoiceNumber LIMIT 1")
+    suspend fun getTransactionByInvoice(invoiceNumber: String): Transaction?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: Transaction): Long
@@ -100,6 +136,12 @@ interface AppDao {
     @Query("SELECT * FROM service_products ORDER BY name ASC")
     fun getAllServiceProducts(): Flow<List<ServiceProduct>>
 
+    @Query("SELECT * FROM service_products ORDER BY name ASC")
+    suspend fun getAllServiceProductsList(): List<ServiceProduct>
+
+    @Query("SELECT * FROM service_products WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun getServiceProductByName(name: String): ServiceProduct?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertServiceProduct(product: ServiceProduct): Long
 
@@ -110,6 +152,12 @@ interface AppDao {
     @Query("SELECT * FROM pre_orders ORDER BY createdAt DESC")
     fun getAllPreOrders(): Flow<List<PreOrder>>
 
+    @Query("SELECT * FROM pre_orders ORDER BY createdAt DESC")
+    suspend fun getAllPreOrdersList(): List<PreOrder>
+
+    @Query("SELECT * FROM pre_orders WHERE createdAt = :createdAt LIMIT 1")
+    suspend fun getPreOrderByCreatedAt(createdAt: Long): PreOrder?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPreOrder(order: PreOrder): Long
 
@@ -119,6 +167,12 @@ interface AppDao {
     // === REQUESTED ITEMS ===
     @Query("SELECT * FROM requested_items ORDER BY createdAt DESC")
     fun getAllRequestedItems(): Flow<List<RequestedItem>>
+
+    @Query("SELECT * FROM requested_items ORDER BY createdAt DESC")
+    suspend fun getAllRequestedItemsList(): List<RequestedItem>
+
+    @Query("SELECT * FROM requested_items WHERE createdAt = :createdAt LIMIT 1")
+    suspend fun getRequestedItemByCreatedAt(createdAt: Long): RequestedItem?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRequestedItem(item: RequestedItem): Long
@@ -137,8 +191,14 @@ interface AppDao {
     @Query("SELECT * FROM note_reminders ORDER BY isCompleted ASC, isPinned DESC, CASE WHEN reminderAt IS NULL THEN 1 ELSE 0 END ASC, reminderAt ASC, updatedAt DESC")
     fun getAllNoteReminders(): Flow<List<NoteReminder>>
 
+    @Query("SELECT * FROM note_reminders ORDER BY updatedAt DESC")
+    suspend fun getAllNoteRemindersList(): List<NoteReminder>
+
     @Query("SELECT * FROM note_reminders WHERE id = :id")
     suspend fun getNoteReminderById(id: Int): NoteReminder?
+
+    @Query("SELECT * FROM note_reminders WHERE createdAt = :createdAt LIMIT 1")
+    suspend fun getNoteReminderByCreatedAt(createdAt: Long): NoteReminder?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNoteReminder(item: NoteReminder): Long

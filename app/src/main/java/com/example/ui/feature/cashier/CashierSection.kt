@@ -1135,126 +1135,259 @@ fun CashierSection(
         }
     }
 
-    // Elegant Floating Cart Dialog (M3 Style popup)
+    // Full Screen Shopping Cart Dialog with Price, Total, Clear Cart, Delete Item, and Sticky Checkout Button
     if (showCartDialog) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showCartDialog = false },
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Keranjang Belanja",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(onClick = { showCartDialog = false }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Tutup",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            },
-            text = {
-                if (cartItems.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ShoppingCart,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Keranjang belanja kosong",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.Gray,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                } else {
-                    androidx.compose.foundation.lazy.LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(cartItems.size) { idx ->
-                            val (part, qty) = cartItems[idx]
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                                modifier = Modifier.fillMaxWidth()
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Scaffold(
+                    topBar = {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            tonalElevation = 3.dp,
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { showCartDialog = false },
+                                        modifier = Modifier.testTag("cart_close_btn")
+                                    ) {
+                                        Icon(Icons.Default.ArrowBack, contentDescription = "Tutup")
+                                    }
+                                    Column {
+                                        Text("Keranjang Belanja", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        val totalCount = cartItems.sumOf { it.second }
+                                        Text("$totalCount jenis item ($totalCount pcs)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+
+                                if (cartItems.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = { cartItems.clear() },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                        modifier = Modifier.testTag("cart_clear_all_btn")
+                                    ) {
+                                        Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Kosongkan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    bottomBar = {
+                        // Sticky checkout button at the bottom
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            tonalElevation = 8.dp,
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val currentSubtotal = cartItems.sumOf { it.first.sellPrice * it.second }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = part.name,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.Black
-                                        )
-                                        Text(
-                                            text = "SKU: ${part.sku} • ${viewModel.formatCurrency(part.sellPrice)}",
-                                            fontSize = 11.sp,
-                                            color = Color.Gray
-                                        )
-                                    }
+                                    Text("Total Belanja:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Text(
+                                        text = viewModel.formatCurrency(currentSubtotal),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 18.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
 
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                Button(
+                                    onClick = { showCartDialog = false },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("cart_sticky_checkout_btn"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                                ) {
+                                    Icon(Icons.Default.ShoppingCartCheckout, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Lanjut Check Out (${viewModel.formatCurrency(currentSubtotal)})", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                }
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    if (cartItems.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingCart,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(64.dp)
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Keranjang belanja kosong",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color.Gray,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                OutlinedButton(
+                                    onClick = { showCartDialog = false },
+                                    modifier = Modifier.testTag("cart_empty_back_btn")
+                                ) {
+                                    Text("Kembali Pilih Barang")
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(cartItems.size) { idx ->
+                                val (part, qty) = cartItems[idx]
+                                val itemTotal = part.sellPrice * qty
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("cart_item_card_$idx"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        IconButton(
-                                            onClick = {
-                                                if (qty > 1) {
-                                                    cartItems[idx] = part to (qty - 1)
-                                                } else {
-                                                    cartItems.removeAt(idx)
-                                                }
-                                            },
-                                            modifier = Modifier.size(28.dp)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.Top
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Remove,
-                                                contentDescription = "Kurang",
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = part.name,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "SKU: ${part.sku} • Stok: ${part.stock}",
+                                                    fontSize = 11.sp,
+                                                    color = Color.Gray
+                                                )
+                                            }
+                                            // Hapus item button
+                                            IconButton(
+                                                onClick = { cartItems.removeAt(idx) },
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .testTag("delete_cart_item_$idx")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Hapus Item",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
 
-                                        Text(
-                                            text = qty.toString(),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 4.dp)
-                                        )
-
-                                        IconButton(
-                                            onClick = {
-                                                if (qty < part.stock) {
-                                                    cartItems[idx] = part to (qty + 1)
-                                                }
-                                            },
-                                            modifier = Modifier.size(28.dp)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = "Tambah",
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            Column {
+                                                Text(
+                                                    text = "Harga: ${viewModel.formatCurrency(part.sellPrice)}",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = "Total: ${viewModel.formatCurrency(itemTotal)}",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (qty > 1) {
+                                                            cartItems[idx] = part to (qty - 1)
+                                                        } else {
+                                                            cartItems.removeAt(idx)
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Remove,
+                                                        contentDescription = "Kurang",
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = qty.toString(),
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                                )
+
+                                                IconButton(
+                                                    onClick = {
+                                                        if (qty < part.stock) {
+                                                            cartItems[idx] = part to (qty + 1)
+                                                        } else {
+                                                            Toast.makeText(context, "Stok maksimum tercapai (${part.stock})", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Add,
+                                                        contentDescription = "Tambah",
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1262,17 +1395,8 @@ fun CashierSection(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showCartDialog = false },
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Selesai & Lanjutkan")
-                }
             }
-        )
+        }
     }
 
             Card(

@@ -1,0 +1,43 @@
+{
+  "entities": {
+    "RepairRecord": {
+      "collection": "repairs",
+      "fields": {
+        "id": "number",
+        "customerName": "string",
+        "customerPhone": "string",
+        "deviceModel": "string",
+        "status": "string",
+        "totalPrice": "number",
+        "createdAt": "timestamp"
+      }
+    },
+    "SparePart": {
+      "collection": "spare_parts",
+      "fields": {
+        "id": "number",
+        "name": "string",
+        "sku": "string",
+        "stock": "number",
+        "sellPrice": "number"
+      }
+    },
+    "Customer": {
+      "collection": "customers",
+      "fields": {
+        "id": "number",
+        "name": "string",
+        "phone": "string"
+      }
+    },
+    "Transaction": {
+      "collection": "transactions",
+      "fields": {
+        "id": "number",
+        "invoiceNumber": "string",
+        "grandTotal": "number",
+        "timestamp": "timestamp"
+      }
+    }
+  }
+}

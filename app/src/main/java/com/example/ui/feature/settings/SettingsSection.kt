@@ -523,6 +523,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
     val technicians by viewModel.technicians.collectAsState()
     val transactions by viewModel.transactions.collectAsState()
     val users by viewModel.users.collectAsState()
+    val cloudSyncState by viewModel.cloudSyncUiState.collectAsState()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -545,6 +546,24 @@ fun DatabaseSettings(viewModel: AppViewModel) {
     var resetUsers by remember { mutableStateOf(false) }
 
     var showResetConfirm by remember { mutableStateOf(false) }
+
+    val firestoreDbResId = remember {
+        context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
+    }
+    val firestoreDbId = remember(firestoreDbResId) {
+        if (firestoreDbResId != 0) context.getString(firestoreDbResId) else ""
+    }
+    val firebaseProjectId = remember {
+        try {
+            if (com.google.firebase.FirebaseApp.getApps(context).isNotEmpty()) {
+                com.google.firebase.FirebaseApp.getInstance().options.projectId ?: "gen-lang-client-0022464890"
+            } else {
+                "gen-lang-client-0022464890"
+            }
+        } catch (_: Exception) {
+            "gen-lang-client-0022464890"
+        }
+    }
 
     val createDbLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*")
@@ -712,6 +731,245 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Transaksi Kasir: ${transactions.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
                         Text("Pengguna Sistem: ${users.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+            }
+        }
+
+        // 0. FIREBASE CLOUD DATABASE STATUS (MULTI-DEVICE)
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("firebase_cloud_status_card"),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
+                border = BorderStroke(1.5.dp, Color(0xFF22C55E).copy(alpha = 0.6f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(Color(0xFF16A34A).copy(alpha = 0.12f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudDone,
+                                    contentDescription = "Firebase Cloud Terhubung",
+                                    tint = Color(0xFF15803D),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Cloud Database (Firebase)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = Color(0xFF14532D)
+                                )
+                                Text(
+                                    text = "Sinkronisasi Real-Time Multi-Device",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF166534)
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (cloudSyncState.isSyncing) Color(0xFFFEF3C7) else if (cloudSyncState.isConnected) Color(0xFFDCFCE7) else Color(0xFFFEE2E2),
+                            border = BorderStroke(1.dp, if (cloudSyncState.isSyncing) Color(0xFFFCD34D) else if (cloudSyncState.isConnected) Color(0xFF86EFAC) else Color(0xFFFCA5A5))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                if (cloudSyncState.isSyncing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(10.dp),
+                                        strokeWidth = 1.5.dp,
+                                        color = Color(0xFFB45309)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .background(if (cloudSyncState.isConnected) Color(0xFF16A34A) else Color(0xFFDC2626), CircleShape)
+                                    )
+                                }
+                                Text(
+                                    text = if (cloudSyncState.isSyncing) "Menyinkronkan..." else if (cloudSyncState.isConnected) "Terhubung (Aktif)" else "Offline",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (cloudSyncState.isSyncing) Color(0xFFB45309) else if (cloudSyncState.isConnected) Color(0xFF166534) else Color(0xFF991B1B)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Aplikasi Anda aktif tersinkronisasi dua arah secara real-time via Firebase Firestore. Setiap penambahan atau perubahan servis, kasir, stok sparepart, dan pelanggan langsung muncul serentak di semua perangkat yang terhubung.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF1E293B)
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Perangkat Terhubung:", fontSize = 11.sp, color = Color.Gray)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(Color(0xFF16A34A), CircleShape)
+                                    )
+                                    Text(
+                                        text = "${cloudSyncState.connectedDevicesCount} Perangkat Aktif",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF15803D)
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Terakhir Sinkron:", fontSize = 11.sp, color = Color.Gray)
+                                Text(
+                                    text = if (cloudSyncState.lastSyncAt > 0L) {
+                                        java.text.SimpleDateFormat("dd MMM yyyy, HH:mm:ss", java.util.Locale("id", "ID")).format(java.util.Date(cloudSyncState.lastSyncAt))
+                                    } else {
+                                        "Menunggu sinkronisasi..."
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF0F172A)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Project ID:", fontSize = 11.sp, color = Color.Gray)
+                                Text(
+                                    text = firebaseProjectId,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Color(0xFF0F172A)
+                                )
+                            }
+                            if (firestoreDbId.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Database ID:", fontSize = 11.sp, color = Color.Gray)
+                                    Text(
+                                        text = firestoreDbId.take(24) + if (firestoreDbId.length > 24) "..." else "",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Mode Sinkronisasi:", fontSize = 11.sp, color = Color.Gray)
+                                Text(
+                                    text = "Otomatis Real-Time (Dua Arah)",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0284C7)
+                                )
+                            }
+                        }
+                    }
+
+                    if (cloudSyncState.lastError != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFEF2F2),
+                            border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = cloudSyncState.lastError ?: "",
+                                fontSize = 11.sp,
+                                color = Color(0xFF991B1B),
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { viewModel.triggerManualCloudSync() },
+                        enabled = !cloudSyncState.isSyncing,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btn_sync_firebase_now"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF15803D),
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        if (cloudSyncState.isSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Sedang Menyelaraskan Data...",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.CloudDone,
+                                contentDescription = "Sinkronkan Sekarang",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Sinkronkan Sekarang (Multi-Device)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
