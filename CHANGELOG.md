@@ -7,20 +7,7 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 ## [Terkini / Unreleased]
 
 ### Ditambahkan
-- **Sinkronisasi Data Real-Time Multi-Device Antar Perangkat (Firebase Firestore & Room)**:
-  - Sinkronisasi dua arah real-time (`FirestoreSyncManager`) yang menghubungkan penyimpanan lokal SQLite Room dengan Cloud Firebase Firestore untuk seluruh modul (Servis HP, Stok Sparepart, Transaksi Kasir POS, Direktori Pelanggan, Teknisi, Pre-Order, Permintaan Barang, dan Catatan).
-  - Pemasangan **Real-Time Snapshot Listeners** pada seluruh koleksi dokumen di cloud sehingga perubahan data di Perangkat 1 (tambah servis baru, update status servis, penjualan kasir/pemotongan stok, atau tambah pelanggan) langsung terupdate secara instan di Perangkat 2 dalam hitungan detik tanpa perlu restart aplikasi.
-  - Skema ID dokumen anti-tabrakan (`SRV-...`, `INV-...`, SKU, nomor telepon) dan *Foreign Key Safety Resolver* untuk mencegah duplikasi serta error SQLite antar perangkat.
-  - Heartbeat sesi live (`device_sessions`) yang mendeteksi dan menampilkan jumlah perangkat toko yang sedang aktif secara transparan (mendukung kolaborasi hingga 10+ user/perangkat).
-  - Tombol **"Sinkronkan Sekarang (Multi-Device)"** dan indikator live status koneksi di menu **Pengaturan > Database & Backup**.
-- **Dukungan Multi-Device & Cloud Database (Firebase Firestore & Auth)**:
-  - Integrasi cloud database **Firebase Firestore** dan **Firebase Authentication** untuk mendukung akses multi-device secara real-time (mendukung kolaborasi hingga 10+ user/perangkat toko secara bersamaan).
-  - Kartu indikator status **"Cloud Database (Firebase) - Terhubung (Aktif)"** di menu **Pengaturan > Database & Backup** yang menampilkan Project ID, Database ID, dan status multi-device secara transparan.
-  - Keamanan zero-trust melalui `firestore.rules` dan konfigurasi `google-services.json` yang terprovisi otomatis.
-  - Tampilan keranjang belanja di Kasir POS kini dimuat dalam **Full Screen** (layar penuh).
-  - Menampilkan **harga satuan** dan **total harga** (`harga x qty`) per item dalam keranjang.
-  - Tombol **Kosongkan Keranjang** untuk membersihkan seluruh item sekaligus dan tombol **Hapus Item** untuk menghapus item spesifik.
-  - Tombol **Sticky Check Out** di bagian bawah layar penuh yang selalu melekat (`sticky`) dengan total keseluruhan belanja real-time.
+- **Tracking Servis Online dengan QR Code & Barcode**:
   - Pembuatan **QR Code** (mengarah ke Portal Web Tracking Online / Bot Telegram Deep-Link / URL Kustom) dan **Barcode 1D Code-128** (`SRV-...`) pada detail tiket servis, kartu tracking siap bagikan, dan struk tanda terima/nota digital.
   - **Portal Web Tracking Online (GitHub Pages)**: Publikasi otomatis portal web responsif & feed `tickets.json` tersanitasi setiap kali status servis berubah, lengkap dengan lini masa progres, biaya, DP/sisa, estimasi selesai, garansi, dan tombol WhatsApp/Telegram toko.
   - **Tampilan Ganda Portal Web GitHub & Bot Telegram**: Link **Portal Web (GitHub Pages)** dan **Bot Telegram** kini sama-sama dicantumkan pada detail tiket, struk digital/cetak, kartu QR, pratinjau Pengaturan Tracking Online, pesan WhatsApp (`{link_tracking}`, `{link_web}`, `{link_telegram}`), serta balasan/notifikasi Bot Telegram.
@@ -39,6 +26,12 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 - **Mode Pembayaran Servis di Kasir**: Saat membayar transaksi dari menu Servis (`pendingRepair`), katalog sparepart (beserta bar pencarian/urutan dan tombol keranjang kosong) disembunyikan dan rincian biaya servis langsung ditampilkan secara terbuka agar kasir fokus pada tagihan servis.
 
 ### Diperbaiki
+- **Sinkronisasi Cloud Multi-Device: Data Terhapus Kembali (Tombstone Fix)**:
+  - Mengatasi bug kritikal di mana data yang dihapus (transaksi, pelanggan, inventaris, servis) muncul kembali setelah sinkronisasi cloud.
+  - Mengimplementasikan pola **tombstone (soft-delete)**: penghapusan kini menulis field `deletedAt` ke Firestore alih-alih hard delete, sehingga semua device tahu bahwa data tersebut sudah dihapus dan tidak memasukkannya kembali.
+  - Menambahkan **pending tombstone cache** lokal (SharedPreferences) untuk mencegah race condition: data tidak akan di-insert ulang dari cloud sebelum tombstone benar-benar terkirim.
+  - Memperbaiki `resetDatabase()` yang sebelumnya hanya menghapus data lokal tanpa propagasi ke cloud — kini setiap record yang di-reset juga dikirim tombstone-nya ke cloud.
+  - Semua listener realtime (repairs, spare_parts, customers, transactions, technicians, pre_orders, requested_items, note_reminders, service_products) kini mengecek field `deletedAt` dan menghapus copy lokal jika data sudah di-tombstone di device lain.
 - **Portal Web Tracking GitHub Pages (Error 404 & Repository Baru)**:
   - Menjaga kolom **Repository Publik Portal** tetap tampil dan tersimpan walaupun opsi gunakan Token PAT dari Backup GitHub diaktifkan, serta mencegah reset input teks saat mengganti ke repository baru.
   - Mendukung publikasi otomatis ke **repository baru** (termasuk repo baru yang masih kosong, branch default non-`main`, dan pengunggahan otomatis `index.html` + `.nojekyll` apabila belum ada di repo baru).
@@ -93,7 +86,3 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 9. **Manajemen Pengguna, Keamanan & Pengaturan (`Setting`)**
    - Multi-role user dengan izin akses granular per modul, PIN login & kunci sesi otomatis, serta kontrol **aktifkan/nonaktifkan user**.
    - Pengaturan profil toko & footer nota, **Tracking Online** (Portal Web GitHub Pages, Bot Telegram Deep-Link, URL kustom, dan pratinjau QR/Barcode), backup/restore file `.db`, ekspor/impor CSV, Auto Backup GitHub, dan log audit aktivitas. *(Integrasi backup Google Sheets telah dihapus).*
-
-10. **Sinkronisasi Cloud Real-Time Multi-Device (Firebase Firestore)**
-    - Sinkronisasi dua arah instan antar perangkat (hingga 10 perangkat/pengguna aktif): data servis, kasir, stok sparepart, dan pelanggan langsung seragam di semua perangkat saat ada penambahan atau pengubahan.
-    - Dilengkapi tombol sinkronisasi manual ("Sinkronkan Sekarang"), deteksi jumlah perangkat aktif real-time, dan proteksi integritas data offline-first.

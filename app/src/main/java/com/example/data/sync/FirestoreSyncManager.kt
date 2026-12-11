@@ -50,6 +50,8 @@ class FirestoreSyncManager(
         private const val PREFS_NAME = "firestore_sync_prefs"
         private const val KEY_DEVICE_ID = "sync_device_id"
         private const val KEY_LAST_SYNC_AT = "last_sync_timestamp"
+        private const val KEY_PENDING_TOMBSTONES = "pending_tombstones"
+        private const val TOMBSTONE_TTL_MS = 7L * 24 * 60 * 60 * 1000 // 7 hari
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -58,6 +60,60 @@ class FirestoreSyncManager(
         val newId = UUID.randomUUID().toString()
         prefs.edit().putString(KEY_DEVICE_ID, newId).apply()
         newId
+    }
+
+    // === TOMBSTONE (SOFT DELETE) TRACKING ===
+    // Mencegah data yang sudah dihapus muncul kembali saat sinkronisasi dari cloud.
+    // Saat user menghapus data lokal, kita catat docId sebagai "pending tombstone"
+    // dan tulis field deletedAt ke cloud. Device lain melihat deletedAt lalu
+    // menghapus copy lokal mereka. Pending tombstone lokal mencegah re-insert
+    // sebelum tombstone benar-benar terkirim ke cloud (race condition).
+    private fun tombstoneKey(collection: String, docId: String) = "$collection/$docId"
+
+    private fun addPendingTombstone(collection: String, docId: String) {
+        val key = "${tombstoneKey(collection, docId)}:${System.currentTimeMillis()}"
+        val current = prefs.getStringSet(KEY_PENDING_TOMBSTONES, emptySet())!!.toMutableSet()
+        current.add(key)
+        prefs.edit().putStringSet(KEY_PENDING_TOMBSTONES, current).apply()
+    }
+
+    private fun isPendingTombstone(collection: String, docId: String): Boolean {
+        val prefix = "${tombstoneKey(collection, docId)}:"
+        val set = prefs.getStringSet(KEY_PENDING_TOMBSTONES, emptySet())!!
+        return set.any { it.startsWith(prefix) }
+    }
+
+    private fun removePendingTombstone(collection: String, docId: String) {
+        val prefix = "${tombstoneKey(collection, docId)}:"
+        val current = prefs.getStringSet(KEY_PENDING_TOMBSTONES, emptySet())!!.toMutableSet()
+        current.removeAll { it.startsWith(prefix) }
+        prefs.edit().putStringSet(KEY_PENDING_TOMBSTONES, current).apply()
+    }
+
+    private fun cleanupOldTombstones() {
+        val cutoff = System.currentTimeMillis() - TOMBSTONE_TTL_MS
+        val current = prefs.getStringSet(KEY_PENDING_TOMBSTONES, emptySet())!!
+        val filtered = current.filter { entry ->
+            val ts = entry.substringAfterLast(":").toLongOrNull() ?: 0L
+            ts >= cutoff
+        }.toSet()
+        if (filtered.size != current.size) {
+            prefs.edit().putStringSet(KEY_PENDING_TOMBSTONES, filtered).apply()
+        }
+    }
+
+    /**
+     * Cek apakah dokumen cloud adalah tombstone (sudah dihapus di device lain)
+     * atau sedang dalam proses penghapusan lokal (pending tombstone).
+     * Return true -> caller harus hapus data lokal & skip re-insert.
+     */
+    private fun checkTombstone(collection: String, docId: String, data: Map<String, Any?>): Boolean {
+        val deletedAt = (data["deletedAt"] as? Number)?.toLong()
+        if (deletedAt != null) {
+            removePendingTombstone(collection, docId)
+            return true
+        }
+        return isPendingTombstone(collection, docId)
     }
 
     private val firestoreDbId: String by lazy {
@@ -199,6 +255,14 @@ class FirestoreSyncManager(
 
     private suspend fun applyRemoteRepair(doc: DocumentSnapshot) {
         val data = doc.data ?: return
+        // Cek tombstone: jika dokumen sudah dihapus di device lain, hapus lokal & skip
+        if (checkTombstone("repairs", doc.id, data)) {
+            val createdAt = (data["createdAt"] as? Number)?.toLong()
+            if (createdAt != null) {
+                appDao.getRepairByCreatedAt(createdAt)?.let { appDao.deleteRepairRecord(it) }
+            }
+            return
+        }
         val createdAt = (data["createdAt"] as? Number)?.toLong() ?: return
         val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: createdAt
 
@@ -282,6 +346,17 @@ class FirestoreSyncManager(
 
     private suspend fun applyRemoteSparePart(doc: DocumentSnapshot) {
         val data = doc.data ?: return
+        if (checkTombstone("spare_parts", doc.id, data)) {
+            val name = data["name"] as? String ?: return
+            val sku = data["sku"] as? String ?: ""
+            val existing = if (sku.isNotBlank()) {
+                appDao.getSparePartBySku(sku) ?: appDao.getSparePartByName(name)
+            } else {
+                appDao.getSparePartByName(name)
+            }
+            existing?.let { appDao.deleteSparePart(it) }
+            return
+        }
         val name = data["name"] as? String ?: return
         val sku = data["sku"] as? String ?: ""
 
@@ -334,6 +409,17 @@ class FirestoreSyncManager(
 
     private suspend fun applyRemoteCustomer(doc: DocumentSnapshot) {
         val data = doc.data ?: return
+        if (checkTombstone("customers", doc.id, data)) {
+            val name = data["name"] as? String ?: return
+            val phone = data["phone"] as? String ?: ""
+            val existing = if (phone.isNotBlank()) {
+                appDao.getCustomerByPhone(phone) ?: appDao.getCustomerByName(name)
+            } else {
+                appDao.getCustomerByName(name)
+            }
+            existing?.let { appDao.deleteCustomer(it) }
+            return
+        }
         val name = data["name"] as? String ?: return
         val phone = data["phone"] as? String ?: ""
 
@@ -383,6 +469,11 @@ class FirestoreSyncManager(
 
     private suspend fun applyRemoteTransaction(doc: DocumentSnapshot) {
         val data = doc.data ?: return
+        if (checkTombstone("transactions", doc.id, data)) {
+            val invoiceNumber = data["invoiceNumber"] as? String ?: return
+            appDao.getTransactionByInvoice(invoiceNumber)?.let { appDao.deleteTransaction(it) }
+            return
+        }
         val invoiceNumber = data["invoiceNumber"] as? String ?: return
 
         val existing = appDao.getTransactionByInvoice(invoiceNumber)
@@ -446,6 +537,11 @@ class FirestoreSyncManager(
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
                         val data = doc.data ?: continue
+                        if (checkTombstone("technicians", doc.id, data)) {
+                            val name = data["name"] as? String ?: continue
+                            appDao.getTechnicianByName(name)?.let { appDao.deleteTechnician(it) }
+                            continue
+                        }
                         val name = data["name"] as? String ?: continue
                         val existing = appDao.getTechnicianByName(name)
                         val tech = Technician(
@@ -477,6 +573,13 @@ class FirestoreSyncManager(
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
                         val data = doc.data ?: continue
+                        if (checkTombstone("pre_orders", doc.id, data)) {
+                            val createdAt = (data["createdAt"] as? Number)?.toLong()
+                            if (createdAt != null) {
+                                appDao.getPreOrderByCreatedAt(createdAt)?.let { appDao.deletePreOrder(it) }
+                            }
+                            continue
+                        }
                         val createdAt = (data["createdAt"] as? Number)?.toLong() ?: continue
                         val existing = appDao.getPreOrderByCreatedAt(createdAt)
                         val po = PreOrder(
@@ -515,6 +618,13 @@ class FirestoreSyncManager(
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
                         val data = doc.data ?: continue
+                        if (checkTombstone("requested_items", doc.id, data)) {
+                            val createdAt = (data["createdAt"] as? Number)?.toLong()
+                            if (createdAt != null) {
+                                appDao.getRequestedItemByCreatedAt(createdAt)?.let { appDao.deleteRequestedItem(it) }
+                            }
+                            continue
+                        }
                         val createdAt = (data["createdAt"] as? Number)?.toLong() ?: continue
                         val existing = appDao.getRequestedItemByCreatedAt(createdAt)
                         val req = RequestedItem(
@@ -553,6 +663,13 @@ class FirestoreSyncManager(
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
                         val data = doc.data ?: continue
+                        if (checkTombstone("note_reminders", doc.id, data)) {
+                            val createdAt = (data["createdAt"] as? Number)?.toLong()
+                            if (createdAt != null) {
+                                appDao.getNoteReminderByCreatedAt(createdAt)?.let { appDao.deleteNoteReminder(it) }
+                            }
+                            continue
+                        }
                         val createdAt = (data["createdAt"] as? Number)?.toLong() ?: continue
                         val existing = appDao.getNoteReminderByCreatedAt(createdAt)
                         val note = NoteReminder(
@@ -594,6 +711,11 @@ class FirestoreSyncManager(
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
                         val data = doc.data ?: continue
+                        if (checkTombstone("service_products", doc.id, data)) {
+                            val name = data["name"] as? String ?: continue
+                            appDao.getServiceProductByName(name)?.let { appDao.deleteServiceProduct(it) }
+                            continue
+                        }
                         val name = data["name"] as? String ?: continue
                         val existing = appDao.getServiceProductByName(name)
                         val sp = ServiceProduct(
@@ -630,6 +752,7 @@ class FirestoreSyncManager(
     // =========================================================================
     suspend fun syncAllNow(isInitial: Boolean = false) = withContext(Dispatchers.IO) {
         val db = firestore ?: return@withContext
+        cleanupOldTombstones()
         _syncUiState.value = _syncUiState.value.copy(isSyncing = true, lastError = null)
 
         try {
@@ -992,12 +1115,22 @@ class FirestoreSyncManager(
 
     fun deleteFromCloud(collectionName: String, documentId: String) {
         val db = firestore ?: return
+        // Catat sebagai pending tombstone untuk mencegah re-insert sebelum cloud ter-update
+        addPendingTombstone(collectionName, documentId)
         syncScope.launch {
             try {
-                db.collection(collectionName).document(documentId).delete().await()
+                // Soft-delete: tulis field deletedAt alih-alih hard delete.
+                // Field lain tetap dipertahankan (merge) agar device lain bisa
+                // mencocokkan & menghapus copy lokal mereka.
+                val tombstone = mapOf(
+                    "deletedAt" to System.currentTimeMillis(),
+                    "deletedBy" to deviceId
+                )
+                db.collection(collectionName).document(documentId)
+                    .set(tombstone, SetOptions.merge()).await()
                 updateSyncTimestamp()
             } catch (e: Exception) {
-                Log.e(TAG, "Gagal delete document $documentId dari koleksi $collectionName", e)
+                Log.e(TAG, "Gagal push tombstone untuk $documentId di $collectionName", e)
             }
         }
     }
