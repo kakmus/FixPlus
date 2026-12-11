@@ -7,6 +7,7 @@ import com.example.data.*
 import com.example.domain.model.RepairStatus
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resumeWithException
 
 suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
@@ -50,6 +52,8 @@ class FirestoreSyncManager(
         private const val PREFS_NAME = "firestore_sync_prefs"
         private const val KEY_DEVICE_ID = "sync_device_id"
         private const val KEY_LAST_SYNC_AT = "last_sync_timestamp"
+        private const val KEY_PENDING_DELETES = "pending_deletes"
+        private const val TOMBSTONE_COLLECTION = "deleted_items"
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -92,6 +96,132 @@ class FirestoreSyncManager(
     private var heartbeatJob: Job? = null
     private var isApplyingRemoteUpdate = false
 
+    // =========================================================================
+    // TOMBSTONE (PENANDA HAPUS) — mencegah data terhapus muncul lagi saat sync
+    // =========================================================================
+    private val tombstones = ConcurrentHashMap<String, Long>()
+
+    private fun tKey(collection: String, docId: String) = "$collection/$docId"
+    private fun tDocId(collection: String, docId: String) = "${collection}__$docId"
+
+    private fun isTombstoned(collection: String, docId: String) =
+        tombstones.containsKey(tKey(collection, docId))
+
+    private fun repairDocId(r: RepairRecord) = r.serviceId.ifBlank { "SRV-${r.createdAt / 1000}" }
+    private fun partDocId(p: SparePart) =
+        "part_" + p.sku.ifBlank { p.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
+    private fun custDocId(c: Customer) =
+        "cust_" + c.phone.filter { it.isDigit() }.ifBlank { c.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
+    private fun techDocId(t: Technician) =
+        "tech_" + t.name.lowercase().trim().replace("\\s+".toRegex(), "_")
+
+    private fun loadPendingDeletes(): MutableSet<String> =
+        (prefs.getStringSet(KEY_PENDING_DELETES, emptySet()) ?: emptySet()).toMutableSet()
+
+    private fun savePendingDeletes(set: Set<String>) {
+        prefs.edit().putStringSet(KEY_PENDING_DELETES, set).apply()
+    }
+
+    private fun clearTombstone(collection: String, docId: String) {
+        if (tombstones.remove(tKey(collection, docId)) == null) return
+        val pending = loadPendingDeletes()
+        pending.removeAll { it.startsWith("$collection|$docId|") }
+        savePendingDeletes(pending)
+        val db = firestore ?: return
+        syncScope.launch {
+            try {
+                db.collection(TOMBSTONE_COLLECTION).document(tDocId(collection, docId)).delete().await()
+            } catch (e: Exception) {
+                Log.w(TAG, "Gagal menghapus tombstone $collection/$docId", e)
+            }
+        }
+    }
+
+    private suspend fun flushPendingDeletes(db: FirebaseFirestore) {
+        for (entry in loadPendingDeletes()) {
+            val parts = entry.split("|")
+            if (parts.size < 3) continue
+            runCloudDelete(db, parts[0], parts[1], parts[2].toLongOrNull() ?: System.currentTimeMillis())
+        }
+    }
+
+    private suspend fun runCloudDelete(db: FirebaseFirestore, collection: String, docId: String, ts: Long) {
+        try {
+            db.collection(TOMBSTONE_COLLECTION).document(tDocId(collection, docId)).set(
+                mapOf(
+                    "collection" to collection,
+                    "docId" to docId,
+                    "deletedAt" to ts,
+                    "sourceDeviceId" to deviceId
+                )
+            ).await()
+            db.collection(collection).document(docId).delete().await()
+            val pending = loadPendingDeletes()
+            pending.remove("$collection|$docId|$ts")
+            savePendingDeletes(pending)
+            updateSyncTimestamp()
+        } catch (e: Exception) {
+            // Tetap di antrian pending; dicoba ulang saat sync berikutnya
+            Log.e(TAG, "Gagal delete $docId dari koleksi $collection (akan dicoba ulang)", e)
+        }
+    }
+
+    /** Terapkan penghapusan dari perangkat lain ke database lokal. */
+    private suspend fun applyLocalDeletion(collection: String, docId: String) {
+        when (collection) {
+            "repairs" -> appDao.getAllRepairsList().firstOrNull { repairDocId(it) == docId }
+                ?.let { appDao.deleteRepairRecord(it) }
+            "spare_parts" -> appDao.getAllSparePartsList().firstOrNull { partDocId(it) == docId }
+                ?.let { appDao.deleteSparePart(it) }
+            "customers" -> appDao.getAllCustomersList().firstOrNull { custDocId(it) == docId }
+                ?.let { appDao.deleteCustomer(it) }
+            "technicians" -> appDao.getAllTechniciansList().firstOrNull { techDocId(it) == docId }
+                ?.let { appDao.deleteTechnician(it) }
+            "pre_orders" -> docId.removePrefix("po_").toLongOrNull()
+                ?.let { appDao.getPreOrderByCreatedAt(it) }?.let { appDao.deletePreOrder(it) }
+            "requested_items" -> docId.removePrefix("req_").toLongOrNull()
+                ?.let { appDao.getRequestedItemByCreatedAt(it) }?.let { appDao.deleteRequestedItem(it) }
+            "note_reminders" -> docId.removePrefix("note_").toLongOrNull()
+                ?.let { appDao.getNoteReminderByCreatedAt(it) }?.let { appDao.deleteNoteReminder(it) }
+            "service_products" -> appDao.getAllServiceProductsList()
+                .firstOrNull { "sp_" + it.name.lowercase().trim().replace("\\s+".toRegex(), "_") == docId }
+                ?.let { appDao.deleteServiceProduct(it) }
+        }
+    }
+
+    private suspend fun handleTombstoneDoc(doc: DocumentSnapshot) {
+        val data = doc.data ?: return
+        val collection = data["collection"] as? String ?: return
+        val docId = data["docId"] as? String ?: return
+        val deletedAt = (data["deletedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+        tombstones[tKey(collection, docId)] = deletedAt
+        try {
+            isApplyingRemoteUpdate = true
+            applyLocalDeletion(collection, docId)
+        } finally {
+            isApplyingRemoteUpdate = false
+        }
+    }
+
+    private fun registerTombstoneListener(db: FirebaseFirestore) {
+        val listener = db.collection(TOMBSTONE_COLLECTION).addSnapshotListener { snapshot, error ->
+            if (error != null || snapshot == null) return@addSnapshotListener
+            syncScope.launch {
+                for (change in snapshot.documentChanges) {
+                    if (change.type == DocumentChange.Type.REMOVED) {
+                        val d = change.document.data
+                        val c = d["collection"] as? String
+                        val i = d["docId"] as? String
+                        if (c != null && i != null) tombstones.remove(tKey(c, i))
+                    } else {
+                        handleTombstoneDoc(change.document)
+                    }
+                }
+            }
+        }
+        activeListeners.add(listener)
+    }
+
     fun startRealtimeSync() {
         val db = firestore
         if (db == null) {
@@ -114,6 +244,7 @@ class FirestoreSyncManager(
         }
 
         // 2. Daftarkan realtime listener untuk masing-masing koleksi
+        registerTombstoneListener(db)
         registerRepairsListener(db)
         registerSparePartsListener(db)
         registerCustomersListener(db)
@@ -198,6 +329,7 @@ class FirestoreSyncManager(
     }
 
     private suspend fun applyRemoteRepair(doc: DocumentSnapshot) {
+        if (isTombstoned(doc.reference.parent.id, doc.id)) return
         val data = doc.data ?: return
         val createdAt = (data["createdAt"] as? Number)?.toLong() ?: return
         val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: createdAt
@@ -281,6 +413,7 @@ class FirestoreSyncManager(
     }
 
     private suspend fun applyRemoteSparePart(doc: DocumentSnapshot) {
+        if (isTombstoned(doc.reference.parent.id, doc.id)) return
         val data = doc.data ?: return
         val name = data["name"] as? String ?: return
         val sku = data["sku"] as? String ?: ""
@@ -333,6 +466,7 @@ class FirestoreSyncManager(
     }
 
     private suspend fun applyRemoteCustomer(doc: DocumentSnapshot) {
+        if (isTombstoned(doc.reference.parent.id, doc.id)) return
         val data = doc.data ?: return
         val name = data["name"] as? String ?: return
         val phone = data["phone"] as? String ?: ""
@@ -382,6 +516,7 @@ class FirestoreSyncManager(
     }
 
     private suspend fun applyRemoteTransaction(doc: DocumentSnapshot) {
+        if (isTombstoned(doc.reference.parent.id, doc.id)) return
         val data = doc.data ?: return
         val invoiceNumber = data["invoiceNumber"] as? String ?: return
 
@@ -445,6 +580,7 @@ class FirestoreSyncManager(
                     isApplyingRemoteUpdate = true
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
+                        if (isTombstoned(doc.reference.parent.id, doc.id)) continue
                         val data = doc.data ?: continue
                         val name = data["name"] as? String ?: continue
                         val existing = appDao.getTechnicianByName(name)
@@ -476,6 +612,7 @@ class FirestoreSyncManager(
                     isApplyingRemoteUpdate = true
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
+                        if (isTombstoned(doc.reference.parent.id, doc.id)) continue
                         val data = doc.data ?: continue
                         val createdAt = (data["createdAt"] as? Number)?.toLong() ?: continue
                         val existing = appDao.getPreOrderByCreatedAt(createdAt)
@@ -514,6 +651,7 @@ class FirestoreSyncManager(
                     isApplyingRemoteUpdate = true
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
+                        if (isTombstoned(doc.reference.parent.id, doc.id)) continue
                         val data = doc.data ?: continue
                         val createdAt = (data["createdAt"] as? Number)?.toLong() ?: continue
                         val existing = appDao.getRequestedItemByCreatedAt(createdAt)
@@ -552,6 +690,7 @@ class FirestoreSyncManager(
                     isApplyingRemoteUpdate = true
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
+                        if (isTombstoned(doc.reference.parent.id, doc.id)) continue
                         val data = doc.data ?: continue
                         val createdAt = (data["createdAt"] as? Number)?.toLong() ?: continue
                         val existing = appDao.getNoteReminderByCreatedAt(createdAt)
@@ -593,6 +732,7 @@ class FirestoreSyncManager(
                     isApplyingRemoteUpdate = true
                     for (doc in docs) {
                         if (doc.metadata.hasPendingWrites()) continue
+                        if (isTombstoned(doc.reference.parent.id, doc.id)) continue
                         val data = doc.data ?: continue
                         val name = data["name"] as? String ?: continue
                         val existing = appDao.getServiceProductByName(name)
@@ -635,22 +775,31 @@ class FirestoreSyncManager(
         try {
             var syncedCount = 0
 
+            // 0. KIRIM HAPUS TERTUNDA & AMBIL TOMBSTONE DARI CLOUD
+            flushPendingDeletes(db)
+            for (pd in loadPendingDeletes()) {
+                val parts = pd.split("|")
+                if (parts.size >= 3) tombstones[tKey(parts[0], parts[1])] = parts[2].toLongOrNull() ?: 0L
+            }
+            val tombSnap = db.collection(TOMBSTONE_COLLECTION).get().await()
+            for (doc in tombSnap.documents) handleTombstoneDoc(doc)
+
             // 1. PUSH LOCAL REPAIRS
-            val localRepairs = appDao.getAllRepairsList()
+            val localRepairs = appDao.getAllRepairsList().filter { !isTombstoned("repairs", repairDocId(it)) }
             for (repair in localRepairs) {
                 pushRepair(repair)
                 syncedCount++
             }
 
             // 2. PUSH LOCAL SPARE PARTS
-            val localParts = appDao.getAllSparePartsList()
+            val localParts = appDao.getAllSparePartsList().filter { !isTombstoned("spare_parts", partDocId(it)) }
             for (part in localParts) {
                 pushSparePart(part)
                 syncedCount++
             }
 
             // 3. PUSH LOCAL CUSTOMERS
-            val localCustomers = appDao.getAllCustomersList()
+            val localCustomers = appDao.getAllCustomersList().filter { !isTombstoned("customers", custDocId(it)) }
             for (cust in localCustomers) {
                 pushCustomer(cust)
                 syncedCount++
@@ -664,7 +813,7 @@ class FirestoreSyncManager(
             }
 
             // 5. PUSH LOCAL TECHNICIANS
-            val localTechs = appDao.getAllTechniciansList()
+            val localTechs = appDao.getAllTechniciansList().filter { !isTombstoned("technicians", techDocId(it)) }
             for (tech in localTechs) {
                 pushTechnician(tech)
                 syncedCount++
@@ -695,6 +844,7 @@ class FirestoreSyncManager(
 
                 val techSnap = db.collection("technicians").get().await()
                 for (doc in techSnap.documents) {
+                    if (isTombstoned("technicians", doc.id)) continue
                     val data = doc.data ?: continue
                     val name = data["name"] as? String ?: continue
                     val existing = appDao.getTechnicianByName(name)
@@ -736,6 +886,7 @@ class FirestoreSyncManager(
     fun pushRepair(repair: RepairRecord) {
         if (isApplyingRemoteUpdate) return
         val db = firestore ?: return
+        clearTombstone("repairs", repairDocId(repair))
         syncScope.launch {
             try {
                 val docId = repair.serviceId.ifBlank { "SRV-${repair.createdAt / 1000}" }
@@ -776,6 +927,7 @@ class FirestoreSyncManager(
     fun pushSparePart(part: SparePart) {
         if (isApplyingRemoteUpdate) return
         val db = firestore ?: return
+        clearTombstone("spare_parts", partDocId(part))
         syncScope.launch {
             try {
                 val cleanKey = part.sku.ifBlank { part.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
@@ -804,6 +956,7 @@ class FirestoreSyncManager(
     fun pushCustomer(customer: Customer) {
         if (isApplyingRemoteUpdate) return
         val db = firestore ?: return
+        clearTombstone("customers", custDocId(customer))
         syncScope.launch {
             try {
                 val cleanKey = customer.phone.filter { it.isDigit() }.ifBlank {
@@ -865,6 +1018,7 @@ class FirestoreSyncManager(
     fun pushTechnician(tech: Technician) {
         if (isApplyingRemoteUpdate) return
         val db = firestore ?: return
+        clearTombstone("technicians", techDocId(tech))
         syncScope.launch {
             try {
                 val cleanName = tech.name.lowercase().trim().replace("\\s+".toRegex(), "_")
@@ -887,6 +1041,7 @@ class FirestoreSyncManager(
     fun pushPreOrder(order: PreOrder) {
         if (isApplyingRemoteUpdate) return
         val db = firestore ?: return
+        clearTombstone("pre_orders", "po_${order.createdAt}")
         syncScope.launch {
             try {
                 val docId = "po_${order.createdAt}"
@@ -913,6 +1068,7 @@ class FirestoreSyncManager(
     fun pushRequestedItem(item: RequestedItem) {
         if (isApplyingRemoteUpdate) return
         val db = firestore ?: return
+        clearTombstone("requested_items", "req_${item.createdAt}")
         syncScope.launch {
             try {
                 val docId = "req_${item.createdAt}"
@@ -939,6 +1095,7 @@ class FirestoreSyncManager(
     fun pushNoteReminder(note: NoteReminder) {
         if (isApplyingRemoteUpdate) return
         val db = firestore ?: return
+        clearTombstone("note_reminders", "note_${note.createdAt}")
         syncScope.launch {
             try {
                 val docId = "note_${note.createdAt}"
@@ -970,6 +1127,7 @@ class FirestoreSyncManager(
     fun pushServiceProduct(sp: ServiceProduct) {
         if (isApplyingRemoteUpdate) return
         val db = firestore ?: return
+        clearTombstone("service_products", "sp_" + sp.name.lowercase().trim().replace("\\s+".toRegex(), "_"))
         syncScope.launch {
             try {
                 val cleanName = sp.name.lowercase().trim().replace("\\s+".toRegex(), "_")
@@ -991,14 +1149,12 @@ class FirestoreSyncManager(
     }
 
     fun deleteFromCloud(collectionName: String, documentId: String) {
+        val ts = System.currentTimeMillis()
+        tombstones[tKey(collectionName, documentId)] = ts
+        val pending = loadPendingDeletes()
+        pending.add("$collectionName|$documentId|$ts")
+        savePendingDeletes(pending)
         val db = firestore ?: return
-        syncScope.launch {
-            try {
-                db.collection(collectionName).document(documentId).delete().await()
-                updateSyncTimestamp()
-            } catch (e: Exception) {
-                Log.e(TAG, "Gagal delete document $documentId dari koleksi $collectionName", e)
-            }
-        }
+        syncScope.launch { runCloudDelete(db, collectionName, documentId, ts) }
     }
 }
