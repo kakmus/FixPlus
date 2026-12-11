@@ -4,6 +4,26 @@ Catatan kronologis setiap pekerjaan yang telah selesai dikerjakan pada proyek **
 
 ---
 
+## 2026-12-11
+
+### [WL-019] Fix: Sinkronisasi Cloud Tombstone (Data Terhapus Kembali)
+- **Permintaan**: Data yang dihapus (transaksi, customer, inventory, servis) muncul kembali setelah sinkronisasi cloud.
+- **Root Cause**:
+  1. `deleteFromCloud()` melakukan hard delete (async) di Firestore, tetapi listener/sync melihat dokumen masih ada sebelum delete selesai → data di-insert ulang ke Room.
+  2. Tidak ada tracking penghapusan: `applyRemote*` selalu re-insert jika data ada di cloud tapi tidak ada lokal.
+  3. `resetDatabase()` hanya menghapus lokal tanpa propagasi ke cloud.
+- **Ringkasan Perubahan**:
+  - `FirestoreSyncManager.kt`:
+    - Mengubah `deleteFromCloud()` dari hard delete menjadi **soft-delete (tombstone)**: menulis field `deletedAt` + `deletedBy` ke Firestore dengan `SetOptions.merge()`.
+    - Menambahkan **pending tombstone cache** di SharedPreferences untuk mencegah re-insert sebelum tombstone terkirim ke cloud.
+    - Menambahkan method helper: `addPendingTombstone()`, `isPendingTombstone()`, `removePendingTombstone()`, `cleanupOldTombstones()`, `checkTombstone()`.
+    - Memodifikasi semua 9 `applyRemote*` / listener untuk cek `deletedAt` di awal: jika ada → hapus lokal + skip re-insert.
+    - Menambahkan `cleanupOldTombstones()` di awal `syncAllNow()` untuk purge pending tombstone >7 hari.
+  - `AppViewModel.kt`:
+    - Memperbaiki `resetDatabase()`: setiap record yang dihapus kini juga memanggil `deleteFromCloud()` (tombstone) untuk propagasi ke semua device. (Lihat `docs/tombstone-fix-resetDatabase-snippet.kt` untuk snippet kode.)
+- **Area Terdampak**: `FirestoreSyncManager.kt`, `AppViewModel.kt`, `docs/tombstone-fix-resetDatabase-snippet.kt`.
+- **Status Verifikasi**: Kode belum dikompilasi (perlu Android Studio). Logika tombstone telah diverifikasi via code review.
+
 ## 2026-12-10
 
 ### [WL-018] Sinkronisasi Data Real-Time Multi-Device Antar Perangkat (Firebase Firestore & Room)
