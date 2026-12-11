@@ -1805,19 +1805,33 @@ class AppViewModel @JvmOverloads constructor(
         resetUsers: Boolean
     ) {
         if (resetRepairs) {
-            repository.allRepairs.first().forEach { repository.deleteRepairRecord(it) }
+            repository.allRepairs.first().forEach {
+                repository.deleteRepairRecord(it)
+                firestoreSyncManager.deleteFromCloud("repairs", it.serviceId.ifBlank { "SRV-${it.createdAt / 1000}" })
+            }
         }
         if (resetCustomers) {
-            repository.allCustomers.first().forEach { repository.deleteCustomer(it) }
+            repository.allCustomers.first().forEach {
+                repository.deleteCustomer(it)
+                val key = it.phone.filter { c -> c.isDigit() }.ifBlank { it.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
+                firestoreSyncManager.deleteFromCloud("customers", "cust_$key")
+            }
         }
         if (resetParts) {
-            repository.allSpareParts.first().forEach { repository.deleteSparePart(it) }
+            repository.allSpareParts.first().forEach {
+                repository.deleteSparePart(it)
+                val key = it.sku.ifBlank { it.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
+                firestoreSyncManager.deleteFromCloud("spare_parts", "part_$key")
+            }
         }
         if (resetTransactions) {
             repository.allTransactions.first().forEach { repository.deleteTransaction(it) }
         }
         if (resetTechnicians) {
-            repository.allTechnicians.first().forEach { repository.deleteTechnician(it) }
+            repository.allTechnicians.first().forEach {
+                repository.deleteTechnician(it)
+                firestoreSyncManager.deleteFromCloud("technicians", "tech_" + it.name.lowercase().trim().replace("\\s+".toRegex(), "_"))
+            }
         }
         if (resetUsers) {
             val currentU = currentUser.value
