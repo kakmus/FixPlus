@@ -6,6 +6,15 @@ Catatan kronologis setiap pekerjaan yang telah selesai dikerjakan pada proyek **
 
 ## 2026-12-11
 
+### [WL-033] Penambahan Informasi & Pilihan "Dikerjakan oleh" pada Detail Servis
+- **Permintaan**: Menambahkan informasi dikerjakan oleh siapa pada halaman **Detail Servis**.
+- **Ringkasan Perubahan**:
+  - Menampilkan baris **Dikerjakan oleh** secara permanen di kartu **Unit & Kerusakan** pada dialog **Detail Servis** (`RepairDetailDialog` di `RepairSection.kt`), lengkap dengan tombol **Pilih / Ubah** langsung di tempat (berisi kolom ketik nama & pilihan cepat dari daftar **Teknisi** dan **Pengguna aktif**) yang memperbarui data secara *real-time* (`liveDetailRepair`) dan otomatis tersinkron ke cloud, serta menampilkan baris **Diterima oleh** bila tersedia.
+  - Menambahkan kolom **Dikerjakan oleh (Opsional)** dengan dropdown pilihan teknisi/pengguna di form **Terima Servis** / **Edit Detail Servis**, memperbaiki penyimpanan agar `technicianId` & `technicianName` (serta `serialOrImei`) benar-benar tersimpan dan tidak ter-reset menjadi `null`.
+  - Mengisi otomatis **Dikerjakan oleh** dengan nama akun pengguna yang sedang login ketika status servis diubah menjadi **Dikerjakan** / **Selesai** (atau saat **Quick Service** baru) apabila belum ditentukan sebelumnya.
+- **Area Terdampak**: `RepairSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
 ### [WL-032] Keamanan Berlapis PIN 6-Digit (Verifikasi Pasca Login Gmail & Kunci Otomatis 5 Menit Idle)
 - **Permintaan**: Menambahkan keamanan berlapis menggunakan **PIN 6 digit** untuk verifikasi setelah berhasil masuk dengan Gmail dan kunci layar otomatis setelah 5 menit tidak aktif (idle).
 - **Ringkasan Perubahan**:

@@ -52,7 +52,7 @@ fun BentoActiveRepairsCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(50.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), RoundedCornerShape(50.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     // Pulsing green dot
@@ -73,14 +73,14 @@ fun BentoActiveRepairsCard(
                                 scaleX = pulseScale
                                 scaleY = pulseScale
                             }
-                            .background(Color(0xFF386B01), CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiary, CircleShape)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Servis Aktif",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF386B01)
+                        color = MaterialTheme.colorScheme.tertiary
                     )
                 }
                 
@@ -88,7 +88,7 @@ fun BentoActiveRepairsCard(
                 Icon(
                     imageVector = Icons.Default.Build,
                     contentDescription = null,
-                    tint = Color(0xFF386B01),
+                    tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -100,14 +100,14 @@ fun BentoActiveRepairsCard(
                     text = "$activeCount",
                     fontSize = 42.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color(0xFF1A1C18),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     letterSpacing = (-1).sp
                 )
                 Text(
                     text = "Unit Sedang Dikerjakan",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFF43493E)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                 )
             }
 
@@ -127,14 +127,14 @@ fun BentoActiveRepairsCard(
                         // Alternating border/background color
                         val initialsColor = when (index % 3) {
                             0 -> MaterialTheme.colorScheme.primary
-                            1 -> Color(0xFF386B01)
-                            else -> Color(0xFF1E3D59)
+                            1 -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.secondary
                         }
                         Box(
                             modifier = Modifier
                                 .offset(x = (-index * 8).dp)
                                 .size(28.dp)
-                                .background(Color.White, CircleShape)
+                                .background(MaterialTheme.colorScheme.surface, CircleShape)
                                 .border(2.dp, MaterialTheme.colorScheme.primaryContainer, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
@@ -154,7 +154,7 @@ fun BentoActiveRepairsCard(
                         text = "+$remainingCount",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF43493E),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                         modifier = Modifier.offset(x = (-maxAvatars * 6).dp)
                     )
                 }

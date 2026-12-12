@@ -31,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.service.FixPlusBackgroundService
 import com.example.service.ReminderAlarmService
+import com.example.ui.theme.extendedColors
 import com.example.util.AppNotificationHelper
 import com.example.util.BackgroundServicePreferences
 
@@ -104,7 +105,7 @@ fun BackgroundNotificationSettings() {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(
                     1.dp,
-                    if (isServiceRunning) Color(0xFF10B981).copy(alpha = 0.6f)
+                    if (isServiceRunning) MaterialTheme.extendedColors.success.copy(alpha = 0.6f)
                     else MaterialTheme.colorScheme.outlineVariant
                 ),
                 modifier = Modifier.fillMaxWidth()
@@ -126,7 +127,7 @@ fun BackgroundNotificationSettings() {
                                 modifier = Modifier
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(if (isServiceRunning) Color(0xFF10B981) else Color.Gray)
+                                    .background(if (isServiceRunning) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
@@ -201,7 +202,7 @@ fun BackgroundNotificationSettings() {
                         Icon(
                             imageVector = if (hasNotifPerm) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
                             contentDescription = null,
-                            tint = if (hasNotifPerm) Color(0xFF10B981) else MaterialTheme.colorScheme.error
+                            tint = if (hasNotifPerm) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {

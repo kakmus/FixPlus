@@ -1,5 +1,7 @@
 package com.example.ui.feature.shopping
 
+import com.example.ui.theme.extendedColors
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -229,20 +231,23 @@ fun ShoppingRecommendationTab(
                         shape = RadiusLarge,
                         colors = CardDefaults.cardColors(
                             containerColor = if (isLowStock && !isIgnored) {
-                                Color(0xFFFEF2F2)
+                                MaterialTheme.extendedColors.errorContainer
                             } else {
-                                Color.White
+                                MaterialTheme.colorScheme.surface
                             }
                         ),
                         border = BorderStroke(
                             1.dp,
-                            if (isLowStock && !isIgnored) Color(0xFFFEE2E2) else Color(0xFFE2E8F0)
+                            if (isLowStock && !isIgnored) MaterialTheme.extendedColors.error.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant
                         )
                     ) {
                         Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
                             Text(
                                 text = part.name,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black)
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isLowStock && !isIgnored) MaterialTheme.extendedColors.onErrorContainer else MaterialTheme.colorScheme.onSurface
+                                )
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(
@@ -251,7 +256,7 @@ fun ShoppingRecommendationTab(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("SKU: ${part.sku.ifBlank { "-" }} | Lokasi: ${part.location.ifBlank { "-" }}", fontSize = 12.sp, color = Color.Gray)
+                                    Text("SKU: ${part.sku.ifBlank { "-" }} | Lokasi: ${part.location.ifBlank { "-" }}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text("Terjual: $totalSold unit", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                                     if (isIgnored) {
@@ -264,13 +269,13 @@ fun ShoppingRecommendationTab(
                                             Icon(
                                                 Icons.Default.HourglassEmpty,
                                                 contentDescription = null,
-                                                tint = Color.Gray,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = "Diabaikan ($remaining)",
                                                 fontSize = 11.sp,
-                                                color = Color.Gray,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontWeight = FontWeight.Medium
                                             )
                                         }
@@ -299,8 +304,8 @@ fun ShoppingRecommendationTab(
                                     Button(
                                         onClick = { viewModel.ignoreSparePartForDays(part, 0) },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color.LightGray,
-                                            contentColor = Color.DarkGray
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                         ),
                                         shape = RoundedCornerShape(8.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -316,8 +321,8 @@ fun ShoppingRecommendationTab(
                                         Button(
                                             onClick = { showIgnoreMenu = true },
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Color(0xFFF1F5F9),
-                                                contentColor = Color.DarkGray
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                             ),
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -357,8 +362,8 @@ fun ShoppingRecommendationTab(
                                 Button(
                                     onClick = { viewModel.toggleShoppingSelection(part) },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (selected) Color(0xFFD1FAE5) else MaterialTheme.colorScheme.primary,
-                                        contentColor = if (selected) Color(0xFF065F46) else MaterialTheme.colorScheme.onPrimary
+                                        containerColor = if (selected) MaterialTheme.extendedColors.successContainer else MaterialTheme.colorScheme.primary,
+                                        contentColor = if (selected) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),

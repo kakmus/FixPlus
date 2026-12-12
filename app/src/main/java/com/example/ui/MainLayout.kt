@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.ui.theme.extendedColors
+
 import android.app.Activity
 import android.app.DatePickerDialog
 import androidx.compose.foundation.pager.HorizontalPager
@@ -315,19 +317,19 @@ fun MainLayout(
                                 Text(
                                     text = "Sistem POS & Servis",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        HorizontalDivider(color = Color(0xFFE2E8F0))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
                             text = "MENU UTAMA",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
 
@@ -353,14 +355,15 @@ fun MainLayout(
                         Spacer(modifier = Modifier.weight(1f))
 
                         val isBgRunning by FixPlusBackgroundService.isRunning.collectAsState()
+                        val extColors = MaterialTheme.extendedColors
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 8.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (isBgRunning) Color(0xFF10B981).copy(alpha = 0.14f)
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                    if (isBgRunning) extColors.successContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
                                 )
                                 .clickable {
                                     if (isTabAllowed(ShopTab.SETTING, currentUser)) {
@@ -375,20 +378,20 @@ fun MainLayout(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (isBgRunning) Color(0xFF10B981) else Color.Gray)
+                                    .background(if (isBgRunning) extColors.success else MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (isBgRunning) "Latar Belakang & Notif: Aktif" else "Latar Belakang: Tidak Aktif",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isBgRunning) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isBgRunning) extColors.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
                                 imageVector = Icons.Default.NotificationsActive,
                                 contentDescription = null,
-                                tint = if (isBgRunning) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (isBgRunning) extColors.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -658,11 +661,14 @@ fun MainLayout(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Button(
                                     onClick = { ReminderAlarmService.stopAlarm(context) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("btn_stop_active_alarm")
                                 ) {
-                                    Text("Matikan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Matikan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -749,9 +755,12 @@ fun MainLayout(
                                 deleteConfirmType = null
                                 itemToDelete = null
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
                         ) {
-                            Text("Hapus", color = Color.White)
+                            Text("Hapus")
                         }
                     },
                     dismissButton = {

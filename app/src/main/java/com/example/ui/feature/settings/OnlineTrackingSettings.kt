@@ -44,6 +44,7 @@ import com.example.data.telegram.TelegramBotPreferences
 import com.example.data.tracking.OnlineTrackingManager
 import com.example.data.tracking.TrackingMode
 import com.example.ui.AppViewModel
+import com.example.ui.theme.extendedColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -175,13 +176,13 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         )
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (previewLink.isOnlineUrl) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                            color = if (previewLink.isOnlineUrl) MaterialTheme.extendedColors.successContainer else MaterialTheme.extendedColors.warningContainer
                         ) {
                             Text(
                                 text = previewLink.channelLabel,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (previewLink.isOnlineUrl) Color(0xFF166534) else Color(0xFF92400E),
+                                color = if (previewLink.isOnlineUrl) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.extendedColors.onWarningContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
@@ -198,8 +199,8 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             modifier = Modifier
                                 .size(116.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
-                                .background(Color.White)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                                .background(Color.White) // Quiet zone wajib putih agar QR dapat dipindai
                                 .padding(4.dp)
                                 .testTag("tracking_settings_preview_qr"),
                             contentScale = ContentScale.Fit
@@ -224,14 +225,14 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 Text(
                                     text = "Portal Web (GitHub): " + (previewLink.webPortalUrl ?: "Belum aktif (isi Repo & Terbitkan di bagian 2)"),
                                     fontSize = 10.sp,
-                                    color = if (previewLink.webPortalUrl != null) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    color = if (previewLink.webPortalUrl != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Bot Telegram: " + (previewLink.telegramUrl ?: "Belum terdeteksi"),
                                     fontSize = 10.sp,
-                                    color = if (previewLink.telegramUrl != null) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    color = if (previewLink.telegramUrl != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -374,10 +375,12 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
 
         // Card 3: Portal Web Online (GitHub Pages)
         item {
+            val ext = MaterialTheme.extendedColors
+            val cs = MaterialTheme.colorScheme
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, Color(0xFF0EA5E9).copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(containerColor = cs.surface),
+                border = BorderStroke(1.dp, ext.info.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -396,13 +399,13 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .background(Color(0xFF0EA5E9).copy(alpha = 0.12f), CircleShape),
+                                    .background(ext.infoContainer, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Language,
                                     contentDescription = "Portal Web Tracking",
-                                    tint = Color(0xFF0284C7),
+                                    tint = ext.onInfoContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -432,16 +435,16 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
 
                     // Sync status banner
                     val syncBg = when {
-                        syncUiState.isSyncing -> Color(0xFFE0F2FE)
-                        !syncUiState.lastError.isNullOrBlank() -> Color(0xFFFEF2F2)
-                        config.lastSyncAt > 0L -> Color(0xFFF0FDF4)
-                        else -> Color(0xFFF8FAFC)
+                        syncUiState.isSyncing -> ext.infoContainer
+                        !syncUiState.lastError.isNullOrBlank() -> ext.errorContainer
+                        config.lastSyncAt > 0L -> ext.successContainer
+                        else -> cs.surfaceContainer
                     }
                     val syncFg = when {
-                        syncUiState.isSyncing -> Color(0xFF0369A1)
-                        !syncUiState.lastError.isNullOrBlank() -> Color(0xFFB91C1C)
-                        config.lastSyncAt > 0L -> Color(0xFF15803D)
-                        else -> Color(0xFF475569)
+                        syncUiState.isSyncing -> ext.onInfoContainer
+                        !syncUiState.lastError.isNullOrBlank() -> ext.onErrorContainer
+                        config.lastSyncAt > 0L -> ext.onSuccessContainer
+                        else -> cs.onSurfaceVariant
                     }
 
                     Surface(
@@ -499,7 +502,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                     text = "URL Portal: $portalBaseUrl",
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    color = Color(0xFF0369A1)
+                                    color = ext.info
                                 )
                             }
                         }
@@ -554,7 +557,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true,
                         leadingIcon = {
-                            Icon(Icons.Default.FolderShared, contentDescription = null, tint = Color(0xFF0284C7))
+                            Icon(Icons.Default.FolderShared, contentDescription = null, tint = ext.info)
                         }
                     )
 
@@ -572,7 +575,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             Text(
                                 text = "Praktis jika Token Backup juga memiliki akses ke repository Portal di atas (Portal tetap butuh repo Public).",
                                 fontSize = 11.sp,
-                                color = Color(0xFFB45309)
+                                color = ext.warning
                             )
                         }
                         Switch(
@@ -602,7 +605,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             singleLine = true,
                             visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                             leadingIcon = {
-                                Icon(Icons.Default.Key, contentDescription = null, tint = Color(0xFF0284C7))
+                                Icon(Icons.Default.Key, contentDescription = null, tint = ext.info)
                             },
                             trailingIcon = {
                                 IconButton(onClick = { showToken = !showToken }) {
@@ -628,7 +631,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             text = if (showAdvanced) "Sembunyikan Pengaturan Branch & Folder" else "Pengaturan Lanjutan (Branch & Folder Pages)",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0284C7)
+                            color = MaterialTheme.extendedColors.info
                         )
                         Icon(
                             imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -722,7 +725,10 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             }
                         },
                         enabled = !syncUiState.isSyncing && !isDiagnosing,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ext.info,
+                            contentColor = ext.onInfo
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -730,12 +736,12 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             .testTag("tracking_publish_now_btn")
                     ) {
                         if (syncUiState.isSyncing) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = ext.onInfo, strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Terbitkan Portal & Sync Sekarang", fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Terbitkan Portal & Sync Sekarang", fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(
@@ -768,8 +774,8 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                     }
 
                     diagResult?.let { diag ->
-                        val diagBg = if (diag.isLiveOk) Color(0xFFF0FDF4) else Color(0xFFFEF2F2)
-                        val diagFg = if (diag.isLiveOk) Color(0xFF15803D) else Color(0xFFB91C1C)
+                        val diagBg = if (diag.isLiveOk) ext.successContainer else ext.errorContainer
+                        val diagFg = if (diag.isLiveOk) ext.onSuccessContainer else ext.onErrorContainer
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = diagBg,
@@ -830,12 +836,14 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
+                    val ext4 = MaterialTheme.extendedColors
+                    val cs4 = MaterialTheme.colorScheme
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (!cachedBotUsername.isNullOrBlank()) Color(0xFFECFDF5) else Color(0xFFF8FAFC),
+                        color = if (!cachedBotUsername.isNullOrBlank()) ext4.successContainer else cs4.surfaceContainer,
                         border = BorderStroke(
                             1.dp,
-                            if (!cachedBotUsername.isNullOrBlank()) Color(0xFF86EFAC) else Color(0xFFE2E8F0)
+                            if (!cachedBotUsername.isNullOrBlank()) ext4.success.copy(alpha = 0.45f) else cs4.outlineVariant
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -847,7 +855,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             Icon(
                                 imageVector = Icons.Default.SupportAgent,
                                 contentDescription = null,
-                                tint = if (!cachedBotUsername.isNullOrBlank()) Color(0xFF047857) else Color.Gray,
+                                tint = if (!cachedBotUsername.isNullOrBlank()) ext4.onSuccessContainer else cs4.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                             Column {
@@ -859,7 +867,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                     },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (!cachedBotUsername.isNullOrBlank()) Color(0xFF065F46) else Color.DarkGray
+                                    color = if (!cachedBotUsername.isNullOrBlank()) ext4.onSuccessContainer else cs4.onSurface
                                 )
                                 Text(
                                     text = if (!cachedBotUsername.isNullOrBlank()) {

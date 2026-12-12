@@ -47,8 +47,8 @@ fun ShopProfileSettings(viewModel: AppViewModel) {
         item {
             SectionCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Identitas Profil Toko", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
-                    Text("Detail profil ini akan ditampilkan pada cetak struk/nota pembayaran dan kuitansi servis.", fontSize = 12.sp, color = Color.Gray)
+                    Text("Identitas Profil Toko", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Detail profil ini akan ditampilkan pada cetak struk/nota pembayaran dan kuitansi servis.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     OutlinedTextField(
                         value = nameInput,

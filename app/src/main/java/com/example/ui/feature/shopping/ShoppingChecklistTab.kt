@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.SparePart
 import com.example.ui.components.EmptyState
 import com.example.ui.theme.RadiusLarge
+import com.example.ui.theme.extendedColors
 
 @Composable
 fun ShoppingChecklistTab(
@@ -108,8 +109,8 @@ fun ShoppingChecklistTab(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF10B981),
-                            contentColor = Color.White
+                            containerColor = MaterialTheme.extendedColors.success,
+                            contentColor = MaterialTheme.extendedColors.onSuccess
                         ),
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -149,9 +150,9 @@ fun ShoppingChecklistTab(
                             .testTag("shopping_checklist_card_${part.id}"),
                         shape = RadiusLarge,
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isChecked) Color(0xFFF8FAFC) else Color.White
+                            containerColor = if (isChecked) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
                         ),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(
                             modifier = Modifier
@@ -173,7 +174,7 @@ fun ShoppingChecklistTab(
                                     text = part.name,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
-                                    color = if (isChecked) Color.Gray else Color.Black,
+                                    color = if (isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                     style = if (isChecked) {
                                         TextStyle(textDecoration = TextDecoration.LineThrough)
                                     } else {
@@ -184,7 +185,7 @@ fun ShoppingChecklistTab(
                                 Text(
                                     text = "Stok Sisa: ${part.stock} (Batas: ${part.minStock}) | SKU: ${part.sku.ifBlank { "-" }}",
                                     fontSize = 12.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
 
                                 if (part.location.isNotBlank()) {
@@ -205,13 +206,13 @@ fun ShoppingChecklistTab(
                                 Text(
                                     text = "Estimasi Beli",
                                     fontSize = 11.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "$suggestBuy pcs",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
-                                    color = if (isChecked) Color.Gray else MaterialTheme.colorScheme.primary
+                                    color = if (isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                                 )
                                 
                                 Spacer(modifier = Modifier.height(8.dp))

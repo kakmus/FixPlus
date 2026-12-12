@@ -50,7 +50,7 @@ fun BentoSmallActionCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color(0xFF1A1C18),
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -62,14 +62,14 @@ fun BentoSmallActionCard(
                     text = title.uppercase(),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF43493E),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 1.sp
                 )
                 Text(
                     text = value,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1A1C18)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 

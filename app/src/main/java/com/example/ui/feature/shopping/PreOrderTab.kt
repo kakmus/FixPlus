@@ -1,5 +1,7 @@
 package com.example.ui.feature.shopping
 
+import com.example.ui.theme.extendedColors
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -209,8 +211,8 @@ fun PreOrderTab(
                                 .fillMaxWidth()
                                 .clickable { selectedPreOrderDetail = order }
                                 .testTag("preorder_item_card_${order.id}"),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             shape = RadiusLarge
                         ) {
                             Row(
@@ -225,19 +227,19 @@ fun PreOrderTab(
                                         text = order.itemName,
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = Color.Black
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "Tanggal: " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(order.createdAt)),
                                         fontSize = 13.sp,
-                                        color = Color.DarkGray
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowRight,
                                     contentDescription = "Detail",
-                                    tint = Color.Gray
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -289,27 +291,28 @@ fun PreOrderTab(
                                 text = "Status",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val ext = MaterialTheme.extendedColors
                             Card(
                                 colors = CardDefaults.cardColors(
                                     containerColor = when (order.status) {
-                                        "Pending" -> Color(0xFFFEF3C7)
-                                        "Dipesan" -> Color(0xFFDBEAFE)
-                                        "Tiba" -> Color(0xFFD1FAE5)
-                                        "Diambil" -> Color(0xFFE2E8F0)
-                                        else -> Color(0xFFFEE2E2)
+                                        "Pending" -> ext.warningContainer
+                                        "Dipesan" -> ext.infoContainer
+                                        "Tiba" -> ext.successContainer
+                                        "Diambil" -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                        else -> ext.errorContainer
                                     }
                                 )
                             ) {
                                 Text(
                                     text = order.status,
                                     color = when (order.status) {
-                                        "Pending" -> Color(0xFFB45309)
-                                        "Dipesan" -> Color(0xFF1D4ED8)
-                                        "Tiba" -> Color(0xFF047857)
-                                        "Diambil" -> Color(0xFF475569)
-                                        else -> Color(0xFFB91C1C)
+                                        "Pending" -> ext.onWarningContainer
+                                        "Dipesan" -> ext.onInfoContainer
+                                        "Tiba" -> ext.onSuccessContainer
+                                        "Diambil" -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        else -> ext.onErrorContainer
                                     },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
@@ -338,7 +341,10 @@ fun PreOrderTab(
                                     viewModel.deletePreOrder(order)
                                     selectedPreOrderDetail = null
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.Red),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f).testTag("detail_delete_preorder_btn")
                             ) {
@@ -398,13 +404,13 @@ private fun DetailRow(label: String, value: String, isItalic: Boolean = false) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = Color.Gray
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            color = Color.Black,
+            color = MaterialTheme.colorScheme.onSurface,
             fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal
         )
     }

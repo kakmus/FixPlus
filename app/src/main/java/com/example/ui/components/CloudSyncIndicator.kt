@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.sync.CloudSyncStatus
 import com.example.data.sync.CloudSyncUiState
+import com.example.ui.theme.extendedColors
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -64,39 +65,44 @@ data class CloudSyncVisual(
     val detailLabel: String
 )
 
-fun cloudSyncVisualFor(status: CloudSyncStatus): CloudSyncVisual = when (status) {
-    CloudSyncStatus.RUNNING -> CloudSyncVisual(
-        iconTint = Color(0xFFEAB308), // Kuning — sedang berjalan / aktif menyinkronkan
-        badgeBg = Color(0xFFFEF9C3),
-        badgeBorder = Color(0xFFFACC15),
-        badgeText = Color(0xFF854D0E),
-        shortLabel = "Proses",
-        detailLabel = "Sedang menyinkronkan..."
-    )
-    CloudSyncStatus.SUCCESS -> CloudSyncVisual(
-        iconTint = Color(0xFF16A34A), // Hijau — aktif & berhasil
-        badgeBg = Color(0xFFDCFCE7),
-        badgeBorder = Color(0xFF86EFAC),
-        badgeText = Color(0xFF166534),
-        shortLabel = "Berhasil",
-        detailLabel = "Aktif & tersinkron"
-    )
-    CloudSyncStatus.ERROR -> CloudSyncVisual(
-        iconTint = Color(0xFFDC2626), // Merah — gagal
-        badgeBg = Color(0xFFFEE2E2),
-        badgeBorder = Color(0xFFFCA5A5),
-        badgeText = Color(0xFF991B1B),
-        shortLabel = "Gagal",
-        detailLabel = "Sinkronisasi gagal"
-    )
-    CloudSyncStatus.OFFLINE -> CloudSyncVisual(
-        iconTint = Color(0xFF111827), // Hitam — offline
-        badgeBg = Color(0xFFE5E7EB),
-        badgeBorder = Color(0xFF9CA3AF),
-        badgeText = Color(0xFF111827),
-        shortLabel = "Offline",
-        detailLabel = "Offline (tidak ada internet)"
-    )
+@Composable
+fun cloudSyncVisualFor(status: CloudSyncStatus): CloudSyncVisual {
+    val ext = MaterialTheme.extendedColors
+    val cs = MaterialTheme.colorScheme
+    return when (status) {
+        CloudSyncStatus.RUNNING -> CloudSyncVisual(
+            iconTint = ext.warning,
+            badgeBg = ext.warningContainer,
+            badgeBorder = ext.warning.copy(alpha = 0.45f),
+            badgeText = ext.onWarningContainer,
+            shortLabel = "Proses",
+            detailLabel = "Sedang menyinkronkan..."
+        )
+        CloudSyncStatus.SUCCESS -> CloudSyncVisual(
+            iconTint = ext.success,
+            badgeBg = ext.successContainer,
+            badgeBorder = ext.success.copy(alpha = 0.45f),
+            badgeText = ext.onSuccessContainer,
+            shortLabel = "Berhasil",
+            detailLabel = "Aktif & tersinkron"
+        )
+        CloudSyncStatus.ERROR -> CloudSyncVisual(
+            iconTint = ext.error,
+            badgeBg = ext.errorContainer,
+            badgeBorder = ext.error.copy(alpha = 0.45f),
+            badgeText = ext.onErrorContainer,
+            shortLabel = "Gagal",
+            detailLabel = "Sinkronisasi gagal"
+        )
+        CloudSyncStatus.OFFLINE -> CloudSyncVisual(
+            iconTint = cs.onSurface,
+            badgeBg = cs.surfaceContainerHighest,
+            badgeBorder = cs.outline,
+            badgeText = cs.onSurface,
+            shortLabel = "Offline",
+            detailLabel = "Offline (tidak ada internet)"
+        )
+    }
 }
 
 /**
@@ -271,7 +277,7 @@ fun CloudSyncTopBarButton(
                     Text(
                         text = infoText,
                         fontSize = 11.sp,
-                        color = if (state.lastError != null) Color(0xFF991B1B) else Color(0xFF166534)
+                        color = if (state.lastError != null) MaterialTheme.extendedColors.onErrorContainer else MaterialTheme.extendedColors.onSuccessContainer
                     )
                 }
 

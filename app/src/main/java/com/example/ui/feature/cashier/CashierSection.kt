@@ -1,5 +1,7 @@
 package com.example.ui.feature.cashier
 
+import com.example.ui.theme.extendedColors
+
 import com.example.ui.theme.*
 import com.example.ui.*
 import com.example.ui.components.DatePeriodFilter
@@ -452,7 +454,7 @@ fun CashierSection(
                                         Badge(containerColor = MaterialTheme.colorScheme.error) {
                                             Text(
                                                 text = totalCartItems.toString(),
-                                                color = Color.White,
+                                                color = MaterialTheme.colorScheme.onError,
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -463,7 +465,7 @@ fun CashierSection(
                                 Icon(
                                     imageVector = Icons.Default.ShoppingCart,
                                     contentDescription = "Keranjang Belanja",
-                                    tint = if (totalCartItems > 0) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    tint = if (totalCartItems > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -592,7 +594,7 @@ fun CashierSection(
                             Column {
                                 Text("ID Servis: ${pendingRepair.serviceId}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Text("HP: ${pendingRepair.deviceModel}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text("Kerusakan: ${pendingRepair.damageDescription}", fontSize = 12.sp, color = Color.Gray)
+                                Text("Kerusakan: ${pendingRepair.damageDescription}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             
                             Divider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
@@ -608,7 +610,7 @@ fun CashierSection(
                                 
                                 // 2. Spareparts
                                 if (parsedParts.isNotEmpty()) {
-                                    Text("Sparepart Terpasang:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                                    Text("Sparepart Terpasang:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     parsedParts.forEach { partObj ->
                                         val isExt = partObj.optBoolean("isExternal", false) || partObj.optInt("partId", 0) <= 0
                                         val pQty = partObj.optInt("qty", 1)
@@ -619,14 +621,14 @@ fun CashierSection(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Text("• ${partObj.optString("name")} x$pQty", fontSize = 13.sp, color = Color.DarkGray)
+                                                Text("• ${partObj.optString("name")} x$pQty", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(viewModel.formatCurrency(pSell * pQty), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                             }
                                             if (isExt) {
                                                 Text(
                                                     text = "  Beli: ${viewModel.formatCurrency(pCost)} | Jual: ${viewModel.formatCurrency(pSell)}",
                                                     fontSize = 11.sp,
-                                                    color = Color.Gray
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -635,13 +637,13 @@ fun CashierSection(
                                 
                                 // 3. External Parts
                                 if (externalParts.isNotEmpty()) {
-                                    Text("Sparepart Dari Toko Lain:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                                    Text("Sparepart Dari Toko Lain:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     externalParts.forEach { extPart ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text("• ${extPart.name} x${extPart.qty} (Part Luar)", fontSize = 13.sp, color = Color.DarkGray)
+                                            Text("• ${extPart.name} x${extPart.qty} (Part Luar)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(viewModel.formatCurrency(extPart.sellPrice * extPart.qty), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                         }
                                     }
@@ -1068,7 +1070,7 @@ fun CashierSection(
                                 text = part.name,
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isOutOfStock) Color.Gray else Color.Black
+                                color = if (isOutOfStock) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
@@ -1823,8 +1825,8 @@ fun CashierSection(
                                 .clickable { selectedTransactionDetail = trans }
                                 .testTag("transaction_item_${trans.id}"),
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1839,7 +1841,7 @@ fun CashierSection(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .background(
-                                            color = if (isVoided) Color.LightGray.copy(alpha = 0.2f)
+                                            color = if (isVoided) MaterialTheme.colorScheme.surfaceContainerHighest
                                                     else if (hasService) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                                                     else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
                                             shape = CircleShape
@@ -1876,7 +1878,7 @@ fun CashierSection(
                                                 text = viewModel.formatCurrency(trans.grandTotal),
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 13.sp,
-                                                color = if (isVoided) Color.Gray else Color.Black,
+                                                color = if (isVoided) Color.Gray else MaterialTheme.colorScheme.onSurface,
                                                 style = if (isVoided) androidx.compose.ui.text.TextStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) else androidx.compose.ui.text.TextStyle.Default
                                             )
                                         }
@@ -1892,7 +1894,7 @@ fun CashierSection(
                                         Text(
                                             text = buildAnnotatedString {
                                                 append("Pelanggan: ")
-                                                withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = Color.Black)) {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)) {
                                                     append(trans.customerName)
                                                 }
                                             },
@@ -1923,7 +1925,7 @@ fun CashierSection(
                                             Text(
                                                 text = trans.paymentMethod,
                                                 fontSize = 10.sp,
-                                                color = Color.DarkGray,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
@@ -2115,8 +2117,8 @@ fun CashierSection(
                                 Button(
                                     onClick = { selectedWarrantyDays = days },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (selected) MaterialTheme.colorScheme.primary else Color(0xFFF1F5F9),
-                                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else Color.DarkGray
+                                        containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.weight(1f).testTag("cashier_warranty_button_$days"),
@@ -2207,9 +2209,9 @@ fun CashierSection(
                     val isEditDateEnabled by viewModel.isEditTransactionDateEnabled.collectAsState()
                     if (isEditDateEnabled) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        HorizontalDivider(color = Color(0xFFF1F5F0))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Tanggal & Waktu Transaksi:", fontSize = 12.sp, color = Color.Gray)
+                        Text("Tanggal & Waktu Transaksi:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         
                         val context = LocalContext.current
                         Row(
@@ -2455,8 +2457,8 @@ fun CashierSection(
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(shopNameVal.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.Black, textAlign = TextAlign.Center)
-                    Text(shopAddressVal, fontSize = 12.sp, color = Color.DarkGray, textAlign = TextAlign.Center)
+                    Text(shopNameVal.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+                    Text(shopAddressVal, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     Text("Telp/WA: $shopPhoneVal", fontSize = 12.sp, color = Color.DarkGray, textAlign = TextAlign.Center)
                     
                     Spacer(modifier = Modifier.height(12.dp))
@@ -2510,7 +2512,7 @@ fun CashierSection(
                     if (receipt.discount > 0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Diskon:", fontSize = 12.sp, color = Color.Black)
-                            Text("- ${formatCurrencyWithRole(receipt.discount)}", fontSize = 12.sp, color = Color.Red)
+                            Text("- ${formatCurrencyWithRole(receipt.discount)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2549,13 +2551,16 @@ fun CashierSection(
                         
                         Button(
                             onClick = { shareReceiptText(context, receipt, viewModel) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.extendedColors.success,
+                                contentColor = MaterialTheme.extendedColors.onSuccess
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = "Bagikan", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Share, contentDescription = "Bagikan", tint = MaterialTheme.extendedColors.onSuccess, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bagikan", fontSize = 11.sp, color = Color.White, maxLines = 1)
+                            Text("Bagikan", fontSize = 11.sp, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1)
                         }
                     }
 
@@ -2623,20 +2628,20 @@ fun CashierSection(
                         }
                         if (trans.isVoided) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFDE8E8))
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.extendedColors.errorContainer)
                             ) {
                                 Text(
                                     text = "BATAL / VOID",
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = Color(0xFF9B1C1C)
+                                    color = MaterialTheme.extendedColors.onErrorContainer
                                 )
                             }
                         }
                     }
 
-                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     // Date & Time
                     Row(
@@ -2780,7 +2785,7 @@ fun CashierSection(
                                         text = trans.paymentMethod,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.DarkGray
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     val statusText = when (trans.paymentStatus) {
@@ -2790,7 +2795,7 @@ fun CashierSection(
                                     }
                                     Card(
                                         colors = CardDefaults.cardColors(
-                                            containerColor = if (trans.paymentStatus == com.example.data.PaymentStatus.LUNAS) Color(0xFFE2F0D9) else Color(0xFFFFF2CC)
+                                            containerColor = if (trans.paymentStatus == com.example.data.PaymentStatus.LUNAS) MaterialTheme.extendedColors.successContainer else MaterialTheme.extendedColors.warningContainer
                                         )
                                     ) {
                                         Text(
@@ -2798,7 +2803,7 @@ fun CashierSection(
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.DarkGray
+                                            color = if (trans.paymentStatus == com.example.data.PaymentStatus.LUNAS) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.extendedColors.onWarningContainer
                                         )
                                     }
                                 }
@@ -2818,7 +2823,7 @@ fun CashierSection(
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items.forEach { item ->
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("${item.qty}x ${item.name}", fontSize = 12.sp, color = Color.DarkGray, modifier = Modifier.weight(1f))
+                                        Text("${item.qty}x ${item.name}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                                         Text(formatCurrencyWithRole(item.price * item.qty), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                                     }
                                 }
@@ -2835,7 +2840,7 @@ fun CashierSection(
                             if (trans.discount > 0) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("Diskon:", fontSize = 12.sp, color = Color.Gray)
-                                    Text("-${formatCurrencyWithRole(trans.discount)}", fontSize = 12.sp, color = Color.Red)
+                                    Text("-${formatCurrencyWithRole(trans.discount)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

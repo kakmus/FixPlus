@@ -1,5 +1,7 @@
 package com.example.ui.feature.ai
 
+import com.example.ui.theme.extendedColors
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -107,7 +109,7 @@ fun AiAssistantSection(
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF6366F1), Color(0xFFA855F7), Color(0xFFEC4899))
+                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
                             )
                         ),
                     contentAlignment = Alignment.Center
@@ -115,7 +117,7 @@ fun AiAssistantSection(
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = "AI Assistant",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -131,13 +133,13 @@ fun AiAssistantSection(
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (selectedProvider.isGroq) Color(0xFFF55036) else MaterialTheme.colorScheme.primaryContainer
+                            color = if (selectedProvider.isGroq) MaterialTheme.extendedColors.warningContainer else MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
                                 text = if (selectedProvider.isGroq) "Groq • ${selectedProvider.shortName}" else selectedProvider.shortName,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selectedProvider.isGroq) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = if (selectedProvider.isGroq) MaterialTheme.extendedColors.onWarningContainer else MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .testTag("ai_active_model_badge")
@@ -159,7 +161,7 @@ fun AiAssistantSection(
                 Icon(
                     imageVector = Icons.Default.DeleteSweep,
                     contentDescription = "Bersihkan Percakapan",
-                    tint = Color.Gray
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -383,7 +385,7 @@ fun AiAssistantSection(
                         Text(
                             text = "${selectedProvider.shortName} sedang berpikir...",
                             fontSize = 12.sp,
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                         )
                     }
@@ -505,14 +507,17 @@ fun AiAssistantSection(
                         if (inputText.isNotBlank() && aiState !is AiState.Loading && aiState !is AiState.Streaming)
                             MaterialTheme.colorScheme.primary
                         else
-                            Color.LightGray
+                            MaterialTheme.colorScheme.surfaceContainerHighest
                     )
                     .testTag("ai_send_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.Send,
                     contentDescription = "Kirim",
-                    tint = Color.White
+                    tint = if (inputText.isNotBlank() && aiState !is AiState.Loading && aiState !is AiState.Streaming)
+                        MaterialTheme.colorScheme.onPrimary
+                    else
+                        MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -537,7 +542,7 @@ fun AiAssistantSection(
                     Text(
                         "Masukkan tipe HP dan keluhan pelanggan untuk dianalisa komponen dan langkah pengecekannya oleh AI.",
                         fontSize = 12.sp,
-                        color = Color.DarkGray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = devModel,
@@ -591,7 +596,7 @@ fun AiAssistantSection(
             onDismissRequest = { showWaDialog = false },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Chat, contentDescription = null, tint = Color(0xFF25D366))
+                    Icon(Icons.Default.Chat, contentDescription = null, tint = MaterialTheme.extendedColors.success)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Buat Pesan WhatsApp Pelanggan", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
@@ -681,7 +686,7 @@ private fun MessageBubble(
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF6366F1), Color(0xFFA855F7))
+                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
                             )
                         ),
                     contentAlignment = Alignment.Center
@@ -689,7 +694,7 @@ private fun MessageBubble(
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -724,7 +729,7 @@ private fun MessageBubble(
                     Text(
                         text = message.text,
                         fontSize = 13.sp,
-                        color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
 

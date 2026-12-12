@@ -134,7 +134,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     val npm = if (totalRevenue > 0) (netProfitValue / totalRevenue) * 100.0 else 0.0
 
     val (businessCondition, conditionColor, conditionDesc) = when {
-        totalRevenue <= 0 -> Triple("BELUM ADA DATA", Color.Gray, "Belum ada transaksi pembayaran untuk memulai analisis bisnis.")
+        totalRevenue <= 0 -> Triple("BELUM ADA DATA", MaterialTheme.colorScheme.onSurfaceVariant, "Belum ada transaksi pembayaran untuk memulai analisis bisnis.")
         npm >= 35.0 -> Triple("BAGUS", MaterialTheme.colorScheme.primary, "Sangat Sehat. Profitabilitas tinggi, bisnis berada dalam kondisi pertumbuhan yang sangat kuat.")
         npm >= 15.0 -> Triple("AMAN", MaterialTheme.extendedColors.warning, "Stabil & Aman. Profitabilitas normal, pengeluaran modal berada dalam batas wajar.")
         else -> Triple("MELEMAH", MaterialTheme.colorScheme.error, "Melemah. Margin keuntungan rendah atau rugi. Disarankan untuk meninjau kembali strategi harga sparepart dan efisiensi biaya operasional.")
@@ -240,13 +240,13 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.5.sp
                     ),
-                    color = Color(0xFF43493E)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "FixMaster Pro",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF11130F)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -274,7 +274,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         ) {
                             Text(
                                 text = title,
-                                color = if (isSelected) Color.White else Color(0xFF43493E),
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = if (isTablet) 12.sp else 10.sp
                             )
@@ -305,10 +305,10 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 icon = Icons.Default.Inventory,
                                 actionLabel = "Cek Stok",
                                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                containerColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surface,
                                 borderColor = MaterialTheme.colorScheme.secondaryContainer,
                                 buttonColor = MaterialTheme.colorScheme.primary,
-                                buttonTextColor = Color.White,
+                                buttonTextColor = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.weight(0.8f),
                                 onActionClick = { onNavigateToTab(ShopTab.INVENTARIS) }
                             )
@@ -324,11 +324,11 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 value = "Buka Kas",
                                 icon = Icons.Default.Payments,
                                 actionLabel = "Input Transaksi",
-                                iconContainerColor = Color.White,
+                                iconContainerColor = MaterialTheme.colorScheme.surface,
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                borderColor = Color(0xFFC1C9BE),
-                                buttonColor = Color.White,
-                                buttonTextColor = Color(0xFF1A1C18),
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                buttonColor = MaterialTheme.colorScheme.surface,
+                                buttonTextColor = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(0.8f),
                                 onActionClick = { onNavigateToTab(ShopTab.KASIR) }
                             )
@@ -370,10 +370,10 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 icon = Icons.Default.Inventory,
                                 actionLabel = "Cek Stok",
                                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                containerColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surface,
                                 borderColor = MaterialTheme.colorScheme.secondaryContainer,
                                 buttonColor = MaterialTheme.colorScheme.primary,
-                                buttonTextColor = Color.White,
+                                buttonTextColor = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.weight(1f),
                                 onActionClick = { onNavigateToTab(ShopTab.INVENTARIS) }
                             )
@@ -382,11 +382,11 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 value = "Buka Kas",
                                 icon = Icons.Default.Payments,
                                 actionLabel = "Input Transaksi",
-                                iconContainerColor = Color.White,
+                                iconContainerColor = MaterialTheme.colorScheme.surface,
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                borderColor = Color(0xFFC1C9BE),
-                                buttonColor = Color.White,
-                                buttonTextColor = Color(0xFF1A1C18),
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                buttonColor = MaterialTheme.colorScheme.surface,
+                                buttonTextColor = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                                 onActionClick = { onNavigateToTab(ShopTab.KASIR) }
                             )
@@ -456,7 +456,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     Card(
                         shape = RadiusXLarge,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
@@ -477,7 +477,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                         text = "Analisis Kondisi Bisnis Toko",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF1A1C18)
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                                 
@@ -501,7 +501,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             Text(
                                 text = conditionDesc,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF43493E)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             
                             Spacer(modifier = Modifier.height(20.dp))
@@ -512,16 +512,16 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Pendapatan Kotor", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Pendapatan Kotor", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         text = viewModel.formatCurrency(totalRevenue),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF1A1C18)
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Biaya Modal", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Biaya Modal", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         text = viewModel.formatCurrency(totalCapitalCost),
                                         fontSize = 16.sp,
@@ -530,7 +530,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Laba Bersih", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Laba Bersih", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         text = viewModel.formatCurrency(netProfitValue),
                                         fontSize = 16.sp,
@@ -553,7 +553,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                             text = "Rasio Laba Terhadap Modal",
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.Gray
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
                                             text = "Margin Laba: ${String.format("%.1f", npm)}%",
@@ -582,7 +582,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                             ) {
                                                 Text(
                                                     text = "Modal ${(capitalRatio * 100).toInt()}%",
-                                                    color = Color.White,
+                                                    color = MaterialTheme.colorScheme.onError,
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -598,7 +598,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                             ) {
                                                 Text(
                                                     text = "Laba ${(profitRatio * 100).toInt()}%",
-                                                    color = Color.White,
+                                                    color = MaterialTheme.colorScheme.onPrimary,
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -637,7 +637,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     Card(
                         shape = RadiusLarge,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -663,15 +663,15 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("Total Antrean", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                    Text("Total Antrean", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${myRepairs.size} unit", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold))
                                 }
                                 Column {
-                                    Text("Aktif Dikerjakan", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                    Text("Aktif Dikerjakan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${myRepairs.count { it.status == RepairStatus.DIKERJAKAN }} unit", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary))
                                 }
                                 Column {
-                                    Text("Selesai & Diambil", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                    Text("Selesai & Diambil", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${myRepairs.count { it.status == RepairStatus.DIAMBIL }} unit", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary))
                                 }
                             }
@@ -684,14 +684,14 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Menunggu Sparepart/Antre:", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
-                                Text("${myRepairs.count { it.status == RepairStatus.ANTRI || it.status == RepairStatus.DIAGNOSA }} unit", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color.DarkGray)
+                                Text("Menunggu Sparepart/Antre:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${myRepairs.count { it.status == RepairStatus.ANTRI || it.status == RepairStatus.DIAGNOSA }} unit", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Dibatalkan / Batal:", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                                Text("Dibatalkan / Batal:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("${myRepairs.count { it.status == RepairStatus.DIBATALKAN }} unit", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -701,7 +701,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     Card(
                         shape = RadiusLarge,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -727,15 +727,15 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("Jenis Barang (SKU)", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Jenis Barang (SKU)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${parts.size} SKU", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 }
                                 Column {
-                                    Text("Fisik Tersedia", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Fisik Tersedia", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${parts.sumOf { it.stock }} unit", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.extendedColors.warning)
                                 }
                                 Column {
-                                    Text("Stok Kritis", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Stok Kritis", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${lowStockParts.size} item", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
@@ -749,11 +749,11 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Total Nilai Aset Sparepart:", fontSize = 12.sp, color = Color.Gray)
+                                Text("Total Nilai Aset Sparepart:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (isUserAdmin) {
                                     Text(viewModel.formatCurrency(totalStockValue), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                 } else {
-                                    Text("[Rahasia / Admin Saja]", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.Gray, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                                    Text("[Rahasia / Admin Saja]", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
                                 }
                             }
                         }
@@ -763,7 +763,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -789,15 +789,15 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("Total Pembayaran", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Total Pembayaran", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${activeTransactions.size} transaksi", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 }
                                 Column {
-                                    Text("Metode Tunai", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Metode Tunai", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${activeTransactions.count { it.paymentMethod == "Tunai" }} tx", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Column {
-                                    Text("Metode Non-Tunai", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Metode Non-Tunai", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${activeTransactions.count { it.paymentMethod != "Tunai" }} tx", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
@@ -811,12 +811,12 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Rata-rata Transaksi (AOV):", fontSize = 12.sp, color = Color.Gray)
+                                Text("Rata-rata Transaksi (AOV):", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (isUserAdmin) {
                                     val aov = if (activeTransactions.isNotEmpty()) activeTransactions.sumOf { it.grandTotal } / activeTransactions.size else 0.0
-                                    Text(viewModel.formatCurrency(aov), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.DarkGray)
+                                    Text(viewModel.formatCurrency(aov), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                                 } else {
-                                    Text("[Rahasia / Admin Saja]", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.Gray, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                                    Text("[Rahasia / Admin Saja]", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
                                 }
                             }
                             Row(
@@ -824,11 +824,11 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Total Pendapatan Bersih Toko:", fontSize = 12.sp, color = Color.Gray)
+                                Text("Total Pendapatan Bersih Toko:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (isUserAdmin) {
                                     Text(viewModel.formatCurrency(netProfitValue), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                 } else {
-                                    Text("[Rahasia / Admin Saja]", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.Gray, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                                    Text("[Rahasia / Admin Saja]", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
                                 }
                             }
                         }
@@ -838,7 +838,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -864,15 +864,15 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("Daftar Belanja", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Daftar Belanja", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${parts.count { it.isShoppingSelected }} item", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 }
                                 Column {
-                                    Text("Pesanan Pre-Order", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Pesanan Pre-Order", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${preOrders.size} pesanan", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Column {
-                                    Text("Ajukan Belanja", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Ajukan Belanja", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${requestedItems.size} barang", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.extendedColors.warning)
                                 }
                             }
@@ -886,11 +886,11 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Total DP Pre-Order Terkumpul:", fontSize = 12.sp, color = Color.Gray)
+                                Text("Total DP Pre-Order Terkumpul:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (isUserAdmin) {
                                     Text(viewModel.formatCurrency(preOrders.sumOf { it.dp }), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                 } else {
-                                    Text("[Rahasia / Admin Saja]", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.Gray, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                                    Text("[Rahasia / Admin Saja]", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
                                 }
                             }
                             Row(
@@ -898,8 +898,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Pre-Order Menunggu/Proses:", fontSize = 12.sp, color = Color.Gray)
-                                Text("${preOrders.count { it.status == "Menunggu" || it.status == "Diproses" }} unit", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.DarkGray)
+                                Text("Pre-Order Menunggu/Proses:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${preOrders.count { it.status == "Menunggu" || it.status == "Diproses" }} unit", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -931,13 +931,13 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             Text(
                                 text = "Standar SAK EMKM",
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1A1C18),
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp
                             )
                             Text(
                                 text = "Laporan ini disusun otomatis berdasarkan Standar Akuntansi Keuangan EMKM untuk memberikan analisis profitabilitas & struktur modal yang akurat.",
                                 fontSize = 12.sp,
-                                color = Color(0xFF43493E)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -949,7 +949,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
@@ -969,12 +969,12 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     text = "Laporan Laba Rugi",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1A1C18)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Periode: Bulan Berjalan",
                                     fontSize = 11.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1006,10 +1006,10 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // BEBAN OPERASIONAL
-                        Text("BEBAN OPERASIONAL (NONAKTIF)", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF43493E))
-                        AccountingLineItem("Beban Komisi Teknisi (Poin) (Nonaktif)", viewModel.formatCurrency(totalTechCommission), isIndent = true, textColor = Color.Gray)
-                        AccountingLineItem("Beban Listrik, Internet & Utilitas Toko (Nonaktif)", viewModel.formatCurrency(overheadExpense), isIndent = true, textColor = Color.Gray)
-                        AccountingLineItem("Total Beban Operasional (Nonaktif)", viewModel.formatCurrency(totalOperatingExpenses), isBold = true, isIndent = true, textColor = Color.Gray)
+                        Text("BEBAN OPERASIONAL (NONAKTIF)", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AccountingLineItem("Beban Komisi Teknisi (Poin) (Nonaktif)", viewModel.formatCurrency(totalTechCommission), isIndent = true, textColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AccountingLineItem("Beban Listrik, Internet & Utilitas Toko (Nonaktif)", viewModel.formatCurrency(overheadExpense), isIndent = true, textColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AccountingLineItem("Total Beban Operasional (Nonaktif)", viewModel.formatCurrency(totalOperatingExpenses), isBold = true, isIndent = true, textColor = MaterialTheme.colorScheme.onSurfaceVariant)
 
                         Divider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.secondaryContainer)
 
@@ -1036,7 +1036,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
@@ -1056,12 +1056,12 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     text = "Laporan Posisi Keuangan (Neraca)",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1A1C18)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Metode Pencatatan: Entri Ganda Seimbang",
                                     fontSize = 11.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1077,10 +1077,10 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         Spacer(modifier = Modifier.height(16.dp))
 
                         // KEWAJIBAN & EKUITAS
-                        Text("KEWAJIBAN & EKUITAS", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF43493E))
+                        Text("KEWAJIBAN & EKUITAS", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         AccountingLineItem("Uang Muka Pelanggan (DP Servis Aktif)", viewModel.formatCurrency(deferredRevenueDP), isIndent = true)
                         AccountingLineItem("Modal Disetor & Saldo Laba Ditahan", viewModel.formatCurrency(totalEquity), isIndent = true)
-                        AccountingLineItem("TOTAL KEWAJIBAN & EKUITAS", viewModel.formatCurrency(totalLiabilitiesAndEquity), isBold = true, isIndent = false, textColor = Color(0xFF1A1C18))
+                        AccountingLineItem("TOTAL KEWAJIBAN & EKUITAS", viewModel.formatCurrency(totalLiabilitiesAndEquity), isBold = true, isIndent = false, textColor = MaterialTheme.colorScheme.onSurface)
 
                         Divider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f))
 
@@ -1116,7 +1116,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
@@ -1124,12 +1124,12 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             text = "Analisis Rasio Keuangan",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1A1C18)
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Indikator Efisiensi & Kinerja Bisnis",
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         
                         Spacer(modifier = Modifier.height(16.dp))
@@ -1153,7 +1153,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     .height(6.dp)
                                     .clip(CircleShape)
                             )
-                            Text("Standard Sehat: > 40%. Menunjukkan efisiensi markup harga sparepart.", fontSize = 10.sp, color = Color.Gray)
+                            Text("Standard Sehat: > 40%. Menunjukkan efisiensi markup harga sparepart.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
                         // Net Profit Margin
@@ -1175,7 +1175,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     .height(6.dp)
                                     .clip(CircleShape)
                             )
-                            Text("Standard Sehat: > 15%. Rasio keuntungan bersih akhir setelah semua beban.", fontSize = 10.sp, color = Color.Gray)
+                            Text("Standard Sehat: > 15%. Rasio keuntungan bersih akhir setelah semua beban.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
                         // Operating Expense Ratio
@@ -1197,7 +1197,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     .height(6.dp)
                                     .clip(CircleShape)
                             )
-                            Text("Standard Aman: < 75%. Rasio pengeluaran operasional terhadap pendapatan.", fontSize = 10.sp, color = Color.Gray)
+                            Text("Standard Aman: < 75%. Rasio pengeluaran operasional terhadap pendapatan.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1208,7 +1208,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
@@ -1224,7 +1224,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 text = "Opini & Rekomendasi Analis Keuangan",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1A1C18)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         
@@ -1268,7 +1268,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         Text(
                             text = advisoryText,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF43493E)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

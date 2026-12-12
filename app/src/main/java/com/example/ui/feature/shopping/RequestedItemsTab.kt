@@ -1,5 +1,7 @@
 package com.example.ui.feature.shopping
 
+import com.example.ui.theme.extendedColors
+
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -210,8 +212,8 @@ fun RequestedItemsTab(
                                 .fillMaxWidth()
                                 .clickable { selectedRequestDetail = item }
                                 .testTag("requested_item_card_${item.id}"),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             shape = RadiusLarge
                         ) {
                             Row(
@@ -226,19 +228,19 @@ fun RequestedItemsTab(
                                         text = item.itemName,
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = Color.Black
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "Tanggal: " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(item.createdAt)),
                                         fontSize = 13.sp,
-                                        color = Color.DarkGray
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowRight,
                                     contentDescription = "Detail",
-                                    tint = Color.Gray
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -289,25 +291,26 @@ fun RequestedItemsTab(
                                 text = "Status",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val ext = MaterialTheme.extendedColors
                             Card(
                                 colors = CardDefaults.cardColors(
                                     containerColor = when (item.status) {
-                                        "Baru" -> Color(0xFFDBEAFE)
-                                        "Dipesan" -> Color(0xFFFEF3C7)
-                                        "Tersedia" -> Color(0xFFD1FAE5)
-                                        else -> Color(0xFFFEE2E2)
+                                        "Baru" -> ext.infoContainer
+                                        "Dipesan" -> ext.warningContainer
+                                        "Tersedia" -> ext.successContainer
+                                        else -> ext.errorContainer
                                     }
                                 )
                             ) {
                                 Text(
                                     text = item.status,
                                     color = when (item.status) {
-                                        "Baru" -> Color(0xFF1D4ED8)
-                                        "Dipesan" -> Color(0xFFB45309)
-                                        "Tersedia" -> Color(0xFF047857)
-                                        else -> Color(0xFFB91C1C)
+                                        "Baru" -> ext.onInfoContainer
+                                        "Dipesan" -> ext.onWarningContainer
+                                        "Tersedia" -> ext.onSuccessContainer
+                                        else -> ext.onErrorContainer
                                     },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
@@ -336,7 +339,10 @@ fun RequestedItemsTab(
                                     viewModel.deleteRequestedItem(item)
                                     selectedRequestDetail = null
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.Red),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f).testTag("detail_delete_requested_btn")
                             ) {
@@ -378,7 +384,10 @@ fun RequestedItemsTab(
                                 selectedRequestDetail = null
                             },
                             shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.extendedColors.success,
+                                contentColor = MaterialTheme.extendedColors.onSuccess
+                            ),
                             modifier = Modifier.fillMaxWidth().testTag("detail_contact_supplier_btn")
                         ) {
                             Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -406,13 +415,13 @@ private fun DetailRow(label: String, value: String, isItalic: Boolean = false) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = Color.Gray
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            color = Color.Black,
+            color = MaterialTheme.colorScheme.onSurface,
             fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal
         )
     }

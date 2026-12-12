@@ -1,6 +1,7 @@
 package com.example.ui.feature.report
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,7 +16,7 @@ fun AccountingLineItem(
     value: String,
     isBold: Boolean = false,
     isIndent: Boolean = false,
-    textColor: Color = Color(0xFF1A1C18)
+    textColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
     Row(
         modifier = Modifier

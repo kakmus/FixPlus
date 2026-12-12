@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.AppViewModel
 import com.example.ui.AutoBackupPhase
+import com.example.ui.theme.extendedColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -82,13 +83,14 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var isRestoring by remember { mutableStateOf(false) }
 
-    val githubDark = Color(0xFF24292F)
-    val accentIndigo = Color(0xFF4F46E5)
+    val ext = MaterialTheme.extendedColors
+    val cs = MaterialTheme.colorScheme
+    val accentColor = cs.primary
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.5.dp, accentIndigo.copy(alpha = 0.55f)),
+        colors = CardDefaults.cardColors(containerColor = cs.surface),
+        border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(
@@ -108,13 +110,13 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .background(githubDark.copy(alpha = 0.1f), CircleShape),
+                            .background(cs.primaryContainer, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Backup,
                             contentDescription = "Auto Backup GitHub",
-                            tint = accentIndigo,
+                            tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -156,12 +158,12 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
 
             // Live Auto Backup Status Banner
             val bannerColors = when (uiState.phase) {
-                AutoBackupPhase.WAITING -> Triple(Color(0xFFEEF2FF), Color(0xFF4338CA), Color(0xFFC7D2FE))
-                AutoBackupPhase.BACKING_UP -> Triple(Color(0xFFE0F2FE), Color(0xFF0369A1), Color(0xFFBAE6FD))
-                AutoBackupPhase.SUCCESS, AutoBackupPhase.IDLE -> Triple(Color(0xFFF0FDF4), Color(0xFF15803D), Color(0xFFBBF7D0))
-                AutoBackupPhase.ERROR -> Triple(Color(0xFFFEF2F2), Color(0xFFB91C1C), Color(0xFFFECACA))
-                AutoBackupPhase.NOT_CONFIGURED -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFFDE68A))
-                AutoBackupPhase.DISABLED -> Triple(Color(0xFFF8FAFC), Color(0xFF475569), Color(0xFFE2E8F0))
+                AutoBackupPhase.WAITING -> Triple(ext.infoContainer, ext.onInfoContainer, ext.info.copy(alpha = 0.4f))
+                AutoBackupPhase.BACKING_UP -> Triple(ext.infoContainer, ext.onInfoContainer, ext.info.copy(alpha = 0.5f))
+                AutoBackupPhase.SUCCESS, AutoBackupPhase.IDLE -> Triple(ext.successContainer, ext.onSuccessContainer, ext.success.copy(alpha = 0.4f))
+                AutoBackupPhase.ERROR -> Triple(ext.errorContainer, ext.onErrorContainer, ext.error.copy(alpha = 0.4f))
+                AutoBackupPhase.NOT_CONFIGURED -> Triple(ext.warningContainer, ext.onWarningContainer, ext.warning.copy(alpha = 0.4f))
+                AutoBackupPhase.DISABLED -> Triple(cs.surfaceContainer, cs.onSurfaceVariant, cs.outlineVariant)
             }
 
             Surface(
@@ -268,13 +270,16 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                                     }
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = accentIndigo),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = cs.onPrimary
+                                ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 modifier = Modifier
                                     .height(34.dp)
                                     .testTag("github_flush_now_button")
                             ) {
-                                Text("Unggah Sekarang", fontSize = 11.sp, color = Color.White)
+                                Text("Unggah Sekarang", fontSize = 11.sp)
                             }
                         }
                     }
@@ -350,7 +355,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Icon(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = "Jam Backup Harian",
-                            tint = accentIndigo,
+                            tint = accentColor,
                             modifier = Modifier.size(20.dp)
                         )
                         Column {
@@ -369,8 +374,8 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = accentIndigo.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, accentIndigo.copy(alpha = 0.35f))
+                        color = accentColor.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -382,12 +387,12 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
-                                color = accentIndigo
+                                color = accentColor
                             )
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Ubah Jam",
-                                tint = accentIndigo,
+                                tint = accentColor,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -410,7 +415,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true,
                 leadingIcon = {
-                    Icon(Icons.Default.FolderShared, contentDescription = null, tint = accentIndigo)
+                    Icon(Icons.Default.FolderShared, contentDescription = null, tint = accentColor)
                 }
             )
 
@@ -430,7 +435,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                 singleLine = true,
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                 leadingIcon = {
-                    Icon(Icons.Default.Key, contentDescription = null, tint = accentIndigo)
+                    Icon(Icons.Default.Key, contentDescription = null, tint = accentColor)
                 },
                 trailingIcon = {
                     IconButton(onClick = { showToken = !showToken }) {
@@ -455,12 +460,12 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     text = if (showAdvanced) "Sembunyikan Pengaturan Lanjutan (Branch & Path)" else "Pengaturan Lanjutan (Branch & Lokasi File)",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = accentIndigo
+                    color = accentColor
                 )
                 Icon(
                     imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = accentIndigo
+                    tint = accentColor
                 )
             }
 
@@ -501,15 +506,15 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
             if (testResultMsg != null) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (isTestSuccess) Color(0xFFF0FDF4) else Color(0xFFFEF2F2),
-                    border = BorderStroke(1.dp, if (isTestSuccess) Color(0xFF86EFAC) else Color(0xFFFCA5A5)),
+                    color = if (isTestSuccess) ext.successContainer else ext.errorContainer,
+                    border = BorderStroke(1.dp, if (isTestSuccess) ext.success.copy(alpha = 0.45f) else ext.error.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = testResultMsg ?: "",
                         fontSize = 11.sp,
                         modifier = Modifier.padding(10.dp),
-                        color = if (isTestSuccess) Color(0xFF166534) else Color(0xFF991B1B)
+                        color = if (isTestSuccess) ext.onSuccessContainer else ext.onErrorContainer
                     )
                 }
             }
@@ -595,11 +600,14 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         .weight(1.2f)
                         .testTag("github_backup_now_button"),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accentIndigo),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = cs.onPrimary
+                    ),
                     enabled = uiState.phase != AutoBackupPhase.BACKING_UP && !isRestoring
                 ) {
                     if (uiState.phase == AutoBackupPhase.BACKING_UP) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = cs.onPrimary, strokeWidth = 2.dp)
                     } else {
                         Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
@@ -645,17 +653,17 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("1. Buat Repository Private", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentIndigo)
+                    Text("1. Buat Repository Private", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentColor)
                     Text(
                         "Masuk ke github.com > New Repository > beri nama (misal: fixplus-backup) > pilih Private agar data toko Anda aman, lalu centang 'Add a README file'.",
                         fontSize = 12.sp
                     )
-                    Text("2. Buat Personal Access Token (PAT)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentIndigo)
+                    Text("2. Buat Personal Access Token (PAT)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentColor)
                     Text(
                         "Buka GitHub Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token:\n• Repository access: Only select repositories (pilih repo backup Anda)\n• Repository permissions > Contents: Read and write",
                         fontSize = 12.sp
                     )
-                    Text("3. Hubungkan di Aplikasi", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentIndigo)
+                    Text("3. Hubungkan di Aplikasi", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentColor)
                     Text(
                         "Isi kolom Repository dengan format username/nama-repo, tempel Token, klik 'Uji Koneksi', lalu aktifkan sakelar Auto Backup.",
                         fontSize = 12.sp
@@ -720,9 +728,12 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError
+                    )
                 ) {
-                    Text("Ya, Pulihkan", color = Color.White)
+                    Text("Ya, Pulihkan")
                 }
             },
             dismissButton = {

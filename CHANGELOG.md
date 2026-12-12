@@ -7,6 +7,7 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 ## [Terkini / Unreleased]
 
 ### Ditambahkan
+- **Informasi "Dikerjakan oleh" pada Detail Servis**: Dialog **Detail Servis** kini selalu menampilkan siapa yang mengerjakan servis (**Dikerjakan oleh**, beserta tombol **Pilih / Ubah** langsung dari daftar teknisi, pengguna aktif, atau ketik manual) serta **Diterima oleh**. Form **Terima / Edit Servis** juga menyediakan pilihan **Dikerjakan oleh**, dan nama akun yang sedang aktif otomatis terisi saat status dipindahkan ke **Dikerjakan** / **Selesai** jika belum dipilih.
 - **Keamanan Berlapis PIN 6-Digit**:
   - Setiap login baru melalui **Google (Gmail)** kini dilanjutkan dengan verifikasi **PIN 6 digit** (bagi akun yang belum memiliki PIN 6 digit, aplikasi otomatis meminta pengguna membuat dan mengonfirmasi PIN baru).
   - **Kunci Layar Otomatis 5 Menit Idle**: Setelah 5 menit tanpa aktivitas (baik saat aplikasi terbuka maupun saat kembali dari latar belakang), layar otomatis terkunci dan meminta **PIN 6 digit** tanpa mengeluarkan sesi Gmail. Dilengkapi jeda tunggu 60 detik setelah 5 kali salah input, sinkronisasi hash PIN antar perangkat, serta pengaturan/reset PIN 6 digit di menu **Pengaturan > Pengguna**.

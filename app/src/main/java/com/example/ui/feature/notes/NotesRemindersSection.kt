@@ -1,5 +1,7 @@
 package com.example.ui.feature.notes
 
+import com.example.ui.theme.extendedColors
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -329,7 +331,10 @@ fun NotesRemindersSection(
                                 Icon(
                                     imageVector = Icons.Default.Send,
                                     contentDescription = "Buat via AI",
-                                    tint = Color.White,
+                                    tint = if (aiPromptText.isNotBlank() && aiState !is NotesAiState.Working)
+                                        MaterialTheme.colorScheme.onPrimary
+                                    else
+                                        MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -571,9 +576,12 @@ fun NotesRemindersSection(
                         notesViewModel.deleteNote(target, currentUserName)
                         noteToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
-                    Text("Hapus", color = Color.White)
+                    Text("Hapus")
                 }
             },
             dismissButton = {
@@ -635,8 +643,8 @@ private fun NoteReminderCard(
     val isOverdue = note.isReminder && !note.isCompleted && (note.reminderAt ?: Long.MAX_VALUE) <= nowMillis
     val priorityColor = when (note.priority) {
         "Mendesak" -> MaterialTheme.colorScheme.error
-        "Tinggi" -> Color(0xFFD97706)
-        "Rendah" -> Color(0xFF059669)
+        "Tinggi" -> MaterialTheme.extendedColors.warning
+        "Rendah" -> MaterialTheme.extendedColors.success
         else -> MaterialTheme.colorScheme.primary
     }
 
@@ -778,13 +786,13 @@ private fun NoteReminderCard(
                 if (note.createdBy.contains("AI", ignoreCase = true)) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF6366F1).copy(alpha = 0.14f)
+                        color = MaterialTheme.extendedColors.infoContainer
                     ) {
                         Text(
                             text = "Dibuat AI",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF6366F1),
+                            color = MaterialTheme.extendedColors.onInfoContainer,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }

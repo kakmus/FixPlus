@@ -33,6 +33,7 @@ import com.example.data.telegram.TelegramBotSettingsState
 import com.example.data.telegram.TelegramBotStatus
 import com.example.service.FixPlusBackgroundService
 import com.example.ui.AppViewModel
+import com.example.ui.theme.extendedColors
 import com.example.util.BackgroundServicePreferences
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -82,12 +83,13 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
 
         // Card 1: Status Bot, Kontrol & Sinkronisasi Menu
         item {
+            val ext = MaterialTheme.extendedColors
             val statusColor = when (botStatus) {
-                TelegramBotStatus.POLLING -> Color(0xFF10B981)
-                TelegramBotStatus.CONNECTING -> Color(0xFFF59E0B)
-                TelegramBotStatus.TOKEN_MISSING -> Color(0xFFEF4444)
-                TelegramBotStatus.ERROR -> Color(0xFFEF4444)
-                TelegramBotStatus.DISABLED -> Color.Gray
+                TelegramBotStatus.POLLING -> ext.success
+                TelegramBotStatus.CONNECTING -> ext.warning
+                TelegramBotStatus.TOKEN_MISSING -> ext.error
+                TelegramBotStatus.ERROR -> ext.error
+                TelegramBotStatus.DISABLED -> MaterialTheme.colorScheme.onSurfaceVariant
             }
 
             Card(
@@ -158,9 +160,9 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                     // Status Token Secret (Read-only, via Secrets AI Studio)
                     Surface(
                         color = if (isTokenConfigured)
-                            Color(0xFFECFDF5)
+                            ext.successContainer
                         else
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                            ext.errorContainer,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -172,7 +174,7 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                             Icon(
                                 imageVector = if (isTokenConfigured) Icons.Default.VerifiedUser else Icons.Default.Key,
                                 contentDescription = null,
-                                tint = if (isTokenConfigured) Color(0xFF047857) else MaterialTheme.colorScheme.error,
+                                tint = if (isTokenConfigured) ext.onSuccessContainer else ext.onErrorContainer,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -182,7 +184,7 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                                     "Tambahkan secret TELEGRAM_BOT_TOKEN (dari @BotFather) pada panel Secrets di AI Studio agar bot bisa online di Telegram."
                                 },
                                 fontSize = 11.sp,
-                                color = if (isTokenConfigured) Color(0xFF065F46) else MaterialTheme.colorScheme.onErrorContainer,
+                                color = if (isTokenConfigured) ext.onSuccessContainer else ext.onErrorContainer,
                                 lineHeight = 15.sp
                             )
                         }
@@ -576,7 +578,7 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                                 text = timeFormat.format(Date(entry.timestamp)),
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(

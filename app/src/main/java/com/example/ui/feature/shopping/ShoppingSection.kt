@@ -220,7 +220,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
             Text(
                 text = "Kelola pengadaan stok sparepart dengan analisis cerdas",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(16.dp))

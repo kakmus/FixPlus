@@ -1,5 +1,7 @@
 package com.example.ui.feature.repair
 
+import com.example.ui.theme.extendedColors
+
 import com.example.ui.*
 import com.example.ui.components.DatePeriodFilter
 import com.example.ui.components.DatePeriodFilterBar
@@ -118,6 +120,7 @@ fun RepairSection(
     }
     val customers by viewModel.customers.collectAsState()
     val technicians by viewModel.technicians.collectAsState()
+    val appUsers by viewModel.users.collectAsState()
     val spareParts by viewModel.spareParts.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -155,6 +158,7 @@ fun RepairSection(
     var showRollbackAuthDialog by remember { mutableStateOf(false) }
     var pendingRollbackStatus by remember { mutableStateOf(RepairStatus.ANTRI) }
     var inputTechnicianId by remember { mutableStateOf<Int?>(null) }
+    var inputTechnicianName by remember { mutableStateOf("") }
     var inputServiceFee by remember { mutableStateOf("") }
     var inputNotes by remember { mutableStateOf("") }
     val selectedPartsList = remember { mutableStateListOf<Pair<SparePart, Int>>() } // Part to Quantity
@@ -184,7 +188,8 @@ fun RepairSection(
             inputDamage = ""
             inputStatus = RepairStatus.ANTRI
             originalStatus = RepairStatus.ANTRI
-            inputTechnicianId = if (technicians.isNotEmpty()) technicians.first().id else null
+            inputTechnicianId = null
+            inputTechnicianName = ""
             inputServiceFee = "50000"
             inputNotes = ""
             inputEstimatedCost = ""
@@ -539,6 +544,7 @@ fun RepairSection(
                                         inputStatus = repair.status
                                         originalStatus = repair.status
                                         inputTechnicianId = repair.technicianId
+                                        inputTechnicianName = repair.technicianName ?: ""
                                         inputServiceFee = repair.serviceFee.toInt().toString()
                                         inputNotes = repair.notes
                                         inputDifficulty = repair.difficulty
@@ -605,7 +611,8 @@ fun RepairSection(
                 inputDamage = ""
                 inputStatus = RepairStatus.ANTRI
                 originalStatus = RepairStatus.ANTRI
-                inputTechnicianId = if (technicians.isNotEmpty()) technicians.first().id else null
+                inputTechnicianId = null
+                inputTechnicianName = ""
                 inputServiceFee = "50000"
                 inputNotes = ""
                 inputEstimatedCost = ""
@@ -769,7 +776,7 @@ fun RepairSection(
                                                 shape = RoundedCornerShape(12.dp),
                                                 textStyle = LocalTextStyle.current.copy(
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) Color.Gray else Color.Black
+                                                    color = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                                                 )
                                             )
                                             
@@ -792,7 +799,7 @@ fun RepairSection(
                                                         "Pelanggan Terdaftar (Tanpa No. HP)"
                                                     },
                                                     fontSize = 12.sp,
-                                                    color = Color(0xFF006D32),
+                                                    color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                                                 )
                                             }
@@ -800,7 +807,7 @@ fun RepairSection(
                                             Text(
                                                 text = "Transaksi ini akan dicatat sebagai pelanggan Umum.",
                                                 fontSize = 12.sp,
-                                                color = Color.Gray,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                                             )
                                         }
@@ -926,6 +933,78 @@ fun RepairSection(
                                             }
                                         }
                                     }
+
+                                    // Pilihan Teknisi / Dikerjakan oleh
+                                    var showWorkerDropdown by remember { mutableStateOf(false) }
+                                    val workerSuggestions = remember(technicians, appUsers) {
+                                        val seen = linkedMapOf<String, Pair<Int?, String>>()
+                                        technicians.forEach { t ->
+                                            val clean = t.name.trim()
+                                            if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), t.id to clean)
+                                        }
+                                        appUsers.filter { it.isActive }.forEach { u ->
+                                            val clean = u.name.trim()
+                                            if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), null to clean)
+                                        }
+                                        seen.values.toList()
+                                    }
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedTextField(
+                                            value = inputTechnicianName,
+                                            onValueChange = { typed ->
+                                                inputTechnicianName = typed
+                                                inputTechnicianId = technicians.firstOrNull {
+                                                    it.name.equals(typed.trim(), ignoreCase = true)
+                                                }?.id
+                                            },
+                                            label = { Text("Dikerjakan oleh (Opsional)") },
+                                            placeholder = { Text("Pilih atau ketik nama teknisi") },
+                                            leadingIcon = { Icon(Icons.Default.Engineering, contentDescription = null) },
+                                            trailingIcon = {
+                                                if (workerSuggestions.isNotEmpty() || inputTechnicianName.isNotEmpty()) {
+                                                    IconButton(
+                                                        onClick = { showWorkerDropdown = !showWorkerDropdown },
+                                                        modifier = Modifier.testTag("btn_form_pick_worker")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.ArrowDropDown,
+                                                            contentDescription = "Pilih pengerja servis"
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("input_repair_worker"),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        DropdownMenu(
+                                            expanded = showWorkerDropdown,
+                                            onDismissRequest = { showWorkerDropdown = false }
+                                        ) {
+                                            if (inputTechnicianName.isNotEmpty()) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Kosongkan (Belum ditentukan)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                                    onClick = {
+                                                        inputTechnicianId = null
+                                                        inputTechnicianName = ""
+                                                        showWorkerDropdown = false
+                                                    }
+                                                )
+                                            }
+                                            workerSuggestions.forEach { (techId, workerName) ->
+                                                DropdownMenuItem(
+                                                    text = { Text(workerName) },
+                                                    onClick = {
+                                                        inputTechnicianId = techId
+                                                        inputTechnicianName = workerName
+                                                        showWorkerDropdown = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -978,7 +1057,7 @@ fun RepairSection(
                                         
                                         // Display currently selected parts
                                         if (selectedPartsList.isEmpty() && selectedExternalPartsList.isEmpty()) {
-                                            Text("Belum ada sparepart yang ditambahkan.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+                                            Text("Belum ada sparepart yang ditambahkan.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
                                         } else {
                                             selectedPartsList.forEach { (part, qty) ->
                                                 Row(
@@ -991,8 +1070,8 @@ fun RepairSection(
                                                     horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {
                                                     Column(modifier = Modifier.weight(1f)) {
-                                                        Text(part.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                                        Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", fontSize = 11.sp, color = Color.Gray)
+                                                        Text(part.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                        Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         IconButton(onClick = {
@@ -1023,7 +1102,7 @@ fun RepairSection(
                                                         IconButton(onClick = {
                                                             selectedPartsList.removeAll { it.first.id == part.id }
                                                         }) {
-                                                            Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = Color.Red, modifier = Modifier.size(16.dp))
+                                                            Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                                                         }
                                                     }
                                                 }
@@ -1300,17 +1379,26 @@ fun RepairSection(
                                                 ?: newCustomerPhone.trim()
 
                                             val currentLoggedUser = viewModel.currentUser.value?.name ?: "System"
+                                            val trimmedWorker = inputTechnicianName.trim()
+                                            val resolvedTechName = trimmedWorker.ifBlank {
+                                                if (editRepairId == 0 && isQuickService) currentLoggedUser else null
+                                            }
+                                            val resolvedTechId = resolvedTechName?.let { name ->
+                                                inputTechnicianId ?: technicians.firstOrNull {
+                                                    it.name.equals(name, ignoreCase = true)
+                                                }?.id
+                                            }
                                             val newRepair = viewModel.saveRepairRecordAndGet(
                                                 id = editRepairId,
                                                 customerId = finalCustomerId,
                                                 customerName = finalCustomerName,
                                                 customerPhone = finalCustomerPhone,
                                                 deviceModel = inputDeviceModel,
-                                                serialOrImei = "",
+                                                serialOrImei = inputSerialImei,
                                                 damageDescription = inputDamage,
                                                 status = if (editRepairId == 0) (if (isQuickService) RepairStatus.SELESAI else RepairStatus.ANTRI) else inputStatus,
-                                                technicianId = null,
-                                                technicianName = null,
+                                                technicianId = resolvedTechId,
+                                                technicianName = resolvedTechName,
                                                 serviceFee = finalServiceFee,
                                                 usedPartsJson = partsArray.toString(),
                                                 totalPrice = totalCost,
@@ -1417,8 +1505,15 @@ fun RepairSection(
                 confirmButton = {
                     Button(
                         onClick = {
+                            val autoWorkerName = repair.technicianName?.takeIf { it.isNotBlank() }
+                                ?: if (nextStatus == RepairStatus.DIKERJAKAN || nextStatus == RepairStatus.SELESAI) {
+                                    viewModel.currentUser.value?.name?.takeIf { it.isNotBlank() }
+                                } else {
+                                    null
+                                }
                             val updatedRepair = repair.copy(
                                 status = nextStatus,
+                                technicianName = autoWorkerName,
                                 updatedAt = System.currentTimeMillis(),
                                 completedAt = if (nextStatus == RepairStatus.SELESAI || nextStatus == RepairStatus.DIAMBIL) System.currentTimeMillis() else repair.completedAt
                             )
@@ -1487,7 +1582,7 @@ fun RepairSection(
                                 Text(
                                     text = "HP: ${repair.deviceModel} (ID: ${repair.serviceId})",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             IconButton(onClick = { showDiagnosisDialog = false }) {
@@ -1507,7 +1602,7 @@ fun RepairSection(
                             Text(
                                 text = "Lengkapi hasil pemeriksaan sebelum mengirim estimasi biaya ke pelanggan.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             
                             OutlinedTextField(
@@ -1537,20 +1632,20 @@ fun RepairSection(
                             )
                             
                             if (diagSelectedParts.isEmpty() && diagExternalParts.isEmpty()) {
-                                Text("Belum ada sparepart ditambahkan.", color = Color.Gray, fontSize = 13.sp)
+                                Text("Belum ada sparepart ditambahkan.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             } else {
                                 diagSelectedParts.forEach { (part, qty) ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(Color(0xFFF1F5F9), RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp))
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(part.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                            Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", fontSize = 11.sp, color = Color.Gray)
+                                            Text(part.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(onClick = {
@@ -1581,7 +1676,7 @@ fun RepairSection(
                                             IconButton(onClick = {
                                                 diagSelectedParts.removeAll { it.first.id == part.id }
                                             }, modifier = Modifier.size(32.dp)) {
-                                                Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = Color.Red, modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                             }
                                         }
                                     }
@@ -1651,13 +1746,13 @@ fun RepairSection(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(Color.White, RoundedCornerShape(12.dp))
-                                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
+                                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                                         .padding(4.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     if (matchedParts.isEmpty()) {
-                                        Text("Tidak ada sparepart cocok.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                                        Text("Tidak ada sparepart cocok.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
                                     } else {
                                         matchedParts.forEach { part ->
                                             Row(
@@ -1675,8 +1770,8 @@ fun RepairSection(
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Column {
-                                                    Text(part.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                                    Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", fontSize = 11.sp, color = Color.Gray)
+                                                    Text(part.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                    Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                                 Icon(Icons.Default.AddCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                             }
@@ -1802,7 +1897,7 @@ fun RepairSection(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Pilih respon pelanggan terhadap estimasi biaya perbaikan:")
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Hasil Diagnosa: ${repair.notes}", fontSize = 13.sp, color = Color.DarkGray)
+                        Text("Hasil Diagnosa: ${repair.notes}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Estimasi Total Biaya: ${viewModel.formatCurrency(repair.serviceFee + partsSum)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     }
                 },
@@ -1835,11 +1930,14 @@ fun RepairSection(
                                 )
                                 showConfirmationStatusDialog = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.extendedColors.success,
+                                contentColor = MaterialTheme.extendedColors.onSuccess
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Disetujui", color = Color.White)
+                            Text("Disetujui")
                         }
                         
                         Button(
@@ -1866,11 +1964,14 @@ fun RepairSection(
                                 )
                                 showConfirmationStatusDialog = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Dibatalkan", color = Color.White)
+                            Text("Dibatalkan")
                         }
                     }
                 },
@@ -1883,11 +1984,12 @@ fun RepairSection(
         }
 
         if (selectedRepairDetail != null) {
+            val liveDetailRepair = repairs.find { it.id == selectedRepairDetail!!.id } ?: selectedRepairDetail!!
             RepairDetailDialog(
-                repair = selectedRepairDetail!!,
+                repair = liveDetailRepair,
                 viewModel = viewModel,
                 onEdit = {
-                    val repair = selectedRepairDetail!!
+                    val repair = liveDetailRepair
                     editRepairId = repair.id
                     inputCustomerId = repair.customerId ?: 0
                     inputDeviceModel = repair.deviceModel
@@ -1896,6 +1998,7 @@ fun RepairSection(
                     inputStatus = repair.status
                     originalStatus = repair.status
                     inputTechnicianId = repair.technicianId
+                    inputTechnicianName = repair.technicianName ?: ""
                     inputServiceFee = repair.serviceFee.toInt().toString()
                     inputNotes = repair.notes
                     inputDifficulty = repair.difficulty
@@ -1958,7 +2061,7 @@ fun RepairSection(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Hapus", color = Color.White)
+                        Text("Hapus", color = MaterialTheme.colorScheme.onError)
                     }
                 },
                 dismissButton = {
@@ -1981,17 +2084,7 @@ fun RepairItemCard(
     onDelete: () -> Unit,
     onDetailClick: (RepairRecord) -> Unit
 ) {
-    val statusColor = when (repair.status) {
-        RepairStatus.ANTRI -> MaterialTheme.colorScheme.primaryContainer
-        RepairStatus.DIAGNOSA -> MaterialTheme.colorScheme.secondaryContainer
-        RepairStatus.KONFIRMASI -> Color(0xFFFFE082) // Amber
-        RepairStatus.DIBATALKAN -> MaterialTheme.colorScheme.errorContainer
-        RepairStatus.TIDAK_BISA -> Color(0xFFFFCDD2) // Red light
-        RepairStatus.DISETUJUI -> Color(0xFFB2DFDB) // Teal
-        RepairStatus.DIKERJAKAN -> MaterialTheme.colorScheme.tertiaryContainer
-        RepairStatus.SELESAI -> Color(0xFFC8E6C9) // Emerald light
-        RepairStatus.DIAMBIL -> MaterialTheme.colorScheme.surfaceVariant
-    }
+    val (statusColor, statusContentColor) = repairStatusColors(repair.status)
 
     Card(
         modifier = Modifier
@@ -2000,8 +2093,8 @@ fun RepairItemCard(
             .clickable { onDetailClick(repair) }
             .testTag("repair_item_card_${repair.id}"),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -2025,12 +2118,12 @@ fun RepairItemCard(
                             text = repair.deviceModel,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "· ${repair.damageDescription}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2045,7 +2138,8 @@ fun RepairItemCard(
                         repair.status.label,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = statusContentColor
                     )
                 }
             }
@@ -2053,12 +2147,12 @@ fun RepairItemCard(
             Text(
                 text = buildAnnotatedString {
                     append("Pelanggan: ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.Black)) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) {
                         append(repair.customerName)
                     }
                 },
                 fontSize = 13.sp,
-                color = Color.DarkGray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -2075,8 +2169,11 @@ fun RepairDetailDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val detailTechnicians by viewModel.technicians.collectAsState()
+    val detailUsers by viewModel.users.collectAsState()
     var showWhatsAppEditorDialog by remember { mutableStateOf(false) }
     var showReceiptDialog by remember { mutableStateOf(false) }
+    var showAssignWorkerDialog by remember { mutableStateOf(false) }
 
     if (showWhatsAppEditorDialog) {
         WhatsAppEditorDialog(
@@ -2094,17 +2191,115 @@ fun RepairDetailDialog(
         )
     }
 
-    val statusColor = when (repair.status) {
-        RepairStatus.ANTRI -> MaterialTheme.colorScheme.primaryContainer
-        RepairStatus.DIAGNOSA -> MaterialTheme.colorScheme.secondaryContainer
-        RepairStatus.KONFIRMASI -> Color(0xFFFFE082) // Amber
-        RepairStatus.DIBATALKAN -> MaterialTheme.colorScheme.errorContainer
-        RepairStatus.TIDAK_BISA -> Color(0xFFFFCDD2) // Red light
-        RepairStatus.DISETUJUI -> Color(0xFFB2DFDB) // Teal
-        RepairStatus.DIKERJAKAN -> MaterialTheme.colorScheme.tertiaryContainer
-        RepairStatus.SELESAI -> Color(0xFFC8E6C9) // Emerald light
-        RepairStatus.DIAMBIL -> MaterialTheme.colorScheme.surfaceVariant
+    if (showAssignWorkerDialog) {
+        var workerInput by remember(repair.id, showAssignWorkerDialog) {
+            mutableStateOf(repair.technicianName ?: "")
+        }
+        val workerOptions = remember(detailTechnicians, detailUsers) {
+            val seen = linkedMapOf<String, Pair<Int?, String>>()
+            detailTechnicians.forEach { t ->
+                val clean = t.name.trim()
+                if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), t.id to clean)
+            }
+            detailUsers.filter { it.isActive }.forEach { u ->
+                val clean = u.name.trim()
+                if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), null to clean)
+            }
+            seen.values.toList()
+        }
+        AlertDialog(
+            onDismissRequest = { showAssignWorkerDialog = false },
+            title = { Text("Dikerjakan oleh", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = workerInput,
+                        onValueChange = { workerInput = it },
+                        label = { Text("Nama Teknisi / Pengerja") },
+                        placeholder = { Text("Ketik atau pilih di bawah") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_detail_assign_worker"),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    if (workerOptions.isNotEmpty()) {
+                        Text("Pilihan cepat:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            workerOptions.forEach { (_, name) ->
+                                val isSelected = workerInput.trim().equals(name, ignoreCase = true)
+                                Surface(
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { workerInput = name }
+                                ) {
+                                    Text(
+                                        text = name,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleaned = workerInput.trim().ifBlank { null }
+                        val matchedTechId = cleaned?.let { name ->
+                            detailTechnicians.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
+                        }
+                        viewModel.saveRepairRecord(
+                            id = repair.id,
+                            customerId = repair.customerId,
+                            customerName = repair.customerName,
+                            customerPhone = repair.customerPhone,
+                            deviceModel = repair.deviceModel,
+                            serialOrImei = repair.serialOrImei,
+                            damageDescription = repair.damageDescription,
+                            status = repair.status,
+                            technicianId = matchedTechId,
+                            technicianName = cleaned,
+                            serviceFee = repair.serviceFee,
+                            usedPartsJson = repair.usedPartsJson,
+                            totalPrice = repair.totalPrice,
+                            difficulty = repair.difficulty,
+                            notes = repair.notes,
+                            estimatedCost = repair.estimatedCost,
+                            downPayment = repair.downPayment,
+                            estimatedCompletionTime = repair.estimatedCompletionTime,
+                            createdByUser = repair.createdByUser,
+                            pointsReward = repair.pointsReward
+                        )
+                        showAssignWorkerDialog = false
+                    },
+                    modifier = Modifier.testTag("btn_save_detail_worker"),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Simpan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAssignWorkerDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
     }
+
+    val (statusColor, statusContentColor) = repairStatusColors(repair.status)
 
     val parsedParts = remember(repair.usedPartsJson) { parseUsedParts(repair.usedPartsJson) }
     val partsSum = parsedParts.sumOf { it.optDouble("sellPrice") * it.optInt("qty") }
@@ -2141,7 +2336,7 @@ fun RepairDetailDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text(text = "ID Servis", fontSize = 11.sp, color = Color.Gray)
+                        Text(text = "ID Servis", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = repair.serviceId,
                             fontWeight = FontWeight.Bold,
@@ -2157,12 +2352,12 @@ fun RepairDetailDialog(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            color = statusContentColor
                         )
                     }
                 }
 
-                HorizontalDivider(color = Color(0xFFF1F5F9))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Customer info
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2173,12 +2368,12 @@ fun RepairDetailDialog(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Nama Pelanggan", fontSize = 12.sp, color = Color.Gray)
-                                Text(repair.customerName, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text("Nama Pelanggan", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repair.customerName, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Nomor HP / WA", fontSize = 12.sp, color = Color.Gray)
-                                Text(repair.customerPhone.ifBlank { "-" }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text("Nomor HP / WA", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repair.customerPhone.ifBlank { "-" }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -2193,23 +2388,54 @@ fun RepairDetailDialog(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Model HP", fontSize = 12.sp, color = Color.Gray)
-                                Text(repair.deviceModel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text("Model HP", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repair.deviceModel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                             if (repair.serialOrImei.isNotEmpty()) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Serial / IMEI", fontSize = 12.sp, color = Color.Gray)
-                                    Text(repair.serialOrImei, fontSize = 12.sp, color = Color.DarkGray)
+                                    Text("Serial / IMEI", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(repair.serialOrImei, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                                Text("Deskripsi Kerusakan", fontSize = 12.sp, color = Color.Gray)
-                                Text(repair.damageDescription, fontSize = 12.sp, color = Color.Black)
+                                Text("Deskripsi Kerusakan", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repair.damageDescription, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                             }
-                            if (repair.technicianName != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Dikerjakan oleh", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val workerDisplay = repair.technicianName?.takeIf { it.isNotBlank() } ?: "Belum ditentukan"
+                                    Text(
+                                        text = workerDisplay,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (repair.technicianName.isNullOrBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                                        color = if (repair.technicianName.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("text_detail_worker_name")
+                                    )
+                                    Text(
+                                        text = if (repair.technicianName.isNullOrBlank()) "Pilih" else "Ubah",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { showAssignWorkerDialog = true }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            .testTag("btn_detail_assign_worker")
+                                    )
+                                }
+                            }
+                            if (repair.createdByUser.isNotBlank()) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Teknisi", fontSize = 12.sp, color = Color.Gray)
-                                    Text(repair.technicianName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
+                                    Text("Diterima oleh", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(repair.createdByUser, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -2233,14 +2459,14 @@ fun RepairDetailDialog(
                                     val isExternal = part.optBoolean("isExternal", false) || part.optInt("partId", 0) <= 0
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("$qty x $name", fontSize = 12.sp, color = Color.DarkGray, modifier = Modifier.weight(1f))
-                                            Text(viewModel.formatCurrency(price * qty), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                            Text("$qty x $name", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                            Text(viewModel.formatCurrency(price * qty), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                         }
                                         if (isExternal) {
                                             Text(
                                                 text = "Beli: ${viewModel.formatCurrency(costPrice)}/pcs | Jual: ${viewModel.formatCurrency(price)}/pcs",
                                                 fontSize = 10.sp,
-                                                color = Color.Gray
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -2259,18 +2485,18 @@ fun RepairDetailDialog(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Jasa Servis", fontSize = 12.sp, color = Color.Gray)
-                                Text(viewModel.formatCurrency(repair.serviceFee), fontSize = 12.sp, color = Color.Black)
+                                Text("Jasa Servis", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(viewModel.formatCurrency(repair.serviceFee), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                             }
                             if (partsSum > 0) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Total Sparepart", fontSize = 12.sp, color = Color.Gray)
-                                    Text(viewModel.formatCurrency(partsSum), fontSize = 12.sp, color = Color.Black)
+                                    Text("Total Sparepart", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(viewModel.formatCurrency(partsSum), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
-                            HorizontalDivider(color = Color(0xFFE2E8F0))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Total Biaya", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text("Total Biaya", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     text = viewModel.formatCurrency(repair.serviceFee + partsSum),
                                     fontSize = 13.sp,
@@ -2309,20 +2535,20 @@ fun RepairDetailDialog(
                         )
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (trackingLink.isOnlineUrl) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                            color = if (trackingLink.isOnlineUrl) MaterialTheme.extendedColors.successContainer else MaterialTheme.extendedColors.warningContainer
                         ) {
                             Text(
                                 text = trackingLink.channelLabel,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (trackingLink.isOnlineUrl) Color(0xFF166534) else Color(0xFF92400E),
+                                color = if (trackingLink.isOnlineUrl) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.extendedColors.onWarningContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                     }
 
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -2339,7 +2565,8 @@ fun RepairDetailDialog(
                                 modifier = Modifier
                                     .size(150.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                    .background(Color.White) // Quiet zone wajib putih agar QR dapat dipindai
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                     .padding(4.dp)
                                     .testTag("detail_tracking_qr"),
                                 contentScale = ContentScale.Fit
@@ -2352,7 +2579,7 @@ fun RepairDetailDialog(
                                     "Atur Portal Web / Bot Telegram di Pengaturan untuk link online"
                                 },
                                 fontSize = 11.sp,
-                                color = Color.DarkGray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
 
@@ -2362,6 +2589,9 @@ fun RepairDetailDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(58.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White) // Quiet zone wajib putih agar barcode dapat dipindai
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
                                     .testTag("detail_tracking_barcode"),
                                 contentScale = ContentScale.Fit
                             )
@@ -2371,8 +2601,8 @@ fun RepairDetailDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
-                                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                         .padding(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -2390,7 +2620,7 @@ fun RepairDetailDialog(
                                                 text = label,
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF475569)
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Text(
                                                 text = url,
@@ -2468,7 +2698,7 @@ fun RepairDetailDialog(
                                             .testTag("detail_sync_tracking_btn")
                                     ) {
                                         if (trackingSyncUi.isSyncing) {
-                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
                                         } else {
                                             Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(14.dp))
                                         }
@@ -2513,13 +2743,16 @@ fun RepairDetailDialog(
                                 showWhatsAppEditorDialog = true
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.extendedColors.success,
+                            contentColor = MaterialTheme.extendedColors.onSuccess
+                        ),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f).testTag("detail_wa_btn")
                     ) {
-                        Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                        Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.extendedColors.onSuccess)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Kirim WA", fontSize = 11.sp, maxLines = 1, color = Color.White)
+                        Text("Kirim WA", fontSize = 11.sp, maxLines = 1, color = MaterialTheme.extendedColors.onSuccess)
                     }
 
                     // Edit Action
@@ -2666,14 +2899,14 @@ fun WhatsAppEditorDialog(
                 Icon(
                     imageVector = Icons.Default.Send,
                     contentDescription = null,
-                    tint = Color(0xFF25D366),
+                    tint = MaterialTheme.extendedColors.success,
                     modifier = Modifier.size(28.dp)
                 )
                 Text(
                     text = "WhatsApp Editor & Preview",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Black
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         },
@@ -2693,7 +2926,7 @@ fun WhatsAppEditorDialog(
                             text = "Pelanggan: ${repair.customerName}$phoneSuffix",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = Color.Black
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Status Servis: ${repair.status.label}",
@@ -2708,15 +2941,15 @@ fun WhatsAppEditorDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFF1F5F0), RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Button(
                         onClick = { activeTab = 0 },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (activeTab == 0) Color.White else Color.Transparent,
-                            contentColor = if (activeTab == 0) MaterialTheme.colorScheme.primary else Color.Gray
+                            containerColor = if (activeTab == 0) MaterialTheme.colorScheme.surface else Color.Transparent,
+                            contentColor = if (activeTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         elevation = ButtonDefaults.buttonElevation(
                             defaultElevation = if (activeTab == 0) 2.dp else 0.dp
@@ -2729,8 +2962,8 @@ fun WhatsAppEditorDialog(
                     Button(
                         onClick = { activeTab = 1 },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (activeTab == 1) Color.White else Color.Transparent,
-                            contentColor = if (activeTab == 1) MaterialTheme.colorScheme.primary else Color.Gray
+                            containerColor = if (activeTab == 1) MaterialTheme.colorScheme.surface else Color.Transparent,
+                            contentColor = if (activeTab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         elevation = ButtonDefaults.buttonElevation(
                             defaultElevation = if (activeTab == 1) 2.dp else 0.dp
@@ -2749,7 +2982,7 @@ fun WhatsAppEditorDialog(
                             text = "Preview & Sunting Pesan Kirim:",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.DarkGray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
                             value = finalMessageText,
@@ -2764,7 +2997,7 @@ fun WhatsAppEditorDialog(
                         Text(
                             text = "💡 Pesan di atas dapat diedit secara langsung sebelum dikirim untuk pelanggan ini saja.",
                             fontSize = 10.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
@@ -2774,7 +3007,7 @@ fun WhatsAppEditorDialog(
                             text = "Edit Templat Status '${repair.status.label}':",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.DarkGray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
                             value = templateText,
@@ -2808,8 +3041,8 @@ fun WhatsAppEditorDialog(
 
                         // Placeholder helper box
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF9FBF7)),
-                            border = BorderStroke(1.dp, Color(0xFFE4EDE0)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(8.dp)) {
@@ -2817,7 +3050,7 @@ fun WhatsAppEditorDialog(
                                     text = "Placeholder yang tersedia (tulis persis seperti ini):",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF3B5E2B)
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(
@@ -2825,20 +3058,20 @@ fun WhatsAppEditorDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("{nama} : Nama Pelanggan", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{hp} : Model Handphone", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{kerusakan} : Deskripsi Kerusakan", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{status} : Status Servis", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{kode_servis} : Kode Tiket SRV", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{link_web} : Portal Web GitHub", fontSize = 9.sp, color = Color.DarkGray)
+                                        Text("{nama} : Nama Pelanggan", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{hp} : Model Handphone", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{kerusakan} : Deskripsi Kerusakan", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{status} : Status Servis", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{kode_servis} : Kode Tiket SRV", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{link_web} : Portal Web GitHub", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("{diagnosa} : Hasil Diagnosa", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{biaya_jasa} : Biaya Jasa", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{total} : Estimasi Total", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{suku_cadang} : List Sparepart", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{link_tracking} : Semua Link", fontSize = 9.sp, color = Color.DarkGray)
-                                        Text("{link_telegram} : Bot Telegram", fontSize = 9.sp, color = Color.DarkGray)
+                                        Text("{diagnosa} : Hasil Diagnosa", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{biaya_jasa} : Biaya Jasa", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{total} : Estimasi Total", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{suku_cadang} : List Sparepart", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{link_tracking} : Semua Link", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{link_telegram} : Bot Telegram", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -2853,19 +3086,22 @@ fun WhatsAppEditorDialog(
                     viewModel.sendWhatsAppMessage(context, repair.customerPhone, finalMessageText)
                     onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.extendedColors.success,
+                    contentColor = MaterialTheme.extendedColors.onSuccess
+                ),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.extendedColors.onSuccess)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Kirim WA", fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Kirim WA", fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onSuccess)
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss
             ) {
-                Text("Batal", color = Color.Gray)
+                Text("Batal", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -3382,37 +3618,37 @@ fun RepairReceiptDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Shop Header
-                Text(shopName.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.Black, textAlign = TextAlign.Center)
-                Text(shopAddress, fontSize = 12.sp, color = Color.DarkGray, textAlign = TextAlign.Center)
-                Text("Telp/WA: $shopPhone", fontSize = 12.sp, color = Color.DarkGray, textAlign = TextAlign.Center)
+                Text(shopName.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+                Text(shopAddress, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text("Telp/WA: $shopPhone", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 RepairDashedDivider()
                 Spacer(modifier = Modifier.height(8.dp))
                 
                 // Receipt Title
-                Text("TANDA TERIMA SERVIS", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Black)
+                Text("TANDA TERIMA SERVIS", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(6.dp))
                 
                 // No Servis, Kode Tracking & Tgl Masuk
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("No Servis:", fontSize = 11.sp, color = Color.Black)
-                    Text("#${repair.id}", fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("No Servis:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("#${repair.id}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Kode Tracking:", fontSize = 11.sp, color = Color.Black)
+                    Text("Kode Tracking:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                     Text(repair.serviceId, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
                 val dateStr = remember(repair.createdAt) {
                     java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.createdAt))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Tgl Masuk:", fontSize = 11.sp, color = Color.Black)
-                    Text(dateStr, fontSize = 11.sp, color = Color.Black)
+                    Text("Tgl Masuk:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(dateStr, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Dibuat Oleh:", fontSize = 11.sp, color = Color.Black)
-                    Text(kasirName, fontSize = 11.sp, color = Color.Black)
+                    Text("Dibuat Oleh:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(kasirName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -3421,16 +3657,16 @@ fun RepairReceiptDialog(
                 
                 // Pelanggan Section
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("PELANGGAN", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    Text("PELANGGAN", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Nama:", fontSize = 11.sp, color = Color.DarkGray)
-                    Text(repair.customerName, fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("Nama:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.customerName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Telp/WA:", fontSize = 11.sp, color = Color.DarkGray)
-                    Text(repair.customerPhone.ifBlank { "-" }, fontSize = 11.sp, color = Color.Black)
+                    Text("Telp/WA:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.customerPhone.ifBlank { "-" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -3439,20 +3675,20 @@ fun RepairReceiptDialog(
                 
                 // Perangkat Section
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("PERANGKAT & KELUHAN", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    Text("PERANGKAT & KELUHAN", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Model HP:", fontSize = 11.sp, color = Color.DarkGray)
-                    Text(repair.deviceModel, fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("Model HP:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.deviceModel, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("S/N / IMEI:", fontSize = 11.sp, color = Color.DarkGray)
-                    Text(repair.serialOrImei.ifEmpty { "-" }, fontSize = 11.sp, color = Color.Black)
+                    Text("S/N / IMEI:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.serialOrImei.ifEmpty { "-" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Kerusakan:", fontSize = 11.sp, color = Color.DarkGray)
-                    Text(repair.damageDescription, fontSize = 11.sp, color = Color.Black, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 16.dp))
+                    Text("Kerusakan:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.damageDescription, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 16.dp))
                 }
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -3461,20 +3697,20 @@ fun RepairReceiptDialog(
                 
                 // Estimasi Biaya & DP Section
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("ESTIMASI BIAYA & DP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    Text("ESTIMASI BIAYA & DP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Est. Biaya:", fontSize = 11.sp, color = Color.DarkGray)
-                    Text(viewModel.formatCurrency(repair.estimatedCost ?: 0.0), fontSize = 11.sp, color = Color.Black)
+                    Text("Est. Biaya:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(viewModel.formatCurrency(repair.estimatedCost ?: 0.0), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Uang Muka (DP):", fontSize = 11.sp, color = Color.DarkGray)
-                    Text(viewModel.formatCurrency(repair.downPayment ?: 0.0), fontSize = 11.sp, color = Color.Black)
+                    Text("Uang Muka (DP):", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(viewModel.formatCurrency(repair.downPayment ?: 0.0), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
                 val balance = ((repair.estimatedCost ?: 0.0) - (repair.downPayment ?: 0.0)).coerceAtLeast(0.0)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Sisa Bayar:", fontSize = 12.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("Sisa Bayar:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     Text(viewModel.formatCurrency(balance), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
                 
@@ -3484,13 +3720,13 @@ fun RepairReceiptDialog(
                 
                 // Signatures / Tanda Tangan
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Pelanggan", fontSize = 11.sp, color = Color.Black, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text("Teknisi", fontSize = 11.sp, color = Color.Black, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("Pelanggan", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("Teknisi", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 }
                 Spacer(modifier = Modifier.height(40.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("(  Pelanggan  )", fontSize = 11.sp, color = Color.Gray, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text("(  $kasirName  )", fontSize = 11.sp, color = Color.Gray, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("(  Pelanggan  )", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("(  $kasirName  )", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 }
                 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -3498,9 +3734,9 @@ fun RepairReceiptDialog(
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 // Shop Footer & Tip
-                Text("Harap bawa tanda terima ini saat mengambil HP.", fontSize = 11.sp, color = Color.DarkGray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text("Harap bawa tanda terima ini saat mengambil HP.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(shopFooter, fontSize = 11.sp, color = Color.Gray, textAlign = TextAlign.Center)
+                Text(shopFooter, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 
                 Spacer(modifier = Modifier.height(14.dp))
                 RepairDashedDivider()
@@ -3521,8 +3757,8 @@ fun RepairReceiptDialog(
                     modifier = Modifier
                         .size(140.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
-                        .background(Color.White)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                        .background(Color.White) // Quiet zone wajib putih agar QR dapat dipindai
                         .padding(4.dp)
                         .testTag("receipt_tracking_qr"),
                     contentScale = ContentScale.Fit
@@ -3535,7 +3771,7 @@ fun RepairReceiptDialog(
                         "Kode Tiket: ${repair.serviceId}"
                     },
                     fontSize = 10.sp,
-                    color = Color.DarkGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
                 val receiptLinks = trackingLink.displayLinkItems()
@@ -3572,6 +3808,9 @@ fun RepairReceiptDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.White) // Quiet zone wajib putih agar barcode dapat dipindai
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
                         .testTag("receipt_tracking_barcode"),
                     contentScale = ContentScale.Fit
                 )
@@ -3606,14 +3845,17 @@ fun RepairReceiptDialog(
                             val textMsg = getFormattedRepairReceiptText(repair, selectedMode, viewModel, selectedWarrantyDays)
                             viewModel.sendWhatsAppMessage(context, repair.customerPhone, textMsg)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.extendedColors.success,
+                            contentColor = MaterialTheme.extendedColors.onSuccess
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
                     ) {
-                        Icon(Icons.Default.Send, contentDescription = "Teks WA", modifier = Modifier.size(14.dp), tint = Color.White)
+                        Icon(Icons.Default.Send, contentDescription = "Teks WA", modifier = Modifier.size(14.dp), tint = MaterialTheme.extendedColors.onSuccess)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Teks WA", fontSize = 11.sp, color = Color.White, maxLines = 1)
+                        Text("Teks WA", fontSize = 11.sp, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1)
                     }
                     
                     // Cetak Struk
@@ -3656,13 +3898,14 @@ fun RepairReceiptDialog(
 
 @Composable
 fun RepairDashedDivider() {
+    val dividerColor = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(1.dp)
     ) {
         drawLine(
-            color = Color.Gray,
+            color = dividerColor,
             start = androidx.compose.ui.geometry.Offset(0f, 0f),
             end = androidx.compose.ui.geometry.Offset(size.width, 0f),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
@@ -3930,7 +4173,7 @@ fun SparePartSelectionDialog(
                                                 Icon(
                                                     imageVector = Icons.Default.ArrowUpward,
                                                     contentDescription = "Naik",
-                                                    tint = if (sortKey == key && sortAscending) MaterialTheme.colorScheme.primary else Color.Gray,
+                                                    tint = if (sortKey == key && sortAscending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                             }
@@ -3946,7 +4189,7 @@ fun SparePartSelectionDialog(
                                                 Icon(
                                                     imageVector = Icons.Default.ArrowDownward,
                                                     contentDescription = "Turun",
-                                                    tint = if (sortKey == key && !sortAscending) MaterialTheme.colorScheme.primary else Color.Gray,
+                                                    tint = if (sortKey == key && !sortAscending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                             }
@@ -3978,7 +4221,7 @@ fun SparePartSelectionDialog(
                             .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Tidak ada sparepart cocok.", color = Color.Gray, style = MaterialTheme.typography.bodyLarge)
+                        Text("Tidak ada sparepart cocok.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                     }
                 } else {
                     LazyColumn(
@@ -4019,7 +4262,7 @@ fun SparePartSelectionDialog(
                                             text = part.name,
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isOutOfStock) Color.Gray else Color.Black
+                                            color = if (isOutOfStock) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Row(
@@ -4056,7 +4299,7 @@ fun SparePartSelectionDialog(
                                             Text(
                                                 text = "SKU: ${part.sku}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = Color.Gray
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -4069,7 +4312,7 @@ fun SparePartSelectionDialog(
                                             text = viewModel.formatCurrency(part.sellPrice),
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isOutOfStock) Color.Gray else MaterialTheme.colorScheme.primary
+                                            color = if (isOutOfStock) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                                         )
                                         
                                         if (!isOutOfStock) {
@@ -4129,7 +4372,7 @@ fun ExternalPartRowCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(extPart.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text(extPart.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Box(
                     modifier = Modifier
                         .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(4.dp))
@@ -4146,7 +4389,7 @@ fun ExternalPartRowCard(
             Text(
                 text = "Beli: ${viewModel.formatCurrency(extPart.costPrice)} | Jual: ${viewModel.formatCurrency(extPart.sellPrice)}",
                 fontSize = 11.sp,
-                color = Color.DarkGray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = "Subtotal: ${viewModel.formatCurrency(extPart.sellPrice * extPart.qty)}",
@@ -4167,7 +4410,7 @@ fun ExternalPartRowCard(
                 Icon(Icons.Default.Edit, contentDescription = "Edit sparepart", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "Hapus sparepart", tint = Color.Red, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Delete, contentDescription = "Hapus sparepart", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -4263,20 +4506,20 @@ fun ExternalPartInputDialog(
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Total Harga Beli:", fontSize = 11.sp, color = Color.DarkGray)
+                                Text("Total Harga Beli:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(viewModel.formatCurrency(totalBuy), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Total Harga Jual:", fontSize = 11.sp, color = Color.DarkGray)
+                                Text("Total Harga Jual:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(viewModel.formatCurrency(totalSell), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Estimasi Margin:", fontSize = 11.sp, color = Color.DarkGray)
+                                Text("Estimasi Margin:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     text = viewModel.formatCurrency(estimatedProfit),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (estimatedProfit >= 0) Color(0xFF006D32) else MaterialTheme.colorScheme.error
+                                    color = if (estimatedProfit >= 0) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error
                                 )
                             }
                         }
@@ -4328,6 +4571,22 @@ fun ExternalPartInputDialog(
             }
         }
     )
+}
+
+@Composable
+private fun repairStatusColors(status: RepairStatus): Pair<Color, Color> {
+    val cs = MaterialTheme.colorScheme
+    val ext = MaterialTheme.extendedColors
+    return when (status) {
+        RepairStatus.ANTRI -> cs.primaryContainer to cs.onPrimaryContainer
+        RepairStatus.DIAGNOSA -> cs.secondaryContainer to cs.onSecondaryContainer
+        RepairStatus.KONFIRMASI -> ext.warningContainer to ext.onWarningContainer
+        RepairStatus.DIBATALKAN, RepairStatus.TIDAK_BISA -> ext.errorContainer to ext.onErrorContainer
+        RepairStatus.DISETUJUI -> ext.infoContainer to ext.onInfoContainer
+        RepairStatus.DIKERJAKAN -> cs.tertiaryContainer to cs.onTertiaryContainer
+        RepairStatus.SELESAI -> ext.successContainer to ext.onSuccessContainer
+        RepairStatus.DIAMBIL -> cs.surfaceContainerHighest to cs.onSurfaceVariant
+    }
 }
 
 

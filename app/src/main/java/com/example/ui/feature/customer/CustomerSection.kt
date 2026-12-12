@@ -1,5 +1,7 @@
 package com.example.ui.feature.customer
 
+import com.example.ui.theme.extendedColors
+
 import com.example.ui.theme.*
 import com.example.ui.components.EmptyState
 import com.example.ui.*
@@ -277,13 +279,13 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                                 .clickable { selectedCustomerDetail = cust }
                                 .testTag("customer_item_card_${cust.id}"),
                             shape = RadiusLarge,
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
                                 Text(
                                     text = cust.name,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black)
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(
@@ -292,9 +294,9 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text("Telp: ${cust.phone.ifBlank { "-" }}", fontSize = 13.sp, color = Color.DarkGray)
+                                        Text("Telp: ${cust.phone.ifBlank { "-" }}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (cust.address.isNotEmpty()) {
-                                            Text("Alamat: ${cust.address}", fontSize = 11.sp, color = Color.Gray)
+                                            Text("Alamat: ${cust.address}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                     Row(
@@ -316,7 +318,7 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                                         Icon(
                                             imageVector = Icons.Default.CheckCircle,
                                             contentDescription = "Status Aktif",
-                                            tint = Color(0xFF4CAF50),
+                                            tint = MaterialTheme.extendedColors.success,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -357,9 +359,12 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                             viewModel.deleteCustomer(cust)
                             deleteConfirmCust = null
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
                     ) {
-                        Text("Hapus", color = Color.White)
+                        Text("Hapus")
                     }
                 },
                 dismissButton = {
@@ -537,50 +542,53 @@ fun CustomerDetailDialog(
             ) {
                 // Name
                 Column {
-                    Text("Nama Pelanggan", fontSize = 11.sp, color = Color.Gray)
-                    Text(customer.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    Text("Nama Pelanggan", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(customer.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
-                HorizontalDivider(color = Color(0xFFF1F5F9))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 
                 // Phone & Email
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("No. WhatsApp / HP", fontSize = 11.sp, color = Color.Gray)
-                        Text(customer.phone.ifBlank { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                        Text("No. WhatsApp / HP", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(customer.phone.ifBlank { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Email", fontSize = 11.sp, color = Color.Gray)
-                        Text(customer.email.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                        Text("Email", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(customer.email.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 
-                HorizontalDivider(color = Color(0xFFF1F5F9))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 
                 // Address & Points
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Alamat", fontSize = 11.sp, color = Color.Gray)
-                        Text(customer.address.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                        Text("Alamat", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(customer.address.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Poin Loyalitas", fontSize = 11.sp, color = Color.Gray)
+                        Text("Poin Loyalitas", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${customer.loyaltyPoints} Poin", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
 
-                HorizontalDivider(color = Color(0xFFF1F5F9))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // WhatsApp Blast Promotion Action
                 Button(
                     onClick = onWhatsAppBlast,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00796B)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth().testTag("detail_wa_blast_btn")
                 ) {
-                    Icon(Icons.Default.Campaign, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.Campaign, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Blast WA Promosi", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Blast WA Promosi", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         },

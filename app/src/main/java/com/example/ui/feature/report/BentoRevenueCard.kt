@@ -27,9 +27,12 @@ fun BentoRevenueCard(
     modifier: Modifier = Modifier,
     viewModel: AppViewModel
 ) {
+    val cardBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     Card(
         shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1C18)), // Charcoal dark
+        colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = modifier
     ) {
         Column(
@@ -47,7 +50,7 @@ fun BentoRevenueCard(
                         text = "PENDAPATAN (BULAN INI)",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF90928B),
+                        color = mutedColor,
                         letterSpacing = 1.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -55,7 +58,7 @@ fun BentoRevenueCard(
                         text = viewModel.formatCurrency(totalRevenue),
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = contentColor,
                         letterSpacing = (-0.5).sp
                     )
                 }
@@ -70,7 +73,7 @@ fun BentoRevenueCard(
                     Icon(
                         imageVector = Icons.Default.TrendingUp,
                         contentDescription = "Trending Up",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -79,7 +82,7 @@ fun BentoRevenueCard(
             Spacer(modifier = Modifier.height(16.dp))
             
             // Subtle thin divider
-            HorizontalDivider(color = Color.White.copy(alpha = 0.1f), thickness = 1.dp)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
             
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -90,10 +93,10 @@ fun BentoRevenueCard(
             ) {
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(style = SpanStyle(color = Color(0xFF90928B))) {
+                        withStyle(style = SpanStyle(color = mutedColor)) {
                             append("Profit Bersih: ")
                         }
-                        withStyle(style = SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
+                        withStyle(style = SpanStyle(color = contentColor, fontWeight = FontWeight.Bold)) {
                             append(viewModel.formatCurrency(netProfit))
                         }
                     },
@@ -102,10 +105,10 @@ fun BentoRevenueCard(
 
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(style = SpanStyle(color = Color(0xFF90928B))) {
+                        withStyle(style = SpanStyle(color = mutedColor)) {
                             append("Teknisi Terbaik: ")
                         }
-                        withStyle(style = SpanStyle(color = MaterialTheme.colorScheme.primaryContainer, fontWeight = FontWeight.Bold)) {
+                        withStyle(style = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
                             append(bestTech)
                         }
                     },

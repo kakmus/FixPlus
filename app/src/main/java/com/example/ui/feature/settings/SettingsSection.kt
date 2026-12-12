@@ -107,7 +107,7 @@ fun SettingsSection(viewModel: AppViewModel, isTablet: Boolean, onBackToHome: ()
         ) {
             Card(
                 modifier = Modifier.widthIn(max = 450.dp).fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
@@ -126,12 +126,12 @@ fun SettingsSection(viewModel: AppViewModel, isTablet: Boolean, onBackToHome: ()
                         "Akses Terbatas (Butuh Hak Akses)",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         "Halaman pengaturan ini hanya dapat diakses oleh pengguna yang memiliki Hak Akses Pengaturan. Silakan masuk atau pilih akun yang berwenang untuk membuka kunci.",
                         fontSize = 13.sp,
-                        color = Color.DarkGray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
 
@@ -210,8 +210,8 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
         ) {
             menuItems.forEach { (subId, label, icon) ->
                 val isSelected = activeSubTab == subId
-                val containerCol = if (isSelected) MaterialTheme.colorScheme.primary else Color.White
-                val contentCol = if (isSelected) Color.White else Color.DarkGray
+                val containerCol = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+                val contentCol = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                 val borderCol = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.secondaryContainer
 
                 Card(
@@ -275,7 +275,7 @@ fun AuditLogSettings(viewModel: AppViewModel) {
             Text(
                 text = "${auditLogs.size} Log",
                 fontSize = 12.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
@@ -294,13 +294,13 @@ fun AuditLogSettings(viewModel: AppViewModel) {
                         imageVector = Icons.Default.Receipt,
                         contentDescription = "No logs",
                         modifier = Modifier.size(48.dp),
-                        tint = Color.LightGray
+                        tint = MaterialTheme.colorScheme.outline
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Belum ada log audit.",
                         fontSize = 14.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -321,12 +321,12 @@ fun AuditLogSettings(viewModel: AppViewModel) {
                         else -> Icons.Default.Info
                     }
                     val iconColor = when (log.action) {
-                        "HAPUS_PELANGGAN" -> Color(0xFF3B82F6)
+                        "HAPUS_PELANGGAN" -> MaterialTheme.extendedColors.info
                         "HAPUS_TEKNISI" -> MaterialTheme.colorScheme.tertiary
                         "HAPUS_SPAREPART" -> MaterialTheme.extendedColors.warning
                         "HAPUS_REPAIR" -> MaterialTheme.colorScheme.error
-                        "HAPUS_USER" -> Color(0xFF8B5CF6)
-                        else -> Color.Gray
+                        "HAPUS_USER" -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
 
                     Card(
@@ -373,7 +373,7 @@ fun AuditLogSettings(viewModel: AppViewModel) {
                                     Text(
                                         text = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(log.timestamp)),
                                         fontSize = 10.sp,
-                                        color = Color.Gray
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Text(
@@ -385,7 +385,7 @@ fun AuditLogSettings(viewModel: AppViewModel) {
                                 Text(
                                     text = "Oleh: ${log.performedBy}",
                                     fontSize = 11.sp,
-                                    color = Color.DarkGray,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -408,7 +408,7 @@ fun ThemeSettings(viewModel: AppViewModel) {
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
             shape = RadiusLarge
         ) {
@@ -416,8 +416,8 @@ fun ThemeSettings(viewModel: AppViewModel) {
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Pengaturan Tema Aplikasi", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black))
-                Text("Pilih mode tampilan layar aplikasi yang paling nyaman untuk mata Anda.", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                Text("Pengaturan Tema Aplikasi", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
+                Text("Pilih mode tampilan layar aplikasi yang paling nyaman untuk mata Anda.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -425,11 +425,11 @@ fun ThemeSettings(viewModel: AppViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Tema Gelap (Dark Mode)", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = Color.Black))
+                        Text("Tema Gelap (Dark Mode)", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface))
                         Text(
                             text = if (isDarkMode) "Aktif (Menghemat baterai & nyaman di malam hari)" else "Nonaktif (Menggunakan mode terang)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
@@ -442,7 +442,7 @@ fun ThemeSettings(viewModel: AppViewModel) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
             shape = RadiusLarge
         ) {
@@ -450,8 +450,8 @@ fun ThemeSettings(viewModel: AppViewModel) {
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Pengaturan Operasional", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.Black))
-                Text("Konfigurasi fungsionalitas operasional kasir dan pencatatan transaksi.", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                Text("Pengaturan Operasional", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
+                Text("Konfigurasi fungsionalitas operasional kasir dan pencatatan transaksi.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -459,11 +459,11 @@ fun ThemeSettings(viewModel: AppViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Edit Tanggal Transaksi", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.Black)
+                        Text("Edit Tanggal Transaksi", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             text = if (isEditDateEnabled) "Aktif (Bisa mengubah tanggal & waktu saat bayar kasir)" else "Nonaktif (Menggunakan tanggal & waktu saat ini otomatis)",
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
@@ -703,8 +703,8 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("firebase_cloud_status_card"),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
-                border = BorderStroke(1.5.dp, Color(0xFF22C55E).copy(alpha = 0.6f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.extendedColors.successContainer),
+                border = BorderStroke(1.5.dp, MaterialTheme.extendedColors.success.copy(alpha = 0.6f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(
@@ -723,13 +723,13 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .background(Color(0xFF16A34A).copy(alpha = 0.12f), CircleShape),
+                                    .background(MaterialTheme.extendedColors.success.copy(alpha = 0.16f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.CloudDone,
                                     contentDescription = "Firebase Cloud Terhubung",
-                                    tint = Color(0xFF15803D),
+                                    tint = MaterialTheme.extendedColors.onSuccessContainer,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -738,12 +738,12 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     text = "Cloud Database (Firebase)",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
-                                    color = Color(0xFF14532D)
+                                    color = MaterialTheme.extendedColors.onSuccessContainer
                                 )
                                 Text(
                                     text = "Sinkronisasi Real-Time Multi-Device",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF166534)
+                                    color = MaterialTheme.extendedColors.onSuccessContainer.copy(alpha = 0.85f)
                                 )
                             }
                         }
@@ -753,13 +753,13 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     Text(
                         text = "Aplikasi Anda aktif tersinkronisasi dua arah secara real-time via Firebase Firestore. Setiap penambahan atau perubahan servis, kasir, stok sparepart, dan pelanggan langsung muncul serentak di semua perangkat yang terhubung.",
                         fontSize = 12.sp,
-                        color = Color(0xFF1E293B)
+                        color = MaterialTheme.extendedColors.onSuccessContainer.copy(alpha = 0.9f)
                     )
 
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -771,7 +771,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Perangkat Terhubung:", fontSize = 11.sp, color = Color.Gray)
+                                Text("Perangkat Terhubung:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -779,13 +779,13 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     Box(
                                         modifier = Modifier
                                             .size(8.dp)
-                                            .background(Color(0xFF16A34A), CircleShape)
+                                            .background(MaterialTheme.extendedColors.success, CircleShape)
                                     )
                                     Text(
                                         text = "${cloudSyncState.connectedDevicesCount} Perangkat Aktif",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF15803D)
+                                        color = MaterialTheme.extendedColors.success
                                     )
                                 }
                             }
@@ -793,7 +793,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Terakhir Sinkron:", fontSize = 11.sp, color = Color.Gray)
+                                Text("Terakhir Sinkron:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     text = if (cloudSyncState.lastSyncAt > 0L) {
                                         java.text.SimpleDateFormat("dd MMM yyyy, HH:mm:ss", java.util.Locale("id", "ID")).format(java.util.Date(cloudSyncState.lastSyncAt))
@@ -802,20 +802,20 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     },
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF0F172A)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Project ID:", fontSize = 11.sp, color = Color.Gray)
+                                Text("Project ID:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     text = firebaseProjectId,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.Monospace,
-                                    color = Color(0xFF0F172A)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             if (firestoreDbId.isNotBlank()) {
@@ -823,13 +823,13 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Database ID:", fontSize = 11.sp, color = Color.Gray)
+                                    Text("Database ID:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         text = firestoreDbId.take(24) + if (firestoreDbId.length > 24) "..." else "",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = FontFamily.Monospace,
-                                        color = Color(0xFF0F172A)
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -837,12 +837,12 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Mode Sinkronisasi:", fontSize = 11.sp, color = Color.Gray)
+                                Text("Mode Sinkronisasi:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     text = "Otomatis Real-Time (Dua Arah)",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0284C7)
+                                    color = MaterialTheme.extendedColors.info
                                 )
                             }
                         }
@@ -851,28 +851,28 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     if (cloudSyncState.lastError != null) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFFEF2F2),
-                            border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                            color = MaterialTheme.extendedColors.errorContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = cloudSyncState.lastError ?: "",
                                 fontSize = 11.sp,
-                                color = Color(0xFF991B1B),
+                                color = MaterialTheme.extendedColors.onErrorContainer,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
                     } else if (cloudSyncState.lastMessage != null) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFF0FDF4),
-                            border = BorderStroke(1.dp, Color(0xFF86EFAC)),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.extendedColors.success.copy(alpha = 0.5f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = cloudSyncState.lastMessage ?: "",
                                 fontSize = 11.sp,
-                                color = Color(0xFF166534),
+                                color = MaterialTheme.extendedColors.success,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -885,15 +885,15 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             .fillMaxWidth()
                             .testTag("btn_sync_firebase_now"),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF15803D),
-                            contentColor = Color.White
+                            containerColor = MaterialTheme.extendedColors.success,
+                            contentColor = MaterialTheme.extendedColors.onSuccess
                         ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         if (cloudSyncState.isSyncing) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
-                                color = Color.White,
+                                color = MaterialTheme.extendedColors.onSuccess,
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -986,7 +986,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         text = "*Penting: Mengimpor file .db akan menimpa seluruh data saat ini dan memulai ulang aplikasi secara otomatis.",
                         fontSize = 11.sp,
                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -996,13 +996,13 @@ fun DatabaseSettings(viewModel: AppViewModel) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Cadangkan / Impor Granular (Format JSON)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
-                    Text("Ekspor data ke file teks JSON, salin teks cadangan ke clipboard, atau impor tabel data tertentu secara selektif.", fontSize = 12.sp, color = Color.Gray)
+                    Text("Cadangkan / Impor Granular (Format JSON)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Ekspor data ke file teks JSON, salin teks cadangan ke clipboard, atau impor tabel data tertentu secara selektif.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1052,7 +1052,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = Color.LightGray.copy(alpha = 0.5f))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
                     Button(
                         onClick = {
@@ -1067,7 +1067,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         Text("Pilih File Cadangan (.json)")
                     }
 
-                    Text("Atau tempel kode secara manual:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)
+                    Text("Atau tempel kode secara manual:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     OutlinedTextField(
                         value = restoreJsonStr,
@@ -1079,7 +1079,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     )
 
                     // Granular Selection Checkboxes
-                    Text("Pilih Data Yang Akan Dipulihkan (Restore):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.Black)
+                    Text("Pilih Data Yang Akan Dipulihkan (Restore):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                     
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1148,13 +1148,13 @@ fun DatabaseSettings(viewModel: AppViewModel) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("3. Reset Database", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Red)
-                    Text("PERINGATAN: Tindakan ini akan menghapus data terpilih secara permanen. Lakukan backup terlebih dahulu!", fontSize = 12.sp, color = Color.Gray)
+                    Text("3. Reset Database", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.error)
+                    Text("PERINGATAN: Tindakan ini akan menghapus data terpilih secara permanen. Lakukan backup terlebih dahulu!", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1179,7 +1179,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = resetUsers, onCheckedChange = { resetUsers = it })
-                            Text("Reset Semua Pengguna (Kecuali Admin saat ini)", fontSize = 13.sp, color = Color.Red)
+                            Text("Reset Semua Pengguna (Kecuali Admin saat ini)", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                         }
                     }
 
@@ -1207,7 +1207,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -1220,12 +1220,12 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("4. Ekspor & Impor CSV", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
+                        Text("4. Ekspor & Impor CSV", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Text(
                         text = "Kelola data pelanggan, sparepart, tiket servis, dan transaksi kasir secara modular menggunakan format standard CSV (Excel-compatible).",
                         fontSize = 12.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Divider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -1242,7 +1242,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFFF8FAFC), shape = RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp))
                                 .border(1.dp, MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp))
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1261,7 +1261,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.Black)
+                                Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1311,7 +1311,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
         var isResetting by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!isResetting) showResetConfirm = false },
-            title = { Text("Konfirmasi Reset Database", fontWeight = FontWeight.Bold, color = Color.Red) },
+            title = { Text("Konfirmasi Reset Database", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
             text = {
                 Text(
                     if (isResetting) {
@@ -1357,13 +1357,13 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     if (isResetting) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onError,
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Menghapus...", color = Color.White)
+                        Text("Menghapus...", color = MaterialTheme.colorScheme.onError)
                     } else {
-                        Text("Ya, Reset Sekarang", color = Color.White)
+                        Text("Ya, Reset Sekarang", color = MaterialTheme.colorScheme.onError)
                     }
                 }
             },
@@ -1412,7 +1412,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Daftar Pengguna & Hak Akses", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
+            Text("Daftar Pengguna & Hak Akses", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
             Button(
                 onClick = {
                     editUserId = 0
@@ -1450,7 +1450,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                         .fillMaxWidth()
                         .testTag("user_card_${u.id}"),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (u.isActive) Color.White else Color(0xFFFEF2F2)
+                        containerColor = if (u.isActive) MaterialTheme.colorScheme.surface else MaterialTheme.extendedColors.errorContainer
                     ),
                     border = BorderStroke(
                         1.dp,
@@ -1472,7 +1472,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                     text = u.name,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
-                                    color = if (u.isActive) Color.Black else Color(0xFF7F1D1D)
+                                    color = if (u.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.extendedColors.onErrorContainer
                                 )
                                 if (AppViewModel.isOwnerEmail(u.username)) {
                                     Box(
@@ -1494,7 +1494,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .background(
-                                            color = if (u.isActive) Color(0xFFD1FAE5) else Color(0xFFFEE2E2),
+                                            color = if (u.isActive) MaterialTheme.extendedColors.successContainer else MaterialTheme.colorScheme.error,
                                             shape = RoundedCornerShape(6.dp)
                                         )
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
@@ -1503,13 +1503,13 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                         text = if (u.isActive) "Aktif" else "Nonaktif",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (u.isActive) Color(0xFF065F46) else Color(0xFF991B1B)
+                                        color = if (u.isActive) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.colorScheme.onError
                                     )
                                 }
                             }
                             val idLabel = if (u.username.contains("@")) "Gmail" else "Username"
                             val roleLabel = if (AppViewModel.isOwnerEmail(u.username)) "Owner (Admin)" else u.role
-                            Text("$idLabel: ${u.username} | Role: $roleLabel", fontSize = 12.sp, color = Color.Gray)
+                            Text("$idLabel: ${u.username} | Role: $roleLabel", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (!u.isActive) {
                                 Text(
                                     text = "Akses diblokir • Tidak dapat membuka aplikasi",
@@ -1525,7 +1525,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                         else -> "Gmail • Belum atur PIN 6-digit"
                                     },
                                     fontSize = 11.sp,
-                                    color = if (isCurrentSessionUser) MaterialTheme.colorScheme.primary else Color.Gray
+                                    color = if (isCurrentSessionUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             
@@ -1540,64 +1540,64 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                 if (u.permissionDashboard) {
                                     Box(
                                         modifier = Modifier
-                                            .background(Color(0xFFE2F1E8), RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Laporan", fontSize = 9.sp, color = Color(0xFF1E5631), fontWeight = FontWeight.Bold)
+                                        Text("Laporan", fontSize = 9.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (u.permissionCashier) {
                                     Box(
                                         modifier = Modifier
-                                            .background(Color(0xFFE0F2FE), RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.extendedColors.infoContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Kasir", fontSize = 9.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.Bold)
+                                        Text("Kasir", fontSize = 9.sp, color = MaterialTheme.extendedColors.onInfoContainer, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (u.permissionServices) {
                                     Box(
                                         modifier = Modifier
-                                            .background(Color(0xFFFEF3C7), RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.extendedColors.warningContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Servis", fontSize = 9.sp, color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
+                                        Text("Servis", fontSize = 9.sp, color = MaterialTheme.extendedColors.onWarningContainer, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (u.permissionInventory) {
                                     Box(
                                         modifier = Modifier
-                                            .background(Color(0xFFF3E8FF), RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Stok", fontSize = 9.sp, color = Color(0xFF6B21A8), fontWeight = FontWeight.Bold)
+                                        Text("Stok", fontSize = 9.sp, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (u.permissionCustomers) {
                                     Box(
                                         modifier = Modifier
-                                            .background(Color(0xFFECEFEE), RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Pelanggan", fontSize = 9.sp, color = Color(0xFF4B5563), fontWeight = FontWeight.Bold)
+                                        Text("Pelanggan", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (u.permissionUsers) {
                                     Box(
                                         modifier = Modifier
-                                            .background(Color(0xFFFEE2E2), RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.extendedColors.errorContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("User", fontSize = 9.sp, color = Color(0xFF991B1B), fontWeight = FontWeight.Bold)
+                                        Text("User", fontSize = 9.sp, color = MaterialTheme.extendedColors.onErrorContainer, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (u.permissionSettings) {
                                     Box(
                                         modifier = Modifier
-                                            .background(Color(0xFFFEF3C7), RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Setting", fontSize = 9.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+                                        Text("Setting", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -1665,7 +1665,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                     Icon(
                                         Icons.Default.Delete,
                                         contentDescription = "Hapus",
-                                        tint = if (AppViewModel.isOwnerEmail(u.username)) Color.LightGray else MaterialTheme.colorScheme.error
+                                        tint = if (AppViewModel.isOwnerEmail(u.username)) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f) else MaterialTheme.colorScheme.error
                                     )
                                 }
                             }
@@ -1823,7 +1823,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                     HorizontalDivider()
 
                     Surface(
-                        color = if (inputIsActive) Color(0xFFECFDF5) else Color(0xFFFEF2F2),
+                        color = if (inputIsActive) MaterialTheme.extendedColors.successContainer else MaterialTheme.extendedColors.errorContainer,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1839,12 +1839,12 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                     text = if (inputIsActive) "Status Akun: Aktif" else "Status Akun: Nonaktif",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
-                                    color = if (inputIsActive) Color(0xFF065F46) else Color(0xFF991B1B)
+                                    color = if (inputIsActive) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.extendedColors.onErrorContainer
                                 )
                                 Text(
                                     text = if (inputIsActive) "Pengguna dapat masuk dan memakai aplikasi" else "Pengguna diblokir dan tidak dapat membuka aplikasi",
                                     fontSize = 11.sp,
-                                    color = Color.Gray
+                                    color = if (inputIsActive) MaterialTheme.extendedColors.onSuccessContainer.copy(alpha = 0.8f) else MaterialTheme.extendedColors.onErrorContainer.copy(alpha = 0.8f)
                                 )
                             }
                             Switch(
@@ -1932,7 +1932,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Hapus", color = Color.White)
+                    Text("Hapus", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -2274,7 +2274,7 @@ fun CustomerSelectionDialog(
                     
                     if (filtered.isEmpty()) {
                         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                            Text("Tidak ada pelanggan ditemukan", color = Color.Gray, fontSize = 13.sp)
+                            Text("Tidak ada pelanggan ditemukan", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                     } else {
                         LazyColumn(
@@ -2286,7 +2286,7 @@ fun CustomerSelectionDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onSelect(cust) },
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
@@ -2297,8 +2297,8 @@ fun CustomerSelectionDialog(
                                         Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column {
-                                            Text(cust.name, fontWeight = FontWeight.Bold, color = Color.Black, fontSize = 14.sp)
-                                            Text(cust.phone.ifBlank { "Tanpa No. HP" }, fontSize = 12.sp, color = Color.DarkGray)
+                                            Text(cust.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                                            Text(cust.phone.ifBlank { "Tanpa No. HP" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -2913,7 +2913,7 @@ fun PeriodicReportTab(
         Card(
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2921,7 +2921,7 @@ fun PeriodicReportTab(
                     text = "Filter Rentang Laporan Berkala",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1A1C18)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 
                 Row(
@@ -2944,7 +2944,7 @@ fun PeriodicReportTab(
                         ) {
                             Text(
                                 text = type,
-                                color = if (isSelected) Color.White else Color(0xFF43493E),
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp
                             )
@@ -2957,7 +2957,7 @@ fun PeriodicReportTab(
         Card(
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2965,7 +2965,7 @@ fun PeriodicReportTab(
                 
                 when (periodType) {
                     "Harian" -> {
-                        Text("Pilih Hari", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.Gray)
+                        Text("Pilih Hari", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -3011,7 +3011,7 @@ fun PeriodicReportTab(
                                 Text(
                                     text = SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(selectedDayCal.value.time),
                                     fontSize = 12.sp,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                             
@@ -3031,7 +3031,7 @@ fun PeriodicReportTab(
                         }
                     }
                     "Bulanan" -> {
-                        Text("Pilih Bulan & Tahun", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.Gray)
+                        Text("Pilih Bulan & Tahun", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3089,7 +3089,7 @@ fun PeriodicReportTab(
                         }
                     }
                     "Tahunan" -> {
-                        Text("Pilih Tahun Laporan", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.Gray)
+                        Text("Pilih Tahun Laporan", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         var expY by remember { mutableStateOf(false) }
                         val currentYr = Calendar.getInstance().get(Calendar.YEAR)
                         val yrs = listOf(currentYr, currentYr - 1, currentYr - 2)
@@ -3117,7 +3117,7 @@ fun PeriodicReportTab(
                         }
                     }
                     else -> {
-                        Text("Pilih Rentang Waktu", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.Gray)
+                        Text("Pilih Rentang Waktu", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3149,7 +3149,7 @@ fun PeriodicReportTab(
                             )
                             
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Mulai", fontSize = 11.sp, color = Color.Gray)
+                                Text("Mulai", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 OutlinedButton(
                                     onClick = { sDatePicker.show() },
                                     modifier = Modifier.fillMaxWidth(),
@@ -3163,7 +3163,7 @@ fun PeriodicReportTab(
                             }
                             
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Selesai", fontSize = 11.sp, color = Color.Gray)
+                                Text("Selesai", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 OutlinedButton(
                                     onClick = { eDatePicker.show() },
                                     modifier = Modifier.fillMaxWidth(),
@@ -3191,7 +3191,7 @@ fun PeriodicReportTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Analytics, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Ringkasan Pendapatan & Volume", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF1A1C18))
+                    Text("Ringkasan Pendapatan & Volume", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 Row(
@@ -3199,11 +3199,11 @@ fun PeriodicReportTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Omset (Pendapatan)", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                        Text(viewModel.formatCurrency(totalOmsetSum), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1A1C18))
+                        Text("Omset (Pendapatan)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                        Text(viewModel.formatCurrency(totalOmsetSum), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Profit Bersih", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Text("Profit Bersih", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                         Text(viewModel.formatCurrency(totalProfitSum), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -3215,11 +3215,11 @@ fun PeriodicReportTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Jumlah Servis Selesai", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                        Text("$totalRepairsCompletedCount Unit", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1A1C18))
+                        Text("Jumlah Servis Selesai", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                        Text("$totalRepairsCompletedCount Unit", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Margin Profit", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Text("Margin Profit", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                         val marginPercent = if (totalOmsetSum > 0) (totalProfitSum / totalOmsetSum) * 100.0 else 0.0
                         Text("${String.format("%.1f", marginPercent)}%", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (marginPercent >= 15) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     }
@@ -3231,14 +3231,14 @@ fun PeriodicReportTab(
         Card(
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Info Analisis Rata-Rata", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF1A1C18))
+                    Text("Info Analisis Rata-Rata", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 val avgLabel = when (periodType) {
@@ -3253,11 +3253,11 @@ fun PeriodicReportTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rerata Omset $avgLabel", fontSize = 10.sp, color = Color.Gray)
-                        Text(viewModel.formatCurrency(averageOmset), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text("Rerata Omset $avgLabel", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(viewModel.formatCurrency(averageOmset), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rerata Profit $avgLabel", fontSize = 10.sp, color = Color.Gray)
+                        Text("Rerata Profit $avgLabel", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(viewModel.formatCurrency(averageProfit), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -3269,13 +3269,13 @@ fun PeriodicReportTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rerata per Transaksi", fontSize = 10.sp, color = Color.Gray)
-                        Text(viewModel.formatCurrency(averageTxSize), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text("Rerata per Transaksi", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(viewModel.formatCurrency(averageTxSize), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rerata Volume Servis", fontSize = 10.sp, color = Color.Gray)
+                        Text("Rerata Volume Servis", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val avgReps = totalRepairsCompletedCount.toDouble() / totalDaysInRange
-                        Text(String.format("%.1f Unit / Hari", avgReps), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text(String.format("%.1f Unit / Hari", avgReps), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -3285,20 +3285,20 @@ fun PeriodicReportTab(
         Card(
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.DoneAll, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Rasio Keberhasilan Servis HP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF1A1C18))
+                    Text("Rasio Keberhasilan Servis HP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 Text(
                     text = "Berdasarkan $totalFinalizedCount data servisan yang sudah diselesaikan/terminal pada periode terpilih.",
                     fontSize = 11.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 
                 if (totalFinalizedCount == 0) {
@@ -3306,7 +3306,7 @@ fun PeriodicReportTab(
                         modifier = Modifier.fillMaxWidth().height(100.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Belum ada data final (Selesai/Diambil/Batal) pada periode ini.", fontSize = 11.sp, color = Color.Gray)
+                        Text("Belum ada data final (Selesai/Diambil/Batal) pada periode ini.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3389,7 +3389,7 @@ fun PeriodicReportTab(
             Card(
                 shape = RoundedCornerShape(24.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3397,7 +3397,7 @@ fun PeriodicReportTab(
                         text = "Top Kasus Kerusakan",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF11130F)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     
                     if (topDamages.isEmpty()) {
@@ -3405,7 +3405,7 @@ fun PeriodicReportTab(
                             modifier = Modifier.fillMaxWidth().height(120.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Tidak ada data.", fontSize = 11.sp, color = Color.Gray)
+                            Text("Tidak ada data.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
                         val maxCount = topDamages.maxOf { it.second }.toDouble().coerceAtLeast(1.0)
@@ -3436,7 +3436,7 @@ fun PeriodicReportTab(
             Card(
                 shape = RoundedCornerShape(24.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3444,7 +3444,7 @@ fun PeriodicReportTab(
                         text = "Top Model / Tipe HP",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF11130F)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     
                     if (topDevices.isEmpty()) {
@@ -3452,7 +3452,7 @@ fun PeriodicReportTab(
                             modifier = Modifier.fillMaxWidth().height(120.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Tidak ada data.", fontSize = 11.sp, color = Color.Gray)
+                            Text("Tidak ada data.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
                         val maxCount = topDevices.maxOf { it.second }.toDouble().coerceAtLeast(1.0)
@@ -3485,7 +3485,7 @@ fun PeriodicReportTab(
         Card(
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -3498,7 +3498,7 @@ fun PeriodicReportTab(
                         text = "Visualisasi Grafik",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1A1C18)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     
                     Row(
@@ -3522,7 +3522,7 @@ fun PeriodicReportTab(
                             ) {
                                 Text(
                                     text = if (view == "Keuangan") "Keuangan" else "Servisan",
-                                    color = if (act) Color.White else Color(0xFF43493E),
+                                    color = if (act) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp
                                 )
@@ -3590,7 +3590,7 @@ fun PeriodicReportTab(
                                                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                                                             .background(
                                                                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                                    colors = listOf(MaterialTheme.colorScheme.tertiary, Color(0xFF15803D))
+                                                                    colors = listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary)
                                                                 )
                                                             )
                                                     )
@@ -3604,7 +3604,7 @@ fun PeriodicReportTab(
                                                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                                                             .background(
                                                                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                                    colors = listOf(Color(0xFF06B6D4), Color(0xFF0E7490))
+                                                                    colors = listOf(MaterialTheme.extendedColors.info, MaterialTheme.colorScheme.secondary)
                                                                 )
                                                             )
                                                     )
@@ -3620,7 +3620,7 @@ fun PeriodicReportTab(
                                                         .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                                                         .background(
                                                             androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                                colors = listOf(MaterialTheme.extendedColors.warning, Color(0xFFB45309))
+                                                                colors = listOf(MaterialTheme.extendedColors.warning, MaterialTheme.extendedColors.warning.copy(alpha = 0.7f))
                                                             )
                                                         )
                                                 )
@@ -3632,7 +3632,7 @@ fun PeriodicReportTab(
                                         text = pt.label,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.Black,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1
                                     )
                                 }
@@ -3647,18 +3647,18 @@ fun PeriodicReportTab(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Omset", fontSize = 10.sp, color = Color.Gray)
+                                    Text("Omset", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(8.dp).background(Color(0xFF06B6D4), CircleShape))
+                                    Box(modifier = Modifier.size(8.dp).background(MaterialTheme.extendedColors.info, CircleShape))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Profit Bersih", fontSize = 10.sp, color = Color.Gray)
+                                    Text("Profit Bersih", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(modifier = Modifier.size(8.dp).background(MaterialTheme.extendedColors.warning, CircleShape))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Servisan Selesai (Unit)", fontSize = 10.sp, color = Color.Gray)
+                                    Text("Servisan Selesai (Unit)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -3681,21 +3681,21 @@ fun PeriodicReportTab(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("Omset:", fontSize = 11.sp, color = Color.Gray)
+                                        Text("Omset:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(viewModel.formatCurrency(pt.omset), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("Profit Bersih:", fontSize = 11.sp, color = Color.Gray)
+                                        Text("Profit Bersih:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(viewModel.formatCurrency(pt.profit), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("Jumlah Servis Selesai:", fontSize = 11.sp, color = Color.Gray)
+                                        Text("Jumlah Servis Selesai:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text("${pt.servisanCount} Unit", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
@@ -3704,7 +3704,7 @@ fun PeriodicReportTab(
                             Text(
                                 text = "💡 Tips: Ketuk salah satu batang grafik untuk melihat angka detail.",
                                 fontSize = 10.sp,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.align(Alignment.CenterHorizontally)
                             )
                         }
@@ -3717,7 +3717,7 @@ fun PeriodicReportTab(
         Card(
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -3725,7 +3725,7 @@ fun PeriodicReportTab(
                     text = if (periodType == "Harian") "Rincian Transaksi Hari Ini" else "Tabel Rincian Berkala",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1A1C18)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 
                 Column(
@@ -3742,10 +3742,10 @@ fun PeriodicReportTab(
                                 .padding(vertical = 10.dp, horizontal = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("No. Faktur", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF11130F))
-                            Text("Pelanggan", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF11130F))
-                            Text("Omset", modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF11130F), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text("Profit", modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF11130F), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("No. Faktur", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Pelanggan", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Omset", modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("Profit", modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         }
                         
                         if (rangeTransactions.isEmpty()) {
@@ -3755,11 +3755,11 @@ fun PeriodicReportTab(
                                     .padding(20.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Tidak ada transaksi untuk hari ini.", fontSize = 11.sp, color = Color.Gray)
+                                Text("Tidak ada transaksi untuk hari ini.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         } else {
                             rangeTransactions.forEachIndexed { index, tx ->
-                                val rowBg = if (index % 2 == 1) Color(0xFFF8FAF7) else Color.White
+                                val rowBg = if (index % 2 == 1) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
                                 val cost = parseReceiptItems(tx.itemsJson).sumOf { it.costPrice * it.qty }
                                 val profit = tx.grandTotal - cost
                                 
@@ -3771,9 +3771,9 @@ fun PeriodicReportTab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(tx.invoiceNumber, modifier = Modifier.weight(1.2f), fontSize = 10.sp, color = Color(0xFF43493E), fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(tx.customerName, modifier = Modifier.weight(1.2f), fontSize = 11.sp, color = Color.Black, maxLines = 1)
-                                    Text(viewModel.formatCurrency(tx.grandTotal), modifier = Modifier.weight(1.1f), fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    Text(tx.invoiceNumber, modifier = Modifier.weight(1.2f), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(tx.customerName, modifier = Modifier.weight(1.2f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                    Text(viewModel.formatCurrency(tx.grandTotal), modifier = Modifier.weight(1.1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                     Text(viewModel.formatCurrency(profit), modifier = Modifier.weight(1.1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                 }
                             }
@@ -3786,10 +3786,10 @@ fun PeriodicReportTab(
                                 .padding(vertical = 10.dp, horizontal = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Periode", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF11130F))
-                            Text("Omset", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF11130F), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text("Profit", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF11130F), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text("Servis", modifier = Modifier.weight(0.7f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF11130F), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("Periode", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Omset", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("Profit", modifier = Modifier.weight(1.3f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("Servis", modifier = Modifier.weight(0.7f), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         }
                         
                         val filteredPoints = dataPoints.filter { it.omset > 0 || it.profit > 0 || it.servisanCount > 0 }
@@ -3804,7 +3804,7 @@ fun PeriodicReportTab(
                             )
                         } else {
                             filteredPoints.forEachIndexed { index, pt ->
-                                val rowBg = if (index % 2 == 1) Color(0xFFF8FAF7) else Color.White
+                                val rowBg = if (index % 2 == 1) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
                                 
                                 Row(
                                     modifier = Modifier
@@ -3814,10 +3814,10 @@ fun PeriodicReportTab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(pt.fullDateLabel.replace("Tanggal ", ""), modifier = Modifier.weight(1.2f), fontSize = 11.sp, color = Color(0xFF43493E), fontWeight = FontWeight.Bold)
-                                    Text(viewModel.formatCurrency(pt.omset), modifier = Modifier.weight(1.3f), fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    Text(pt.fullDateLabel.replace("Tanggal ", ""), modifier = Modifier.weight(1.2f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                                    Text(viewModel.formatCurrency(pt.omset), modifier = Modifier.weight(1.3f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                     Text(viewModel.formatCurrency(pt.profit), modifier = Modifier.weight(1.3f), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                    Text("${pt.servisanCount} Unit", modifier = Modifier.weight(0.7f), fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    Text("${pt.servisanCount} Unit", modifier = Modifier.weight(0.7f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                 }
                             }
                         }
@@ -3831,14 +3831,14 @@ fun PeriodicReportTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("TOTAL", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color(0xFF11130F))
+                        Text("TOTAL", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         if (periodType == "Harian") {
-                            Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                             Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         } else {
-                            Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                             Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text("$totalRepairsCompletedCount Unit", modifier = Modifier.weight(0.7f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = Color.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("$totalRepairsCompletedCount Unit", modifier = Modifier.weight(0.7f), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         }
                     }
                 }
@@ -3863,12 +3863,12 @@ fun PriceEstimationTab(
             text = "Cek Estimasi Harga Servis",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF11130F)
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = "Hitung estimasi ganti LCD dengan rumus khusus, atau cari history kasus kerusakan yang pernah ditangani di database berdasarkan merek HP.",
             style = MaterialTheme.typography.bodyMedium,
-            color = Color.Gray
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         
         PriceEstimationContent(
@@ -3895,7 +3895,7 @@ fun PriceEstimationDialog(
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.85f)
                 .clip(RoundedCornerShape(24.dp)),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize()
@@ -3915,7 +3915,7 @@ fun PriceEstimationDialog(
                             text = "Estimator Harga FixMaster",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color(0xFF11130F)
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     IconButton(onClick = onDismiss) {
@@ -4009,11 +4009,11 @@ fun PriceEstimationContent(
     Card(
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Pilih Tipe HP & Kasus", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Black)
+            Text("Pilih Tipe HP & Kasus", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
             
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 var brandExpanded by remember { mutableStateOf(false) }
@@ -4025,7 +4025,7 @@ fun PriceEstimationContent(
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Tipe HP", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                    Text("Tipe HP", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                     Box {
                         OutlinedTextField(
                             value = brandSelection,
@@ -4075,7 +4075,7 @@ fun PriceEstimationContent(
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Kasus / Kerusakan", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                    Text("Kasus / Kerusakan", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                     Box {
                         OutlinedTextField(
                             value = caseSelection,
@@ -4133,7 +4133,7 @@ fun PriceEstimationContent(
 
                 if (matchingLcdParts.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ditemukan ${matchingLcdParts.size} sparepart LCD di stok untuk \"${brandSelection}\":", fontSize = 11.sp, color = Color.Gray)
+                        Text("Ditemukan ${matchingLcdParts.size} sparepart LCD di stok untuk \"${brandSelection}\":", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         
                         if (sellPriceOptions.size >= 2) {
                             Text("Pilih salah satu harga jual di bawah:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -4146,7 +4146,7 @@ fun PriceEstimationContent(
                                     Card(
                                         shape = RoundedCornerShape(10.dp),
                                         colors = CardDefaults.cardColors(
-                                            containerColor = if (isSelected) Color(0xFFE2EBE1) else Color.White
+                                            containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
                                         ),
                                         border = BorderStroke(
                                             width = if (isSelected) 2.dp else 1.dp,
@@ -4162,13 +4162,13 @@ fun PriceEstimationContent(
                                             modifier = Modifier.padding(10.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
-                                            Text("Pilihan ${idx + 1}", fontSize = 10.sp, color = Color.Gray)
+                                            Text("Pilihan ${idx + 1}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(viewModel.formatCurrency(price), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                             
                                             val matchingNames = matchingLcdParts.filter { it.sellPrice == price }.map { it.name }
                                             if (matchingNames.isNotEmpty()) {
-                                                Text(matchingNames.first(), fontSize = 8.sp, color = Color.DarkGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(matchingNames.first(), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -4178,7 +4178,7 @@ fun PriceEstimationContent(
                                 Card(
                                     shape = RoundedCornerShape(10.dp),
                                     colors = CardDefaults.cardColors(
-                                        containerColor = if (isCustomSelected) Color(0xFFE2EBE1) else Color.White
+                                        containerColor = if (isCustomSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
                                     ),
                                     border = BorderStroke(
                                         width = if (isCustomSelected) 2.dp else 1.dp,
@@ -4194,10 +4194,10 @@ fun PriceEstimationContent(
                                         modifier = Modifier.padding(10.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Text("Kustom HPP", fontSize = 10.sp, color = Color.Gray)
+                                        Text("Kustom HPP", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(modifier = Modifier.height(2.dp))
-                                        Text("Manual", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                        Text("Ketik HPP", fontSize = 8.sp, color = Color.DarkGray)
+                                        Text("Manual", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("Ketik HPP", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -4205,8 +4205,8 @@ fun PriceEstimationContent(
                             val price = sellPriceOptions.firstOrNull() ?: 0.0
                             Card(
                                 shape = RoundedCornerShape(10.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE2EBE1)),
-                                border = BorderStroke(1.dp, Color(0xFFCCD7CA)),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -4215,8 +4215,8 @@ fun PriceEstimationContent(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Menggunakan Harga Jual dari Stok:", fontSize = 10.sp, color = Color.Gray)
-                                        Text(matchingLcdParts.first().name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                        Text("Menggunakan Harga Jual dari Stok:", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(matchingLcdParts.first().name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                     }
                                     Text(viewModel.formatCurrency(price), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
@@ -4230,7 +4230,7 @@ fun PriceEstimationContent(
                             .padding(vertical = 4.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text("⚠️ Sparepart LCD untuk \"${brandSelection}\" tidak ditemukan di stok. Silakan ketik HPP secara manual:", fontSize = 11.sp, color = Color(0xFFC0392B))
+                        Text("⚠️ Sparepart LCD untuk \"${brandSelection}\" tidak ditemukan di stok. Silakan ketik HPP secara manual:", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                     }
                 }
 
@@ -4264,30 +4264,30 @@ fun PriceEstimationContent(
                     Divider(color = MaterialTheme.colorScheme.secondaryContainer)
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Rincian Estimasi Biaya (Harga Jual LCD + Jasa Pasang):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                        Text("Rincian Estimasi Biaya (Harga Jual LCD + Jasa Pasang):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         
                         if (selectedSellPriceOption != null) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Harga Jual LCD (dari Stok):", fontSize = 11.sp, color = Color.Black)
+                                Text("Harga Jual LCD (dari Stok):", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                                 Text(viewModel.formatCurrency(customSellingPriceCalculated), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                         } else {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Harga Pokok LCD (HPP):", fontSize = 11.sp, color = Color.Black)
+                                Text("Harga Pokok LCD (HPP):", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                                 Text(viewModel.formatCurrency(hpp), fontSize = 11.sp)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Markup Toko (80%):", fontSize = 11.sp, color = Color.Black)
+                                Text("Markup Toko (80%):", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                                 Text(viewModel.formatCurrency(hpp * 0.8), fontSize = 11.sp)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Harga Jual LCD Terhitung:", fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                                Text("Harga Jual LCD Terhitung:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                                 Text(viewModel.formatCurrency(customSellingPriceCalculated), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                         
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Jasa Pasang LCD Standard:", fontSize = 11.sp, color = Color.Black)
+                            Text("Jasa Pasang LCD Standard:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                             Text(viewModel.formatCurrency(jasaPasang), fontSize = 11.sp)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
@@ -4304,14 +4304,14 @@ fun PriceEstimationContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
-                                    Text("Total Estimasi Biaya Servis", fontSize = 11.sp, color = Color.White.copy(alpha = 0.8f))
-                                    Text("Untuk HP ${finalBrand}", fontSize = 10.sp, color = Color.White.copy(alpha = 0.6f))
+                                    Text("Total Estimasi Biaya Servis", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
+                                    Text("Untuk HP ${finalBrand}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f))
                                 }
                                 Text(
                                     text = viewModel.formatCurrency(finalEstimatedPrice),
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                         }
@@ -4320,11 +4320,11 @@ fun PriceEstimationContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.White, RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
                             .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Masukkan harga pokok atau pilih LCD dari stok terlebih dahulu untuk menghitung estimasi.", fontSize = 11.sp, color = Color.Gray, textAlign = TextAlign.Center)
+                        Text("Masukkan harga pokok atau pilih LCD dari stok terlebih dahulu untuk menghitung estimasi.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -4344,49 +4344,49 @@ fun PriceEstimationContent(
     Card(
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Referensi History Kasus Serupa", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Black)
+            Text("Referensi History Kasus Serupa", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
             
             Text(
                 text = "Mencari data kasus [${finalCase}] pada HP merek [${finalBrand}] di database.",
                 fontSize = 11.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (pastMatches.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFFFF3CD), RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.extendedColors.warningContainer, RoundedCornerShape(10.dp))
                         .padding(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Info, contentDescription = null, tint = Color(0xFF856404), modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.extendedColors.onWarningContainer, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Belum ada rekam kasus serupa di database.", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF856404))
+                            Text("Belum ada rekam kasus serupa di database.", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer)
                         }
-                        Text("Berikut adalah perkiraan biaya standar berdasarkan tingkat kesulitan reparasi:", fontSize = 11.sp, color = Color(0xFF856404))
+                        Text("Berikut adalah perkiraan biaya standar berdasarkan tingkat kesulitan reparasi:", fontSize = 11.sp, color = MaterialTheme.extendedColors.onWarningContainer)
                         
-                        Divider(color = Color(0xFFF8EDC1), modifier = Modifier.padding(vertical = 4.dp))
+                        Divider(color = MaterialTheme.extendedColors.onWarningContainer.copy(alpha = 0.2f), modifier = Modifier.padding(vertical = 4.dp))
                         
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kesulitan Rendah (Baterai/Charger):", fontSize = 11.sp, color = Color.Black)
-                            Text("Rp 50.000 - Rp 150.000", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Kesulitan Rendah (Baterai/Charger):", fontSize = 11.sp, color = MaterialTheme.extendedColors.onWarningContainer)
+                            Text("Rp 50.000 - Rp 150.000", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kesulitan Sedang (LCD/Backglass):", fontSize = 11.sp, color = Color.Black)
-                            Text("Rp 150.000 - Rp 350.000", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Kesulitan Sedang (LCD/Backglass):", fontSize = 11.sp, color = MaterialTheme.extendedColors.onWarningContainer)
+                            Text("Rp 150.000 - Rp 350.000", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kesulitan Tinggi (Mati Total/IC):", fontSize = 11.sp, color = Color.Black)
-                            Text("Rp 350.000 - Rp 750.000+", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Kesulitan Tinggi (Mati Total/IC):", fontSize = 11.sp, color = MaterialTheme.extendedColors.onWarningContainer)
+                            Text("Rp 350.000 - Rp 750.000+", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer)
                         }
                         
-                        Text("* Belum termasuk biaya sparepart khusus jika dibutuhkan.", fontSize = 10.sp, color = Color.Gray)
+                        Text("* Belum termasuk biaya sparepart khusus jika dibutuhkan.", fontSize = 10.sp, color = MaterialTheme.extendedColors.onWarningContainer.copy(alpha = 0.8f))
                     }
                 }
             } else {
@@ -4423,12 +4423,12 @@ fun PriceEstimationContent(
                         }
                     }
 
-                    Text("Daftar Detail Kasus Lampau:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    Text("Daftar Detail Kasus Lampau:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     
                     pastMatches.take(3).forEach { match ->
                         Card(
                             shape = RoundedCornerShape(8.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAF7)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -4440,9 +4440,9 @@ fun PriceEstimationContent(
                                     Text(match.deviceModel, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     Text(viewModel.formatCurrency(match.totalPrice), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                 }
-                                Text("Kerusakan: ${match.damageDescription}", fontSize = 10.sp, color = Color.Gray)
+                                Text("Kerusakan: ${match.damageDescription}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (match.notes.isNotBlank()) {
-                                    Text("Catatan Teknisi: ${match.notes}", fontSize = 10.sp, color = Color.Gray)
+                                    Text("Catatan Teknisi: ${match.notes}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
