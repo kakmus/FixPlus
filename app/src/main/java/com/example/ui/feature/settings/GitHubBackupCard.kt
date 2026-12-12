@@ -696,9 +696,11 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                 Text("Pulihkan DB dari GitHub?", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
             },
             text = {
-                Text(
-                    "Database lokal saat ini akan ditimpa dengan file backup dari repository GitHub (${config.repository}) dan aplikasi akan dimulai ulang secara otomatis. Lanjutkan?"
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Database lokal saat ini akan ditimpa dengan file backup dari repository GitHub (${config.repository}) dan aplikasi akan dimulai ulang secara otomatis. Lanjutkan?"
+                    )
+                }
             },
             confirmButton = {
                 Button(

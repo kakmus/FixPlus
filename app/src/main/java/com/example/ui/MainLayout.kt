@@ -287,7 +287,7 @@ fun MainLayout(
             drawerContent = {
                 ModalDrawerSheet(
                     drawerShape = RadiusLarge.copy(topStart = RadiusNone.topStart, bottomStart = RadiusNone.bottomStart),
-                    modifier = Modifier.width(300.dp)
+                    modifier = Modifier.widthIn(max = 300.dp).fillMaxWidth(0.85f)
                 ) {
                     Column(
                         modifier = Modifier
@@ -626,6 +626,8 @@ fun MainLayout(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .background(MaterialTheme.colorScheme.background)
         ) {
             val width = maxWidth

@@ -2273,7 +2273,9 @@ fun CashierSection(
             },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -3120,7 +3122,10 @@ fun CashierSection(
             },
             title = { Text("Batalkan/Hapus Transaksi") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text("Apakah Anda yakin ingin membatalkan/menghapus transaksi dengan Invoice ${trans.invoiceNumber} sebesar ${viewModel.formatCurrency(trans.grandTotal)}? Tindakan ini akan mengembalikan stok barang yang terjual.")
                     OutlinedTextField(
                         value = voidReasonInput,

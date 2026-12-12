@@ -1497,7 +1497,11 @@ fun RepairSection(
             AlertDialog(
                 onDismissRequest = { showStandardConfirmDialog = false },
                 title = { Text("Konfirmasi Perubahan Status", fontWeight = FontWeight.Bold) },
-                text = { Text("Apakah Anda yakin ingin mengubah status HP ${repair.serviceId} (${repair.deviceModel}) dari \"${repair.status.label}\" menjadi \"${nextStatus.label}\"?") },
+                text = {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Text("Apakah Anda yakin ingin mengubah status HP ${repair.serviceId} (${repair.deviceModel}) dari \"${repair.status.label}\" menjadi \"${nextStatus.label}\"?")
+                    }
+                },
                 confirmButton = {
                     BentoButton(
                         text = "Ya, Ubah",
@@ -1897,7 +1901,10 @@ fun RepairSection(
                 text = {
                     val parsedParts = remember(repair.usedPartsJson) { parseUsedParts(repair.usedPartsJson) }
                     val partsSum = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text("Pilih respon pelanggan terhadap estimasi biaya perbaikan:")
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("Hasil Diagnosa: ${repair.notes}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2948,7 +2955,9 @@ fun WhatsAppEditorDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Customer details banner
@@ -3025,7 +3034,7 @@ fun WhatsAppEditorDialog(
                             onValueChange = { finalMessageText = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(180.dp),
+                                .heightIn(min = 180.dp),
                             shape = RadiusMedium,
                             textStyle = MaterialTheme.typography.bodyMedium,
                             placeholder = { Text("Ketik pesan di sini...") }
@@ -3050,7 +3059,7 @@ fun WhatsAppEditorDialog(
                             onValueChange = { templateText = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(140.dp),
+                                .heightIn(min = 140.dp),
                             shape = RadiusMedium,
                             textStyle = MaterialTheme.typography.bodyMedium,
                             placeholder = { Text("Ketik templat dengan placeholder...") }
@@ -4172,7 +4181,7 @@ fun SparePartSelectionDialog(
                         DropdownMenu(
                             expanded = isSortExpanded,
                             onDismissRequest = { isSortExpanded = false },
-                            modifier = Modifier.width(200.dp)
+                            modifier = Modifier.widthIn(min = 160.dp, max = 240.dp)
                         ) {
                             listOf(
                                 SparePartSortKey.NAMA to "Nama",

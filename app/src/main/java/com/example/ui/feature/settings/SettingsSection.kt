@@ -1043,7 +1043,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Kode JSON Backup Anda (Telah Disalin)") },
-                            modifier = Modifier.fillMaxWidth().height(120.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                             shape = RadiusMedium,
                             textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
                         )
@@ -1070,7 +1070,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         value = restoreJsonStr,
                         onValueChange = { restoreJsonStr = it },
                         label = { Text("Paste JSON Backup di sini") },
-                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                         shape = RadiusMedium,
                         placeholder = { Text("{\"customers\": [...], \"repair_records\": [...]}") }
                     )
@@ -1306,13 +1306,15 @@ fun DatabaseSettings(viewModel: AppViewModel) {
             onDismissRequest = { if (!isResetting) showResetConfirm = false },
             title = { Text("Konfirmasi Reset Database", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
             text = {
-                Text(
-                    if (isResetting) {
-                        "Sedang menghapus data dari perangkat dan cloud Firebase. Mohon tunggu..."
-                    } else {
-                        "Apakah Anda benar-benar yakin ingin menghapus seluruh data pada tabel yang Anda pilih (lokal dan cloud Firebase)? Tindakan ini permanen dan tidak dapat dibatalkan."
-                    }
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        if (isResetting) {
+                            "Sedang menghapus data dari perangkat dan cloud Firebase. Mohon tunggu..."
+                        } else {
+                            "Apakah Anda benar-benar yakin ingin menghapus seluruh data pada tabel yang Anda pilih (lokal dan cloud Firebase)? Tindakan ini permanen dan tidak dapat dibatalkan."
+                        }
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -1955,72 +1957,81 @@ fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = "Akun aktif",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountCircle,
+                        contentDescription = "Akun aktif",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(48.dp)
+                    )
 
-                Text(
-                    text = "Ganti Akun Google",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                    Text(
+                        text = "Ganti Akun Google",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
 
-                if (activeUser != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        shape = RadiusLarge,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                    if (activeUser != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RadiusLarge,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = activeUser!!.name,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = activeUser!!.username,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "Peran: ${activeUser!!.role}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = activeUser!!.name,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = activeUser!!.username,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Peran: ${activeUser!!.role}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
                         }
                     }
-                }
 
-                if (!switchError.isNullOrBlank()) {
-                    Text(
-                        text = switchError!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center
+                    if (!switchError.isNullOrBlank()) {
+                        Text(
+                            text = switchError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    com.example.ui.feature.auth.GoogleSignInActionButton(
+                        viewModel = viewModel,
+                        buttonText = "Ganti Akun dengan Google",
+                        clearExistingSelection = true,
+                        testTagName = "btn_switch_google_account",
+                        onSuccess = { user ->
+                            switchError = null
+                            Toast.makeText(context, "Masuk sebagai ${user.name}", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        },
+                        onError = { msg -> switchError = msg }
                     )
                 }
-
-                com.example.ui.feature.auth.GoogleSignInActionButton(
-                    viewModel = viewModel,
-                    buttonText = "Ganti Akun dengan Google",
-                    clearExistingSelection = true,
-                    testTagName = "btn_switch_google_account",
-                    onSuccess = { user ->
-                        switchError = null
-                        Toast.makeText(context, "Masuk sebagai ${user.name}", Toast.LENGTH_SHORT).show()
-                        onDismiss()
-                    },
-                    onError = { msg -> switchError = msg }
-                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2082,54 +2093,61 @@ fun RollbackAdminAuthDialog(viewModel: AppViewModel, onSuccess: () -> Unit, onDi
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Otorisasi Admin Diperlukan",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Otorisasi Admin Diperlukan",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
 
-                Text(
-                    text = "Menurunkan (rollback) status tiket servis memerlukan persetujuan Administrator. Silakan pilih akun dan masukkan PIN Admin.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                
-                var expanded by remember { mutableStateOf(false) }
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { expanded = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RadiusMedium
-                    ) {
-                        Text("Admin: ${selectedUser?.name ?: "Pilih"}", fontWeight = FontWeight.SemiBold)
-                    }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        adminUsers.forEach { u ->
-                            DropdownMenuItem(
-                                text = { Text(u.name) },
-                                onClick = {
-                                    selectedUser = u
-                                    expanded = false
-                                }
-                            )
+                    Text(
+                        text = "Menurunkan (rollback) status tiket servis memerlukan persetujuan Administrator. Silakan pilih akun dan masukkan PIN Admin.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    
+                    var expanded by remember { mutableStateOf(false) }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { expanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RadiusMedium
+                        ) {
+                            Text("Admin: ${selectedUser?.name ?: "Pilih"}", fontWeight = FontWeight.SemiBold)
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            adminUsers.forEach { u ->
+                                DropdownMenuItem(
+                                    text = { Text(u.name) },
+                                    onClick = {
+                                        selectedUser = u
+                                        expanded = false
+                                    }
+                                )
+                            }
                         }
                     }
+                    
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { if (it.length <= 4) pinInput = it },
+                        label = { Text("PIN 4-Digit") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RadiusMedium
+                    )
                 }
-                
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = { if (it.length <= 4) pinInput = it },
-                    label = { Text("PIN 4-Digit") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    visualTransformation = PasswordVisualTransformation(),
-                    shape = RadiusMedium
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -4034,7 +4052,7 @@ fun PriceEstimationContent(
                             expanded = brandExpanded && filteredBrands.isNotEmpty(),
                             onDismissRequest = { brandExpanded = false },
                             properties = PopupProperties(focusable = false),
-                            modifier = Modifier.width(200.dp).heightIn(max = 240.dp)
+                            modifier = Modifier.widthIn(min = 160.dp, max = 240.dp).heightIn(max = 240.dp)
                         ) {
                             filteredBrands.take(15).forEach { model ->
                                 DropdownMenuItem(
@@ -4084,7 +4102,7 @@ fun PriceEstimationContent(
                             expanded = caseExpanded && filteredCases.isNotEmpty(),
                             onDismissRequest = { caseExpanded = false },
                             properties = PopupProperties(focusable = false),
-                            modifier = Modifier.width(200.dp).heightIn(max = 240.dp)
+                            modifier = Modifier.widthIn(min = 160.dp, max = 240.dp).heightIn(max = 240.dp)
                         ) {
                             filteredCases.take(15).forEach { damage ->
                                 DropdownMenuItem(
