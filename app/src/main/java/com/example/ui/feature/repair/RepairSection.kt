@@ -2103,7 +2103,7 @@ fun RepairItemCard(
             .padding(vertical = 4.dp)
             .clickable { onDetailClick(repair) }
             .testTag("repair_item_card_${repair.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RadiusLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -2117,7 +2117,7 @@ fun RepairItemCard(
                     Text(
                         text = "ID Servis: ${repair.serviceId}",
                         fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -2148,7 +2148,7 @@ fun RepairItemCard(
                     Text(
                         repair.status.label,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = statusContentColor
                     )
@@ -2162,7 +2162,7 @@ fun RepairItemCard(
                         append(repair.customerName)
                     }
                 },
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -2232,10 +2232,10 @@ fun RepairDetailDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_detail_assign_worker"),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RadiusMedium
                     )
                     if (workerOptions.isNotEmpty()) {
-                        Text("Pilihan cepat:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Pilihan cepat:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2247,14 +2247,14 @@ fun RepairDetailDialog(
                                 val isSelected = workerInput.trim().equals(name, ignoreCase = true)
                                 Surface(
                                     color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RadiusMedium,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { workerInput = name }
                                 ) {
                                     Text(
                                         text = name,
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
@@ -2266,7 +2266,8 @@ fun RepairDetailDialog(
                 }
             },
             confirmButton = {
-                Button(
+                BentoButton(
+                    text = "Simpan",
                     onClick = {
                         val cleaned = workerInput.trim().ifBlank { null }
                         val matchedTechId = cleaned?.let { name ->
@@ -2296,11 +2297,8 @@ fun RepairDetailDialog(
                         )
                         showAssignWorkerDialog = false
                     },
-                    modifier = Modifier.testTag("btn_save_detail_worker"),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Simpan")
-                }
+                    modifier = Modifier.testTag("btn_save_detail_worker")
+                )
             },
             dismissButton = {
                 TextButton(onClick = { showAssignWorkerDialog = false }) {
@@ -2347,11 +2345,11 @@ fun RepairDetailDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text(text = "ID Servis", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = "ID Servis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = repair.serviceId,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -2361,7 +2359,7 @@ fun RepairDetailDialog(
                         Text(
                             text = repair.status.label,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = statusContentColor
                         )
@@ -2372,19 +2370,19 @@ fun RepairDetailDialog(
 
                 // Customer info
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text = "Informasi Pelanggan", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(text = "Informasi Pelanggan", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Nama Pelanggan", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(repair.customerName, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Nama Pelanggan", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repair.customerName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Nomor HP / WA", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(repair.customerPhone.ifBlank { "-" }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Nomor HP / WA", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repair.customerPhone.ifBlank { "-" }, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -2392,32 +2390,32 @@ fun RepairDetailDialog(
 
                 // Device & Damage description
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text = "Unit & Kerusakan", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(text = "Unit & Kerusakan", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Model HP", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(repair.deviceModel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Model HP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repair.deviceModel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                             if (repair.serialOrImei.isNotEmpty()) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Serial / IMEI", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(repair.serialOrImei, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Serial / IMEI", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(repair.serialOrImei, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                                Text("Deskripsi Kerusakan", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(repair.damageDescription, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Deskripsi Kerusakan", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repair.damageDescription, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Dikerjakan oleh", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Dikerjakan oleh", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2425,14 +2423,14 @@ fun RepairDetailDialog(
                                     val workerDisplay = repair.technicianName?.takeIf { it.isNotBlank() } ?: "Belum ditentukan"
                                     Text(
                                         text = workerDisplay,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (repair.technicianName.isNullOrBlank()) FontWeight.Normal else FontWeight.SemiBold,
                                         color = if (repair.technicianName.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.testTag("text_detail_worker_name")
                                     )
                                     Text(
                                         text = if (repair.technicianName.isNullOrBlank()) "Pilih" else "Ubah",
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
@@ -2445,8 +2443,8 @@ fun RepairDetailDialog(
                             }
                             if (repair.createdByUser.isNotBlank()) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Diterima oleh", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(repair.createdByUser, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Diterima oleh", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(repair.createdByUser, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -2456,7 +2454,7 @@ fun RepairDetailDialog(
                 // Used Spareparts Breakdown
                 if (parsedParts.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(text = "Sparepart Terpakai", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        Text(text = "Sparepart Terpakai", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
                             modifier = Modifier.fillMaxWidth()
@@ -2470,13 +2468,13 @@ fun RepairDetailDialog(
                                     val isExternal = part.optBoolean("isExternal", false) || part.optInt("partId", 0) <= 0
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("$qty x $name", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                            Text(viewModel.formatCurrency(price * qty), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("$qty x $name", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                            Text(viewModel.formatCurrency(price * qty), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                         }
                                         if (isExternal) {
                                             Text(
                                                 text = "Beli: ${viewModel.formatCurrency(costPrice)}/pcs | Jual: ${viewModel.formatCurrency(price)}/pcs",
-                                                fontSize = 10.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -2489,28 +2487,28 @@ fun RepairDetailDialog(
 
                 // Financial Breakdown
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text = "Rincian Biaya", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(text = "Rincian Biaya", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Jasa Servis", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(viewModel.formatCurrency(repair.serviceFee), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Jasa Servis", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(viewModel.formatCurrency(repair.serviceFee), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                             }
                             if (partsSum > 0) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Total Sparepart", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(viewModel.formatCurrency(partsSum), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Total Sparepart", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(viewModel.formatCurrency(partsSum), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Total Biaya", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Total Biaya", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     text = viewModel.formatCurrency(repair.serviceFee + partsSum),
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
@@ -2541,16 +2539,16 @@ fun RepairDetailDialog(
                         Text(
                             text = "Tracking Online & Barcode",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RadiusSmall,
                             color = if (trackingLink.isOnlineUrl) MaterialTheme.extendedColors.successContainer else MaterialTheme.extendedColors.warningContainer
                         ) {
                             Text(
                                 text = trackingLink.channelLabel,
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (trackingLink.isOnlineUrl) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.extendedColors.onWarningContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -2575,9 +2573,9 @@ fun RepairDetailDialog(
                                 contentDescription = "QR Tracking Servis ${repair.serviceId}",
                                 modifier = Modifier
                                     .size(150.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RadiusSmall)
                                     .background(Color.White) // Quiet zone wajib putih agar QR dapat dipindai
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RadiusSmall)
                                     .padding(4.dp)
                                     .testTag("detail_tracking_qr"),
                                 contentScale = ContentScale.Fit
@@ -2589,7 +2587,7 @@ fun RepairDetailDialog(
                                 } else {
                                     "Atur Portal Web / Bot Telegram di Pengaturan untuk link online"
                                 },
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
@@ -2612,8 +2610,8 @@ fun RepairDetailDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, RadiusSmall)
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RadiusSmall)
                                         .padding(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -2629,13 +2627,13 @@ fun RepairDetailDialog(
                                         ) {
                                             Text(
                                                 text = label,
-                                                fontSize = 9.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Text(
                                                 text = url,
-                                                fontSize = 10.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
@@ -2656,7 +2654,7 @@ fun RepairDetailDialog(
                                         clipboard.setPrimaryClip(ClipData.newPlainText("Tracking Servis", copyVal))
                                         Toast.makeText(context, "Semua link tracking disalin!", Toast.LENGTH_SHORT).show()
                                     },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RadiusSmall,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -2665,7 +2663,7 @@ fun RepairDetailDialog(
                                 ) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Salin", fontSize = 11.sp, maxLines = 1)
+                                    Text("Salin", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
 
                                 OutlinedButton(
@@ -2674,7 +2672,7 @@ fun RepairDetailDialog(
                                         val sharedText = trackingLink.formattedLinksText().ifBlank { null }
                                         shareTrackingCardAsImage(context, repair, cardBmp, sharedText)
                                     },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RadiusSmall,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -2683,7 +2681,7 @@ fun RepairDetailDialog(
                                 ) {
                                     Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Bagikan QR", fontSize = 11.sp, maxLines = 1)
+                                    Text("Bagikan QR", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
 
                                 if (trackingConfig.isWebPortalConfigured(context)) {
@@ -2701,7 +2699,7 @@ fun RepairDetailDialog(
                                             }
                                         },
                                         enabled = !trackingSyncUi.isSyncing,
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = RadiusSmall,
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -2714,7 +2712,7 @@ fun RepairDetailDialog(
                                             Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(14.dp))
                                         }
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Sync", fontSize = 11.sp, maxLines = 1)
+                                        Text("Sync", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                 }
                             }
@@ -2737,12 +2735,12 @@ fun RepairDetailDialog(
                     Button(
                         onClick = { showReceiptDialog = true },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         modifier = Modifier.weight(1f).testTag("detail_receipt_btn")
                     ) {
                         Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Struk", fontSize = 11.sp, maxLines = 1)
+                        Text("Struk", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
 
                     // Kirim WA Action
@@ -2758,12 +2756,12 @@ fun RepairDetailDialog(
                             containerColor = MaterialTheme.extendedColors.success,
                             contentColor = MaterialTheme.extendedColors.onSuccess
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         modifier = Modifier.weight(1f).testTag("detail_wa_btn")
                     ) {
                         Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.extendedColors.onSuccess)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Kirim WA", fontSize = 11.sp, maxLines = 1, color = MaterialTheme.extendedColors.onSuccess)
+                        Text("Kirim WA", style = MaterialTheme.typography.labelSmall, maxLines = 1, color = MaterialTheme.extendedColors.onSuccess)
                     }
 
                     // Edit Action
@@ -2779,7 +2777,7 @@ fun RepairDetailDialog(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         modifier = Modifier.weight(1f).testTag("detail_edit_btn")
                     ) {
                         Icon(
@@ -2788,7 +2786,7 @@ fun RepairDetailDialog(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (repair.status == RepairStatus.DIAMBIL) "Kunci" else "Edit", fontSize = 11.sp, maxLines = 1)
+                        Text(if (repair.status == RepairStatus.DIAMBIL) "Kunci" else "Edit", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
 
@@ -2804,12 +2802,12 @@ fun RepairDetailDialog(
                         },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         modifier = Modifier.weight(1f).testTag("detail_delete_btn")
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Hapus", fontSize = 11.sp, maxLines = 1)
+                        Text("Hapus", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
 
                     // POS Checkout trigger when repair is Selesai but not yet Paid/Diambil
@@ -2820,12 +2818,12 @@ fun RepairDetailDialog(
                                 onDismiss()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RadiusSmall,
                             modifier = Modifier.weight(1f).testTag("detail_pay_btn")
                         ) {
                             Icon(Icons.Default.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bayar (POS)", fontSize = 11.sp, maxLines = 1)
+                            Text("Bayar (POS)", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }
@@ -2936,12 +2934,12 @@ fun WhatsAppEditorDialog(
                         Text(
                             text = "Pelanggan: ${repair.customerName}$phoneSuffix",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Status Servis: ${repair.status.label}",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -2952,7 +2950,7 @@ fun WhatsAppEditorDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, RadiusMedium)
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -2965,10 +2963,10 @@ fun WhatsAppEditorDialog(
                         elevation = ButtonDefaults.buttonElevation(
                             defaultElevation = if (activeTab == 0) 2.dp else 0.dp
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Pesan Siap Kirim", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Pesan Siap Kirim", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                     Button(
                         onClick = { activeTab = 1 },
@@ -2979,10 +2977,10 @@ fun WhatsAppEditorDialog(
                         elevation = ButtonDefaults.buttonElevation(
                             defaultElevation = if (activeTab == 1) 2.dp else 0.dp
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Edit Templat Utama", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Edit Templat Utama", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -2991,7 +2989,7 @@ fun WhatsAppEditorDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "Preview & Sunting Pesan Kirim:",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3001,13 +2999,13 @@ fun WhatsAppEditorDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(180.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            textStyle = TextStyle(fontSize = 13.sp),
+                            shape = RadiusMedium,
+                            textStyle = MaterialTheme.typography.bodyMedium,
                             placeholder = { Text("Ketik pesan di sini...") }
                         )
                         Text(
                             text = "💡 Pesan di atas dapat diedit secara langsung sebelum dikirim untuk pelanggan ini saja.",
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -3016,7 +3014,7 @@ fun WhatsAppEditorDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "Edit Templat Status '${repair.status.label}':",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3026,8 +3024,8 @@ fun WhatsAppEditorDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(140.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            textStyle = TextStyle(fontSize = 13.sp),
+                            shape = RadiusMedium,
+                            textStyle = MaterialTheme.typography.bodyMedium,
                             placeholder = { Text("Ketik templat dengan placeholder...") }
                         )
                         
@@ -3040,13 +3038,13 @@ fun WhatsAppEditorDialog(
                                     viewModel.saveWhatsAppTemplate(repair.status, templateText)
                                     Toast.makeText(context, "Templat untuk status '${repair.status.label}' berhasil disimpan!", Toast.LENGTH_SHORT).show()
                                 },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RadiusSmall,
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Simpan Templat", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Simpan Templat", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -3059,7 +3057,7 @@ fun WhatsAppEditorDialog(
                             Column(modifier = Modifier.padding(8.dp)) {
                                 Text(
                                     text = "Placeholder yang tersedia (tulis persis seperti ini):",
-                                    fontSize = 10.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -3069,20 +3067,20 @@ fun WhatsAppEditorDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("{nama} : Nama Pelanggan", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{hp} : Model Handphone", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{kerusakan} : Deskripsi Kerusakan", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{status} : Status Servis", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{kode_servis} : Kode Tiket SRV", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{link_web} : Portal Web GitHub", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{nama} : Nama Pelanggan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{hp} : Model Handphone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{kerusakan} : Deskripsi Kerusakan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{status} : Status Servis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{kode_servis} : Kode Tiket SRV", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{link_web} : Portal Web GitHub", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("{diagnosa} : Hasil Diagnosa", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{biaya_jasa} : Biaya Jasa", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{total} : Estimasi Total", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{suku_cadang} : List Sparepart", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{link_tracking} : Semua Link", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("{link_telegram} : Bot Telegram", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{diagnosa} : Hasil Diagnosa", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{biaya_jasa} : Biaya Jasa", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{total} : Estimasi Total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{suku_cadang} : List Sparepart", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{link_tracking} : Semua Link", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("{link_telegram} : Bot Telegram", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -3101,7 +3099,7 @@ fun WhatsAppEditorDialog(
                     containerColor = MaterialTheme.extendedColors.success,
                     contentColor = MaterialTheme.extendedColors.onSuccess
                 ),
-                shape = RoundedCornerShape(12.dp)
+                shape = RadiusMedium
             ) {
                 Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.extendedColors.onSuccess)
                 Spacer(modifier = Modifier.width(6.dp))
