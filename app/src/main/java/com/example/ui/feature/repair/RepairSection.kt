@@ -1,6 +1,6 @@
 package com.example.ui.feature.repair
 
-import com.example.ui.theme.extendedColors
+import com.example.ui.theme.*
 
 import com.example.ui.*
 import com.example.ui.components.DatePeriodFilter
@@ -315,7 +315,7 @@ fun RepairSection(
                             searchRepairQuery = it
                             appliedSearchQuery = it.trim()
                         },
-                        placeholder = { Text("Cari Nama, HP, atau Kode SRV...", fontSize = 13.sp) },
+                        placeholder = { Text("Cari Nama, HP, atau Kode SRV...", style = MaterialTheme.typography.bodyMedium) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Cari", modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -343,7 +343,7 @@ fun RepairSection(
                             }
                         ),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("search_repair_input")
@@ -358,11 +358,11 @@ fun RepairSection(
                     onClick = { showEstimationDialog = true },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RadiusSmall
                 ) {
                     Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Cek Estimasi", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Cek Estimasi", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
                 
                 if (showEstimationDialog) {
@@ -387,7 +387,7 @@ fun RepairSection(
                             } else {
                                 "Tampilkan Servis Diambil"
                             },
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (showPickedUpRepairs) FontWeight.Bold else FontWeight.Medium
                         )
                     },
@@ -676,7 +676,7 @@ fun RepairSection(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 12.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RadiusMedium)
                                     .padding(4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -689,7 +689,7 @@ fun RepairSection(
                                         containerColor = if (!isQuickService) MaterialTheme.colorScheme.primary else Color.Transparent,
                                         contentColor = if (!isQuickService) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RadiusMedium,
                                     contentPadding = PaddingValues(vertical = 12.dp)
                                 ) {
                                     Row(
@@ -701,7 +701,7 @@ fun RepairSection(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Text("Servis Reguler", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("Servis Reguler", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
                                 
@@ -714,7 +714,7 @@ fun RepairSection(
                                         containerColor = if (isQuickService) MaterialTheme.colorScheme.primary else Color.Transparent,
                                         contentColor = if (isQuickService) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RadiusMedium,
                                     contentPadding = PaddingValues(vertical = 12.dp)
                                 ) {
                                     Row(
@@ -726,7 +726,7 @@ fun RepairSection(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Text("Servis Kilat (Quick)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("Servis Kilat (Quick)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
                             }
