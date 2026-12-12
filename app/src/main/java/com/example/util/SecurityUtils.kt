@@ -4,14 +4,31 @@ import java.security.MessageDigest
 import java.util.UUID
 
 object PinHasher {
+    const val PIN_LENGTH = 6
+    const val SALT_V6_PREFIX = "v6:"
+
     fun generateSalt(): String {
         return UUID.randomUUID().toString().take(8)
+    }
+
+    fun generateSixDigitSalt(): String {
+        return "$SALT_V6_PREFIX${generateSalt()}"
+    }
+
+    fun hasSixDigitPin(pin: String, salt: String): Boolean {
+        return pin.isNotBlank() && salt.startsWith(SALT_V6_PREFIX)
     }
 
     fun hash(pin: String, salt: String): String {
         val input = pin + salt
         val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun verifySixDigitPin(inputPin: String, storedHash: String, salt: String): Boolean {
+        if (!hasSixDigitPin(storedHash, salt)) return false
+        if (inputPin.length != PIN_LENGTH || !inputPin.all { it.isDigit() }) return false
+        return hash(inputPin, salt) == storedHash
     }
 }
 

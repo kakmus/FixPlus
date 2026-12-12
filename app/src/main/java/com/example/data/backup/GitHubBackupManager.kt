@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -13,6 +15,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -23,8 +26,46 @@ data class GitHubBackupConfig(
     val branch: String = "main",
     val filePath: String = "backup/fixplus_backup.db",
     val lastBackupAt: Long = 0L,
-    val lastBackupSummary: String? = null
+    val lastBackupSummary: String? = null,
+    val scheduleHour: Int = 22,
+    val scheduleMinute: Int = 0,
+    val lastScheduledDate: String = ""
 ) {
+    fun formattedScheduleTime(): String = String.format(
+        Locale.US,
+        "%02d:%02d",
+        scheduleHour.coerceIn(0, 23),
+        scheduleMinute.coerceIn(0, 59)
+    )
+
+    fun todayDateKey(nowMillis: Long = System.currentTimeMillis()): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMillis))
+
+    fun todayScheduleMillis(nowMillis: Long = System.currentTimeMillis()): Long =
+        Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, scheduleHour.coerceIn(0, 23))
+            set(Calendar.MINUTE, scheduleMinute.coerceIn(0, 59))
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    fun nextScheduledRunMillis(nowMillis: Long = System.currentTimeMillis()): Long {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = todayScheduleMillis(nowMillis)
+        }
+        val alreadyRanToday = lastScheduledDate == todayDateKey(nowMillis)
+        if (cal.timeInMillis <= nowMillis || alreadyRanToday) {
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return cal.timeInMillis
+    }
+
+    fun isDailyBackupDueNow(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        if (!enabled || !isValid()) return false
+        if (lastScheduledDate == todayDateKey(nowMillis)) return false
+        return nowMillis >= todayScheduleMillis(nowMillis)
+    }
     fun parsedOwnerAndRepo(): Pair<String, String>? {
         val cleaned = repository.trim()
             .removePrefix("https://github.com/")
@@ -79,12 +120,17 @@ class GitHubBackupManager(private val context: Context) {
         private const val KEY_FILE_PATH = "github_file_path"
         private const val KEY_LAST_BACKUP_AT = "github_last_backup_at"
         private const val KEY_LAST_BACKUP_SUMMARY = "github_last_backup_summary"
+        private const val KEY_SCHEDULE_HOUR = "github_schedule_hour"
+        private const val KEY_SCHEDULE_MINUTE = "github_schedule_minute"
+        private const val KEY_LAST_SCHEDULED_DATE = "github_last_scheduled_date"
+        private const val DATABASE_NAME = "servis_hp_pos_database"
         private const val USER_AGENT = "FixPlus-Android-POS-Backup/1.0"
         private const val API_VERSION = "2022-11-28"
+        private val backupMutex = Mutex()
     }
 
     private val prefs by lazy {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     fun loadConfig(): GitHubBackupConfig {
@@ -95,7 +141,10 @@ class GitHubBackupManager(private val context: Context) {
             branch = prefs.getString(KEY_BRANCH, "main") ?: "main",
             filePath = prefs.getString(KEY_FILE_PATH, "backup/fixplus_backup.db") ?: "backup/fixplus_backup.db",
             lastBackupAt = prefs.getLong(KEY_LAST_BACKUP_AT, 0L),
-            lastBackupSummary = prefs.getString(KEY_LAST_BACKUP_SUMMARY, null)
+            lastBackupSummary = prefs.getString(KEY_LAST_BACKUP_SUMMARY, null),
+            scheduleHour = prefs.getInt(KEY_SCHEDULE_HOUR, 22).coerceIn(0, 23),
+            scheduleMinute = prefs.getInt(KEY_SCHEDULE_MINUTE, 0).coerceIn(0, 59),
+            lastScheduledDate = prefs.getString(KEY_LAST_SCHEDULED_DATE, "") ?: ""
         )
     }
 
@@ -108,6 +157,9 @@ class GitHubBackupManager(private val context: Context) {
             .putString(KEY_FILE_PATH, config.normalizedFilePath())
             .putLong(KEY_LAST_BACKUP_AT, config.lastBackupAt)
             .putString(KEY_LAST_BACKUP_SUMMARY, config.lastBackupSummary)
+            .putInt(KEY_SCHEDULE_HOUR, config.scheduleHour.coerceIn(0, 23))
+            .putInt(KEY_SCHEDULE_MINUTE, config.scheduleMinute.coerceIn(0, 59))
+            .putString(KEY_LAST_SCHEDULED_DATE, config.lastScheduledDate)
             .apply()
     }
 
@@ -116,6 +168,54 @@ class GitHubBackupManager(private val context: Context) {
             .putLong(KEY_LAST_BACKUP_AT, timestamp)
             .putString(KEY_LAST_BACKUP_SUMMARY, summary)
             .apply()
+    }
+
+    fun markScheduledDateCompleted(dateKey: String) {
+        prefs.edit().putString(KEY_LAST_SCHEDULED_DATE, dateKey).apply()
+    }
+
+    /**
+     * Melakukan WAL checkpoint, menyalin snapshot SQLite, lalu mengunggahnya ke GitHub secara thread-safe.
+     */
+    suspend fun performDatabaseSnapshotBackup(
+        reason: String,
+        configOverride: GitHubBackupConfig? = null,
+        markScheduledDay: Boolean = false
+    ): Result<GitHubBackupResult> = withContext(Dispatchers.IO) {
+        backupMutex.withLock {
+            val appCtx = context.applicationContext
+            val config = configOverride ?: loadConfig()
+            if (!config.isValid()) {
+                return@withLock Result.failure(
+                    IllegalStateException("Token GitHub dan Repository (owner/repo) belum lengkap.")
+                )
+            }
+            val snapshotFile = File(appCtx.cacheDir, "github_backup_snapshot.db")
+            try {
+                try {
+                    val db = com.example.data.AppDatabase.getDatabase(appCtx)
+                    db.openHelper.writableDatabase.execSQL("PRAGMA wal_checkpoint(FULL)")
+                } catch (e: Exception) {
+                    Log.w(TAG, "WAL checkpoint gagal sebelum backup", e)
+                }
+                val dbFile = appCtx.getDatabasePath(DATABASE_NAME)
+                if (!dbFile.exists()) {
+                    return@withLock Result.failure(
+                        IllegalStateException("File database SQLite belum tersedia.")
+                    )
+                }
+                dbFile.copyTo(snapshotFile, overwrite = true)
+                val res = uploadDatabaseBackup(snapshotFile, config, reason)
+                if (res.isSuccess && markScheduledDay) {
+                    markScheduledDateCompleted(config.todayDateKey())
+                }
+                res
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                if (snapshotFile.exists()) snapshotFile.delete()
+            }
+        }
     }
 
     suspend fun testConnection(config: GitHubBackupConfig): Result<GitHubRepoInfo> = withContext(Dispatchers.IO) {

@@ -1,3 +1,15 @@
 <resources>
     <string name="app_name">Servis HP &amp; POS</string>
+    <string name="login_subtitle">Masuk menggunakan akun Gmail Anda untuk mengakses sistem kasir dan servis.</string>
+    <string name="login_google_button">Masuk dengan Google</string>
+    <string name="login_google_loading">Menghubungkan ke Gmail…</string>
+    <string name="login_google_helper">Hanya email Gmail yang telah didaftarkan oleh Owner yang dapat masuk ke aplikasi.</string>
+    <string name="login_error_no_activity">Tidak dapat membuka halaman masuk Google saat ini.</string>
+    <string name="login_error_missing_config">Konfigurasi Google Sign-In belum tersedia.</string>
+    <string name="login_error_no_credential">Akun Google/Gmail tidak ditemukan di perangkat ini. Tambahkan akun Gmail terlebih dahulu di pengaturan HP.</string>
+    <string name="login_error_unexpected_credential">Jenis kredensial Google tidak dikenali. Silakan coba lagi.</string>
+    <string name="login_error_generic">Gagal masuk dengan Google. Periksa koneksi internet dan coba lagi.</string>
+    <string name="cd_app_logo">Logo aplikasi</string>
+    <string name="cd_google_logo">Logo Google</string>
+    <string name="cd_login_error">Peringatan login</string>
 </resources>

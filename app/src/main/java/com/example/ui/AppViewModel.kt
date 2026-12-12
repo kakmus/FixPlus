@@ -22,9 +22,17 @@ import com.example.data.tracking.TrackingMode
 import com.example.util.AppNotificationHelper
 import com.example.util.BackgroundServicePreferences
 import com.example.util.BarcodeGenerator
+import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
 import androidx.room.InvalidationTracker
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -53,6 +61,7 @@ data class AutoBackupUiState(
     val changedTables: Set<String> = emptySet(),
     val lastBackupAt: Long = 0L,
     val lastBackupSummary: String? = null,
+    val nextBackupAt: Long = 0L,
     val lastError: String? = null
 )
 
@@ -86,10 +95,7 @@ class AppViewModel @JvmOverloads constructor(
     private var trackingAutoSyncJob: Job? = null
 
     // === Firebase Multi-Device Cloud Realtime Sync ===
-    val firestoreSyncManager = com.example.data.sync.FirestoreSyncManager(
-        application,
-        AppDatabase.getDatabase(application).appDao()
-    )
+    val firestoreSyncManager = com.example.data.sync.FirestoreSyncManager.getInstance(application)
     val cloudSyncUiState: StateFlow<com.example.data.sync.CloudSyncUiState> = firestoreSyncManager.syncUiState
 
     fun triggerManualCloudSync() {
@@ -114,6 +120,11 @@ class AppViewModel @JvmOverloads constructor(
     private val pendingChangedTables = linkedSetOf<String>()
 
     companion object {
+        const val OWNER_EMAIL = com.example.data.sync.FirestoreSyncManager.OWNER_EMAIL
+        const val IDLE_LOCK_TIMEOUT_MS = 5L * 60L * 1000L // 5 menit idle
+        private const val KEY_LAST_INTERACTION_AT = "last_interaction_at"
+        fun isOwnerEmail(email: String?): Boolean =
+            com.example.data.sync.FirestoreSyncManager.isOwnerEmail(email)
         const val AUTO_BACKUP_WAIT_SECONDS = 120 // Waktu tunggu 2 menit
         private val TRACKED_TABLES = arrayOf(
             "customers",
@@ -132,125 +143,149 @@ class AppViewModel @JvmOverloads constructor(
 
     init {
         viewModelScope.launch {
-            // Seed Technicians, Customers, etc., if completely empty and not yet seeded
-            val hasSeeded = prefs.getBoolean("has_seeded_sample_data", false)
-            if (!hasSeeded) {
-                repository.allTechnicians.first().let { list ->
-                    if (list.isEmpty()) {
-                        seedSampleData()
-                    }
-                }
-                prefs.edit().putBoolean("has_seeded_sample_data", true).apply()
-            }
+            // Instalasi baru selalu dimulai dengan data kosong (hanya akun login default)
+            // agar tidak ada data contoh yang ikut terunggah ke database cloud.
+            prefs.edit().putBoolean("has_seeded_sample_data", true).apply()
             
-            // Always ensure we have default Admin and Cashier users if none exist
+            // Pastikan akun Owner utama selalu terdaftar & memiliki akses Admin penuh
             repository.allUsers.first().let { list ->
-                if (list.isEmpty()) {
-                    val adminSalt = com.example.util.PinHasher.generateSalt()
-                    val adminHashed = com.example.util.PinHasher.hash("1234", adminSalt)
+                val existingOwner = list.firstOrNull { isOwnerEmail(it.username) }
+                if (existingOwner == null) {
                     repository.insertUser(
                         User(
-                            name = "Administrator",
-                            username = "admin",
+                            name = "Owner",
+                            username = OWNER_EMAIL,
                             role = "Admin",
-                            pin = adminHashed,
-                            salt = adminSalt,
-                            mustChangePin = true,
+                            pin = "",
+                            salt = "",
+                            mustChangePin = false,
                             permissionDashboard = true,
                             permissionCashier = true,
                             permissionServices = true,
                             permissionInventory = true,
                             permissionCustomers = true,
                             permissionUsers = true,
-                            permissionSettings = true
+                            permissionSettings = true,
+                            isActive = true
                         )
                     )
-                    val cashierSalt = com.example.util.PinHasher.generateSalt()
-                    val cashierHashed = com.example.util.PinHasher.hash("1111", cashierSalt)
+                } else if (
+                    existingOwner.username != OWNER_EMAIL ||
+                    existingOwner.role != "Admin" ||
+                    !existingOwner.isActive ||
+                    !existingOwner.permissionDashboard ||
+                    !existingOwner.permissionCashier ||
+                    !existingOwner.permissionServices ||
+                    !existingOwner.permissionInventory ||
+                    !existingOwner.permissionCustomers ||
+                    !existingOwner.permissionUsers ||
+                    !existingOwner.permissionSettings
+                ) {
                     repository.insertUser(
-                        User(
-                            name = "Kasir Utama",
-                            username = "kasir",
-                            role = "Kasir",
-                            pin = cashierHashed,
-                            salt = cashierSalt,
-                            mustChangePin = true,
-                            permissionDashboard = false,
+                        existingOwner.copy(
+                            username = OWNER_EMAIL,
+                            role = "Admin",
+                            permissionDashboard = true,
                             permissionCashier = true,
                             permissionServices = true,
-                            permissionInventory = false,
+                            permissionInventory = true,
                             permissionCustomers = true,
-                            permissionUsers = false,
-                            permissionSettings = false
+                            permissionUsers = true,
+                            permissionSettings = true,
+                            isActive = true
                         )
                     )
                 }
             }
 
-            // Tentukan sesi pengguna terakhir secara aman & blokir akun nonaktif
-            val allUsersNow = repository.allUsers.first()
-            val savedUserId = if (prefs.contains("last_logged_in_user_id")) {
-                prefs.getInt("last_logged_in_user_id", -1)
-            } else {
-                0 // Instalasi awal: auto-login Admin aktif pertama
+            // Pulihkan sesi login Google (Gmail) yang sudah aktif agar tidak minta login ulang saat membuka aplikasi dari ikon menu HP
+            val savedFirebaseUser = try {
+                Firebase.auth.currentUser
+            } catch (_: Exception) {
+                null
             }
-
-            when {
-                savedUserId > 0 -> {
-                    val savedUser = allUsersNow.find { it.id == savedUserId }
+            if (savedFirebaseUser != null) {
+                val savedEmail = savedFirebaseUser.email?.trim()?.lowercase(Locale.ROOT)
+                val cachedLocalUser = if (!savedEmail.isNullOrBlank()) {
+                    repository.allUsers.first().firstOrNull {
+                        it.username.trim().equals(savedEmail, ignoreCase = true)
+                    }
+                } else null
+                if (cachedLocalUser != null && (cachedLocalUser.isActive || isOwnerEmail(savedEmail))) {
+                    currentUser.value = cachedLocalUser
+                    val hasV6Pin = com.example.util.PinHasher.hasSixDigitPin(cachedLocalUser.pin, cachedLocalUser.salt)
+                    val savedLastActive = prefs.getLong(KEY_LAST_INTERACTION_AT, 0L)
+                    val isIdleExpired = savedLastActive > 0L && (System.currentTimeMillis() - savedLastActive) >= IDLE_LOCK_TIMEOUT_MS
                     when {
-                        savedUser == null -> {
-                            currentUser.value = null
-                            prefs.edit().putInt("last_logged_in_user_id", -1).apply()
+                        !hasV6Pin -> {
+                            pinLockReason.value = PinLockReason.SETUP_REQUIRED
+                            isSessionLocked.value = true
                         }
-                        !savedUser.isActive -> {
-                            currentUser.value = null
-                            authBlockedMessage.value =
-                                "Akun \"${savedUser.name}\" sedang dinonaktifkan oleh Admin dan tidak dapat membuka aplikasi."
+                        isIdleExpired -> {
+                            pinLockReason.value = PinLockReason.IDLE_TIMEOUT
+                            isSessionLocked.value = true
                         }
                         else -> {
-                            currentUser.value = savedUser
+                            isSessionLocked.value = false
+                            userInteracted(forcePersist = true)
                         }
                     }
-                }
-                savedUserId == 0 -> {
-                    val adminUser = allUsersNow.find { it.role == "Admin" && it.isActive }
-                        ?: allUsersNow.firstOrNull { it.isActive }
-                    currentUser.value = adminUser
-                    if (adminUser != null) {
-                        prefs.edit().putInt("last_logged_in_user_id", adminUser.id).apply()
+                    isRestoringSession.value = false
+                    viewModelScope.launch {
+                        signInWithGoogleUser(savedFirebaseUser, recordAuditLog = false)
+                    }
+                } else {
+                    try {
+                        signInWithGoogleUser(savedFirebaseUser, recordAuditLog = false)
+                    } finally {
+                        isRestoringSession.value = false
                     }
                 }
-                else -> {
-                    currentUser.value = null
-                }
+            } else {
+                currentUser.value = null
+                isSessionLocked.value = false
+                isRestoringSession.value = false
+                prefs.edit().putInt("last_logged_in_user_id", -1).apply()
             }
 
             // Pantau perubahan status aktif/nonaktif pengguna secara real-time
             viewModelScope.launch {
                 repository.allUsers.collect { latestUsers ->
                     val active = currentUser.value ?: return@collect
-                    val updated = latestUsers.find { it.id == active.id }
-                    if (updated == null || !updated.isActive) {
-                        currentUser.value = null
-                        isSessionLocked.value = false
-                        prefs.edit().putInt("last_logged_in_user_id", -1).apply()
-                        authBlockedMessage.value = if (updated == null) {
+                    val updated = latestUsers.find {
+                        it.id == active.id ||
+                            (active.username.isNotBlank() && it.username.trim().equals(active.username.trim(), ignoreCase = true))
+                    }
+                    if (updated == null || (!updated.isActive && !isOwnerEmail(updated.username))) {
+                        val reason = if (updated == null) {
                             "Akun Anda telah dihapus dari sistem."
                         } else {
                             "Akun \"${updated.name}\" telah dinonaktifkan oleh Admin dan tidak dapat mengakses aplikasi."
                         }
+                        logout(reason)
                     } else if (updated != active) {
                         currentUser.value = updated
                     }
                 }
             }
 
-            // Pasang observer perubahan Room setelah inisialisasi awal selesai
+            // Pasang observer perubahan Room setelah inisialisasi awal selesai (untuk auto-sync tracking online)
             attachDatabaseAutoBackupObserver()
 
-            // Mulai sinkronisasi realtime multi-device Firebase Firestore
-            firestoreSyncManager.startRealtimeSync()
+            // Jadwalkan backup harian GitHub dan jalankan catch-up jika jadwal hari ini sudah terlewat
+            com.example.util.DailyGitHubBackupScheduler.scheduleOrCancel(getApplication())
+            viewModelScope.launch {
+                val config = gitHubBackupManager.loadConfig()
+                if (config.isDailyBackupDueNow()) {
+                    executeGitHubBackup(
+                        reason = "Backup Harian Terjadwal (${config.formattedScheduleTime()})",
+                        isAuto = true,
+                        markScheduledDay = true
+                    )
+                } else {
+                    refreshGitHubBackupStatus()
+                }
+            }
         }
     }
 
@@ -259,7 +294,15 @@ class AppViewModel @JvmOverloads constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val currentUser = MutableStateFlow<User?>(null)
+    val isRestoringSession = MutableStateFlow(
+        try {
+            Firebase.auth.currentUser != null
+        } catch (_: Exception) {
+            false
+        }
+    )
     val isSessionLocked = MutableStateFlow(false)
+    val pinLockReason = MutableStateFlow(PinLockReason.POST_LOGIN)
     val authBlockedMessage = MutableStateFlow<String?>(null)
     val showAddRepairFormTrigger = MutableStateFlow(false)
 
@@ -316,6 +359,7 @@ class AppViewModel @JvmOverloads constructor(
         repairRecordId: Int? = null
     ) {
         viewModelScope.launch {
+            val existing = if (id != 0) repository.allPreOrders.first().find { it.id == id } else null
             val order = PreOrder(
                 id = if (id == 0) 0 else id,
                 customerId = customerId,
@@ -326,7 +370,8 @@ class AppViewModel @JvmOverloads constructor(
                 itemName = itemName,
                 qty = qty,
                 status = status,
-                notes = notes
+                notes = notes,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             val newId = repository.insertPreOrder(order)
             val savedOrder = order.copy(id = if (order.id > 0) order.id else newId.toInt())
@@ -337,7 +382,7 @@ class AppViewModel @JvmOverloads constructor(
     fun deletePreOrder(order: PreOrder) {
         viewModelScope.launch {
             repository.deletePreOrder(order)
-            firestoreSyncManager.deleteFromCloud("pre_orders", "po_${order.createdAt}")
+            firestoreSyncManager.deletePreOrderFromCloud(order)
         }
     }
 
@@ -354,6 +399,7 @@ class AppViewModel @JvmOverloads constructor(
         repairRecordId: Int? = null
     ) {
         viewModelScope.launch {
+            val existing = if (id != 0) repository.allRequestedItems.first().find { it.id == id } else null
             val item = RequestedItem(
                 id = if (id == 0) 0 else id,
                 customerId = customerId,
@@ -364,7 +410,8 @@ class AppViewModel @JvmOverloads constructor(
                 customerName = customerName,
                 customerPhone = customerPhone,
                 status = status,
-                notes = notes
+                notes = notes,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             val newId = repository.insertRequestedItem(item)
             val savedItem = item.copy(id = if (item.id > 0) item.id else newId.toInt())
@@ -375,22 +422,31 @@ class AppViewModel @JvmOverloads constructor(
     fun deleteRequestedItem(item: RequestedItem) {
         viewModelScope.launch {
             repository.deleteRequestedItem(item)
-            firestoreSyncManager.deleteFromCloud("requested_items", "req_${item.createdAt}")
+            firestoreSyncManager.deleteRequestedItemFromCloud(item)
         }
     }
 
     fun saveCustomer(id: Int, name: String, phone: String, email: String, address: String, loyaltyPoints: Int) {
         viewModelScope.launch {
+            val existing = if (id != 0) repository.getCustomerById(id) else null
             val customer = Customer(
                 id = if (id == 0) 0 else id,
                 name = name,
                 phone = phone,
                 email = email,
                 address = address,
-                loyaltyPoints = loyaltyPoints
+                loyaltyPoints = loyaltyPoints,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             val newId = repository.insertCustomer(customer)
             val savedCustomer = customer.copy(id = if (customer.id > 0) customer.id else newId.toInt())
+            if (existing != null) {
+                val oldDocId = firestoreSyncManager.custDocId(existing)
+                val newDocId = firestoreSyncManager.custDocId(savedCustomer)
+                if (oldDocId != newDocId) {
+                    firestoreSyncManager.deleteFromCloud("customers", oldDocId)
+                }
+            }
             firestoreSyncManager.pushCustomer(savedCustomer)
         }
     }
@@ -409,10 +465,7 @@ class AppViewModel @JvmOverloads constructor(
     fun deleteCustomer(customer: Customer) {
         viewModelScope.launch {
             repository.deleteCustomer(customer)
-            val cleanKey = customer.phone.filter { it.isDigit() }.ifBlank {
-                customer.name.lowercase().trim().replace("\\s+".toRegex(), "_")
-            }
-            firestoreSyncManager.deleteFromCloud("customers", "cust_$cleanKey")
+            firestoreSyncManager.deleteCustomerFromCloud(customer)
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_PELANGGAN",
@@ -425,6 +478,7 @@ class AppViewModel @JvmOverloads constructor(
 
     fun saveTechnician(id: Int, name: String, phone: String, isAvailable: Boolean) {
         viewModelScope.launch {
+            val existing = if (id != 0) repository.allTechnicians.first().find { it.id == id } else null
             val tech = Technician(
                 id = if (id == 0) 0 else id,
                 name = name,
@@ -433,6 +487,13 @@ class AppViewModel @JvmOverloads constructor(
             )
             val newId = repository.insertTechnician(tech)
             val savedTech = tech.copy(id = if (tech.id > 0) tech.id else newId.toInt())
+            if (existing != null) {
+                val oldDocId = firestoreSyncManager.techDocId(existing)
+                val newDocId = firestoreSyncManager.techDocId(savedTech)
+                if (oldDocId != newDocId) {
+                    firestoreSyncManager.deleteFromCloud("technicians", oldDocId)
+                }
+            }
             firestoreSyncManager.pushTechnician(savedTech)
         }
     }
@@ -440,8 +501,7 @@ class AppViewModel @JvmOverloads constructor(
     fun deleteTechnician(tech: Technician) {
         viewModelScope.launch {
             repository.deleteTechnician(tech)
-            val cleanName = tech.name.lowercase().trim().replace("\\s+".toRegex(), "_")
-            firestoreSyncManager.deleteFromCloud("technicians", "tech_$cleanName")
+            firestoreSyncManager.deleteTechnicianFromCloud(tech)
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_TEKNISI",
@@ -475,6 +535,13 @@ class AppViewModel @JvmOverloads constructor(
             )
             val newId = repository.insertSparePart(part)
             val savedPart = part.copy(id = if (part.id > 0) part.id else newId.toInt())
+            if (existing != null) {
+                val oldDocId = firestoreSyncManager.partDocId(existing)
+                val newDocId = firestoreSyncManager.partDocId(savedPart)
+                if (oldDocId != newDocId) {
+                    firestoreSyncManager.deleteFromCloud("spare_parts", oldDocId)
+                }
+            }
             firestoreSyncManager.pushSparePart(savedPart)
         }
     }
@@ -519,8 +586,7 @@ class AppViewModel @JvmOverloads constructor(
     fun deleteSparePart(part: SparePart) {
         viewModelScope.launch {
             repository.deleteSparePart(part)
-            val cleanKey = part.sku.ifBlank { part.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
-            firestoreSyncManager.deleteFromCloud("spare_parts", "part_$cleanKey")
+            firestoreSyncManager.deleteSparePartFromCloud(part)
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_SPAREPART",
@@ -676,8 +742,7 @@ class AppViewModel @JvmOverloads constructor(
     fun deleteRepair(repair: RepairRecord) {
         viewModelScope.launch {
             repository.deleteRepairRecord(repair)
-            val docId = repair.serviceId.ifBlank { "SRV-${repair.createdAt / 1000}" }
-            firestoreSyncManager.deleteFromCloud("repairs", docId)
+            firestoreSyncManager.deleteRepairFromCloud(repair)
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_REPAIR",
@@ -835,62 +900,6 @@ class AppViewModel @JvmOverloads constructor(
             repository.getSparePartById(partId)?.let { firestoreSyncManager.pushSparePart(it) }
         }
         return tx
-    }
-
-    // === Seed Sample Data ===
-    private suspend fun seedSampleData() {
-        // Sample Customers
-        repository.insertCustomer(Customer(name = "Andi Wijaya", phone = "628123456789", address = "Jl. Merdeka No. 10", loyaltyPoints = 15))
-        repository.insertCustomer(Customer(name = "Siti Rahma", phone = "628987654321", address = "Jl. Sudirman No. 25", loyaltyPoints = 25))
-        repository.insertCustomer(Customer(name = "Budi Santoso", phone = "628111222333", address = "Jl. Diponegoro No. 5", loyaltyPoints = 5))
-
-        // Sample Technicians
-        repository.insertTechnician(Technician(name = "Rian Hidayat", phone = "0812334455", isAvailable = true))
-        repository.insertTechnician(Technician(name = "Dian Pratama", phone = "0856778899", isAvailable = true))
-
-        // Sample Spare Parts
-        repository.insertSparePart(SparePart(name = "LCD Screen iPhone 11", sku = "LCD-IP11", stock = 12, minStock = 3, costPrice = 250000.0, sellPrice = 450000.0, location = "Rak A-2"))
-        repository.insertSparePart(SparePart(name = "Battery Samsung S20", sku = "BAT-S20", stock = 2, minStock = 5, costPrice = 120000.0, sellPrice = 220000.0, location = "Rak B-1"))
-        repository.insertSparePart(SparePart(name = "Kabel Flex Charger Redmi Note 10", sku = "FLEX-RN10", stock = 15, minStock = 5, costPrice = 15000.0, sellPrice = 45000.0, location = "Rak C-3"))
-        repository.insertSparePart(SparePart(name = "Tempered Glass Universal", sku = "TG-UNIV", stock = 50, minStock = 10, costPrice = 5000.0, sellPrice = 20000.0, location = "Rak D-1"))
-
-        // Sample Repair Records
-        val partsJson = "[{\"partId\":1,\"name\":\"LCD Screen iPhone 11\",\"qty\":1,\"sellPrice\":450000.0}]"
-        repository.insertRepairRecord(
-            RepairRecord(
-                customerId = 1,
-                customerName = "Andi Wijaya",
-                customerPhone = "628123456789",
-                deviceModel = "iPhone 11",
-                serialOrImei = "IMEI-998877",
-                damageDescription = "Layar pecah dan bergaris",
-                status = RepairStatus.DIKERJAKAN,
-                technicianId = 1,
-                technicianName = "Rian Hidayat",
-                serviceFee = 100000.0,
-                usedPartsJson = partsJson,
-                totalPrice = 550000.0,
-                notes = "LCD pecah parah, frame agak bengkok sedikit"
-            )
-        )
-
-        repository.insertRepairRecord(
-            RepairRecord(
-                customerId = 2,
-                customerName = "Siti Rahma",
-                customerPhone = "628987654321",
-                deviceModel = "Samsung S20",
-                serialOrImei = "IMEI-112233",
-                damageDescription = "Baterai kembung & cepat habis",
-                status = RepairStatus.SELESAI,
-                technicianId = 2,
-                technicianName = "Dian Pratama",
-                serviceFee = 75000.0,
-                usedPartsJson = "[{\"partId\":2,\"name\":\"Battery Samsung S20\",\"qty\":1,\"sellPrice\":220000.0}]",
-                totalPrice = 295000.0,
-                notes = "Selesai diuji, baterai awet kembali"
-            )
-        )
     }
 
     // === Helper: Format Currency ===
@@ -1152,42 +1161,59 @@ class AppViewModel @JvmOverloads constructor(
             val isLastActiveAdmin = existing?.role == "Admin" && role == "Admin" && activeAdminsOtherThanThis == 0
             val effectiveActive = if (!isActive && (isSelf || isLastActiveAdmin)) true else isActive
 
+            val normalizedInput = if (username.contains("@")) {
+                username.trim().lowercase(Locale.ROOT)
+            } else {
+                username.trim()
+            }
+            val isOwnerRecord = isOwnerEmail(existing?.username) || isOwnerEmail(normalizedInput)
+            val normalizedUsername = if (isOwnerRecord) OWNER_EMAIL else normalizedInput
+            val effectiveRole = if (isOwnerRecord) "Admin" else role
+            val effectiveIsActive = if (isOwnerRecord) true else effectiveActive
+
             val (finalPin, finalSalt, finalMustChange) = if (existing != null) {
                 if (pin != existing.pin && pin.isNotEmpty()) {
-                    val newSalt = com.example.util.PinHasher.generateSalt()
+                    val newSalt = com.example.util.PinHasher.generateSixDigitSalt()
                     Triple(com.example.util.PinHasher.hash(pin, newSalt), newSalt, false)
                 } else {
                     Triple(existing.pin, existing.salt, existing.mustChangePin)
                 }
+            } else if (pin.isNotEmpty()) {
+                val newSalt = com.example.util.PinHasher.generateSixDigitSalt()
+                Triple(com.example.util.PinHasher.hash(pin, newSalt), newSalt, false)
             } else {
-                val newSalt = com.example.util.PinHasher.generateSalt()
-                Triple(com.example.util.PinHasher.hash(pin, newSalt), newSalt, true)
+                Triple("", "", false)
             }
 
             val user = User(
-                id = id,
+                id = existing?.id ?: id,
                 name = name,
-                username = username,
-                role = role,
+                username = normalizedUsername,
+                role = effectiveRole,
                 pin = finalPin,
                 salt = finalSalt,
                 mustChangePin = finalMustChange,
-                permissionDashboard = permissionDashboard,
-                permissionCashier = permissionCashier,
-                permissionServices = permissionServices,
-                permissionInventory = permissionInventory,
-                permissionCustomers = permissionCustomers,
-                permissionUsers = permissionUsers,
-                permissionSettings = permissionSettings,
-                isActive = effectiveActive,
+                permissionDashboard = if (isOwnerRecord) true else permissionDashboard,
+                permissionCashier = if (isOwnerRecord) true else permissionCashier,
+                permissionServices = if (isOwnerRecord) true else permissionServices,
+                permissionInventory = if (isOwnerRecord) true else permissionInventory,
+                permissionCustomers = if (isOwnerRecord) true else permissionCustomers,
+                permissionUsers = if (isOwnerRecord) true else permissionUsers,
+                permissionSettings = if (isOwnerRecord) true else permissionSettings,
+                isActive = effectiveIsActive,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
-            repository.insertUser(user)
-            if (existing != null && existing.isActive != effectiveActive) {
+            val insertedId = repository.insertUser(user).toInt()
+            val savedUser = user.copy(id = if (user.id > 0) user.id else insertedId)
+            if (existing != null && !isOwnerEmail(existing.username) && !existing.username.equals(savedUser.username, ignoreCase = true)) {
+                firestoreSyncManager.deleteUserFromCloud(existing)
+            }
+            firestoreSyncManager.pushUserNow(savedUser)
+            if (existing != null && existing.isActive != effectiveIsActive) {
                 repository.insertAuditLog(
                     AuditLog(
-                        action = if (effectiveActive) "AKTIFKAN_USER" else "NONAKTIFKAN_USER",
-                        details = "${if (effectiveActive) "Mengaktifkan" else "Menonaktifkan"} akun ${user.name} (${user.username})",
+                        action = if (effectiveIsActive) "AKTIFKAN_USER" else "NONAKTIFKAN_USER",
+                        details = "${if (effectiveIsActive) "Mengaktifkan" else "Menonaktifkan"} akun ${savedUser.name} (${savedUser.username})",
                         performedBy = currentUser.value?.name ?: "Admin"
                     )
                 )
@@ -1197,6 +1223,9 @@ class AppViewModel @JvmOverloads constructor(
 
     fun setUserActive(user: User, active: Boolean): String? {
         if (!active) {
+            if (isOwnerEmail(user.username)) {
+                return "Akun Owner ($OWNER_EMAIL) tidak dapat dinonaktifkan!"
+            }
             if (currentUser.value?.id == user.id) {
                 return "Anda tidak dapat menonaktifkan akun Anda sendiri yang sedang aktif!"
             }
@@ -1206,7 +1235,9 @@ class AppViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
-            repository.insertUser(user.copy(isActive = active))
+            val updated = user.copy(isActive = active)
+            repository.insertUser(updated)
+            firestoreSyncManager.pushUserNow(updated)
             repository.insertAuditLog(
                 AuditLog(
                     action = if (active) "AKTIFKAN_USER" else "NONAKTIFKAN_USER",
@@ -1219,19 +1250,20 @@ class AppViewModel @JvmOverloads constructor(
     }
 
     fun deleteUser(user: User) {
+        if (isOwnerEmail(user.username)) return
         viewModelScope.launch {
             repository.deleteUser(user)
+            firestoreSyncManager.deleteUserFromCloud(user)
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_USER",
-                    details = "Menghapus pengguna sistem: ${user.name} (Username: ${user.username}, Role: ${user.role})",
+                    details = "Menghapus pengguna sistem: ${user.name} (Email: ${user.username}, Role: ${user.role})",
                     performedBy = currentUser.value?.name ?: "System"
                 )
             )
             // If logged out the deleted user, clear current session
             if (currentUser.value?.id == user.id) {
-                currentUser.value = null
-                prefs.edit().putInt("last_logged_in_user_id", -1).apply()
+                logout("Akun Anda telah dihapus dari sistem.")
             }
         }
     }
@@ -1333,31 +1365,308 @@ class AppViewModel @JvmOverloads constructor(
         }
     }
 
-    var lastInteractionTime: Long = System.currentTimeMillis()
-        private set
+    enum class PinLockReason { POST_LOGIN, SETUP_REQUIRED, IDLE_TIMEOUT }
+    sealed class PinVerifyResult {
+        data object Success : PinVerifyResult()
+        data class WrongPin(val attemptsLeft: Int) : PinVerifyResult()
+        data class LockedOut(val remainingSeconds: Int) : PinVerifyResult()
+    }
 
-    fun userInteracted() {
-        lastInteractionTime = System.currentTimeMillis()
+    var lastInteractionTime: Long = prefs.getLong(KEY_LAST_INTERACTION_AT, System.currentTimeMillis())
+        private set
+    private var lastPersistedInteractionTime: Long = lastInteractionTime
+
+    fun userInteracted(forcePersist: Boolean = false) {
+        val now = System.currentTimeMillis()
+        lastInteractionTime = now
+        if (forcePersist || (now - lastPersistedInteractionTime) >= 10_000L) {
+            lastPersistedInteractionTime = now
+            prefs.edit().putLong(KEY_LAST_INTERACTION_AT, now).apply()
+        }
+    }
+
+    fun checkIdleTimeout() {
+        val active = currentUser.value ?: return
+        if (isSessionLocked.value) return
+        if (!com.example.util.PinHasher.hasSixDigitPin(active.pin, active.salt)) {
+            lockSession(PinLockReason.SETUP_REQUIRED)
+            return
+        }
+        val elapsed = System.currentTimeMillis() - lastInteractionTime
+        if (elapsed >= IDLE_LOCK_TIMEOUT_MS) {
+            lockSession(PinLockReason.IDLE_TIMEOUT)
+        }
+    }
+
+    fun verifyCurrentUserPin(inputPin: String): PinVerifyResult {
+        val active = currentUser.value ?: return PinVerifyResult.WrongPin(0)
+        val key = active.username.trim().lowercase(Locale.ROOT)
+        if (com.example.util.LoginAttemptGuard.isLocked(key)) {
+            return PinVerifyResult.LockedOut(com.example.util.LoginAttemptGuard.getRemainingLockSeconds(key))
+        }
+        return if (com.example.util.PinHasher.verifySixDigitPin(inputPin, active.pin, active.salt)) {
+            com.example.util.LoginAttemptGuard.resetAttempts(key)
+            unlockSession()
+            PinVerifyResult.Success
+        } else {
+            com.example.util.LoginAttemptGuard.recordFailedAttempt(key)
+            val left = (5 - com.example.util.LoginAttemptGuard.getAttempts(key)).coerceAtLeast(0)
+            if (left == 0) {
+                PinVerifyResult.LockedOut(com.example.util.LoginAttemptGuard.getRemainingLockSeconds(key))
+            } else {
+                PinVerifyResult.WrongPin(left)
+            }
+        }
+    }
+
+    suspend fun setupCurrentUserSixDigitPin(newPin: String): Boolean {
+        val active = currentUser.value ?: return false
+        if (newPin.length != com.example.util.PinHasher.PIN_LENGTH || !newPin.all { it.isDigit() }) {
+            return false
+        }
+        val newSalt = com.example.util.PinHasher.generateSixDigitSalt()
+        val hashed = com.example.util.PinHasher.hash(newPin, newSalt)
+        val updated = active.copy(pin = hashed, salt = newSalt, mustChangePin = false)
+        repository.insertUser(updated)
+        currentUser.value = updated
+        com.example.util.LoginAttemptGuard.resetAttempts(updated.username.trim().lowercase(Locale.ROOT))
+        unlockSession()
+        firestoreSyncManager.pushUserNow(updated)
+        return true
+    }
+
+    suspend fun signInWithGoogleUser(
+        firebaseUser: FirebaseUser,
+        recordAuditLog: Boolean = true
+    ): Result<User> {
+        return try {
+            val email = firebaseUser.email?.trim()?.lowercase(Locale.ROOT)
+            if (email.isNullOrBlank()) {
+                currentUser.value = null
+                signOutFirebaseAndCredentials()
+                val msg = "Akun Google ini tidak memiliki alamat email Gmail yang valid."
+                authBlockedMessage.value = msg
+                return Result.failure(IllegalArgumentException(msg))
+            }
+
+            val displayName = firebaseUser.displayName?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: email.substringBefore("@")
+
+            val allUsersNow = repository.allUsers.first()
+            val localExisting = allUsersNow.firstOrNull {
+                it.username.trim().equals(email, ignoreCase = true)
+            } ?: repository.getUserByUsername(email)
+
+            val resolvedUser: User = if (isOwnerEmail(email)) {
+                val ownerUser = if (localExisting != null) {
+                    val resolvedName = if (localExisting.name.isBlank() || localExisting.name == "Owner") {
+                        displayName
+                    } else {
+                        localExisting.name
+                    }
+                    val updated = localExisting.copy(
+                        name = resolvedName,
+                        username = OWNER_EMAIL,
+                        role = "Admin",
+                        permissionDashboard = true,
+                        permissionCashier = true,
+                        permissionServices = true,
+                        permissionInventory = true,
+                        permissionCustomers = true,
+                        permissionUsers = true,
+                        permissionSettings = true,
+                        isActive = true
+                    )
+                    repository.insertUser(updated)
+                    updated
+                } else {
+                    val created = User(
+                        name = displayName,
+                        username = OWNER_EMAIL,
+                        role = "Admin",
+                        pin = "",
+                        salt = "",
+                        mustChangePin = false,
+                        permissionDashboard = true,
+                        permissionCashier = true,
+                        permissionServices = true,
+                        permissionInventory = true,
+                        permissionCustomers = true,
+                        permissionUsers = true,
+                        permissionSettings = true,
+                        isActive = true
+                    )
+                    val insertedId = repository.insertUser(created).toInt()
+                    created.copy(id = insertedId)
+                }
+                firestoreSyncManager.pushUserNow(ownerUser)
+                ownerUser
+            } else {
+                val authorizedCandidate: User? = when (val cloudLookup = firestoreSyncManager.fetchAuthorizedUserFromCloud(email)) {
+                    is com.example.data.sync.CloudUserLookupResult.Found -> {
+                        val cloudUser = cloudLookup.user
+                        val normalized = cloudUser.copy(
+                            id = localExisting?.id ?: cloudUser.id,
+                            name = cloudUser.name.ifBlank { displayName }
+                        )
+                        val savedId = repository.insertUser(normalized).toInt()
+                        normalized.copy(id = if (normalized.id > 0) normalized.id else savedId)
+                    }
+                    com.example.data.sync.CloudUserLookupResult.NotFound -> {
+                        if (localExisting != null && !isOwnerEmail(localExisting.username)) {
+                            repository.deleteUser(localExisting)
+                        }
+                        null
+                    }
+                    com.example.data.sync.CloudUserLookupResult.Unavailable -> {
+                        localExisting
+                    }
+                }
+
+                if (authorizedCandidate == null) {
+                    currentUser.value = null
+                    isSessionLocked.value = false
+                    prefs.edit().putInt("last_logged_in_user_id", -1).apply()
+                    signOutFirebaseAndCredentials()
+                    val msg = "Akses ditolak. Email \"$email\" belum terdaftar. Hubungi Owner ($OWNER_EMAIL) untuk menambahkan akun Anda."
+                    authBlockedMessage.value = msg
+                    return Result.failure(IllegalStateException(msg))
+                }
+
+                if (!authorizedCandidate.isActive) {
+                    currentUser.value = null
+                    isSessionLocked.value = false
+                    prefs.edit().putInt("last_logged_in_user_id", -1).apply()
+                    signOutFirebaseAndCredentials()
+                    val msg = "Akun Gmail \"$email\" sedang dinonaktifkan oleh Owner/Admin dan tidak dapat mengakses aplikasi."
+                    authBlockedMessage.value = msg
+                    return Result.failure(IllegalStateException(msg))
+                }
+
+                if (authorizedCandidate.username != email || authorizedCandidate.name.isBlank()) {
+                    val updated = authorizedCandidate.copy(
+                        username = email,
+                        name = authorizedCandidate.name.ifBlank { displayName }
+                    )
+                    repository.insertUser(updated)
+                    updated
+                } else {
+                    authorizedCandidate
+                }
+            }
+
+            val hasV6Pin = com.example.util.PinHasher.hasSixDigitPin(resolvedUser.pin, resolvedUser.salt)
+            val savedLastActive = prefs.getLong(KEY_LAST_INTERACTION_AT, 0L)
+            val isIdleExpired = savedLastActive > 0L && (System.currentTimeMillis() - savedLastActive) >= IDLE_LOCK_TIMEOUT_MS
+            currentUser.value = resolvedUser
+            authBlockedMessage.value = null
+            when {
+                !hasV6Pin -> {
+                    pinLockReason.value = PinLockReason.SETUP_REQUIRED
+                    isSessionLocked.value = true
+                }
+                recordAuditLog -> {
+                    // Login baru lewat Gmail selalu wajib verifikasi PIN 6-digit
+                    pinLockReason.value = PinLockReason.POST_LOGIN
+                    isSessionLocked.value = true
+                }
+                isIdleExpired -> {
+                    pinLockReason.value = PinLockReason.IDLE_TIMEOUT
+                    isSessionLocked.value = true
+                }
+                isSessionLocked.value && pinLockReason.value == PinLockReason.SETUP_REQUIRED -> {
+                    // PIN 6-digit baru saja tersinkron dari cloud saat restore sesi
+                    if (isIdleExpired) {
+                        pinLockReason.value = PinLockReason.IDLE_TIMEOUT
+                        isSessionLocked.value = true
+                    } else {
+                        isSessionLocked.value = false
+                        userInteracted(forcePersist = true)
+                    }
+                }
+                !isSessionLocked.value -> {
+                    userInteracted(forcePersist = true)
+                }
+            }
+            prefs.edit().putInt("last_logged_in_user_id", resolvedUser.id).apply()
+
+            if (recordAuditLog) {
+                repository.insertAuditLog(
+                    AuditLog(
+                        action = "LOGIN_GMAIL",
+                        details = "Masuk menggunakan Gmail: $email (Role: ${resolvedUser.role})",
+                        performedBy = resolvedUser.name
+                    )
+                )
+            }
+
+            firestoreSyncManager.startRealtimeSync()
+            Result.success(resolvedUser)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("Auth", "Failed to map Google user to local profile", e)
+            currentUser.value = null
+            signOutFirebaseAndCredentials()
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun signOutFirebaseAndCredentials() {
+        withContext(NonCancellable) {
+            try {
+                firestoreSyncManager.stopRealtimeSync()
+            } catch (e: Exception) {
+                Log.w("Auth", "Failed to stop realtime sync on sign-out: ${e.message}")
+            }
+            try {
+                val credentialManager = CredentialManager.create(getApplication())
+                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: Exception) {
+                Log.w("Auth", "Failed to clear credential state: ${e.message}")
+            } finally {
+                try {
+                    Firebase.auth.signOut()
+                } catch (e: Exception) {
+                    Log.w("Auth", "Failed to sign out from Firebase: ${e.message}")
+                }
+            }
+        }
     }
 
     fun logout(blockedReason: String? = null) {
         currentUser.value = null
+        isRestoringSession.value = false
         isSessionLocked.value = false
-        prefs.edit().putInt("last_logged_in_user_id", -1).apply()
+        pinLockReason.value = PinLockReason.POST_LOGIN
+        prefs.edit()
+            .putInt("last_logged_in_user_id", -1)
+            .remove(KEY_LAST_INTERACTION_AT)
+            .apply()
         authBlockedMessage.value = blockedReason
+        viewModelScope.launch {
+            signOutFirebaseAndCredentials()
+        }
     }
 
-    fun lockSession() {
+    fun lockSession(reason: PinLockReason = PinLockReason.IDLE_TIMEOUT) {
         val active = currentUser.value ?: return
-        if (!active.isActive) {
+        if (!active.isActive && !isOwnerEmail(active.username)) {
             logout("Akun \"${active.name}\" telah dinonaktifkan oleh Admin.")
             return
+        }
+        pinLockReason.value = if (!com.example.util.PinHasher.hasSixDigitPin(active.pin, active.salt)) {
+            PinLockReason.SETUP_REQUIRED
+        } else {
+            reason
         }
         isSessionLocked.value = true
     }
 
     fun unlockSession() {
         isSessionLocked.value = false
+        userInteracted(forcePersist = true)
     }
 
     fun checkpointDatabase() {
@@ -1803,35 +2112,44 @@ class AppViewModel @JvmOverloads constructor(
         resetTransactions: Boolean,
         resetTechnicians: Boolean,
         resetUsers: Boolean
-    ) {
+    ): Result<Int> {
+        var totalCloudDeleted = 0
+        val errors = mutableListOf<String>()
+
         if (resetRepairs) {
-            repository.allRepairs.first().forEach {
-                repository.deleteRepairRecord(it)
-                firestoreSyncManager.deleteFromCloud("repairs", it.serviceId.ifBlank { "SRV-${it.createdAt / 1000}" })
-            }
+            val local = repository.allRepairs.first()
+            local.forEach { repository.deleteRepairRecord(it) }
+            firestoreSyncManager.clearCollectionOnCloud("repairs", local.map { firestoreSyncManager.repairDocId(it) })
+                .onSuccess { totalCloudDeleted += it }
+                .onFailure { errors.add(it.localizedMessage ?: "repairs") }
         }
         if (resetCustomers) {
-            repository.allCustomers.first().forEach {
-                repository.deleteCustomer(it)
-                val key = it.phone.filter { c -> c.isDigit() }.ifBlank { it.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
-                firestoreSyncManager.deleteFromCloud("customers", "cust_$key")
-            }
+            val local = repository.allCustomers.first()
+            local.forEach { repository.deleteCustomer(it) }
+            firestoreSyncManager.clearCollectionOnCloud("customers", local.map { firestoreSyncManager.custDocId(it) })
+                .onSuccess { totalCloudDeleted += it }
+                .onFailure { errors.add(it.localizedMessage ?: "customers") }
         }
         if (resetParts) {
-            repository.allSpareParts.first().forEach {
-                repository.deleteSparePart(it)
-                val key = it.sku.ifBlank { it.name.lowercase().trim().replace("\\s+".toRegex(), "_") }
-                firestoreSyncManager.deleteFromCloud("spare_parts", "part_$key")
-            }
+            val local = repository.allSpareParts.first()
+            local.forEach { repository.deleteSparePart(it) }
+            firestoreSyncManager.clearCollectionOnCloud("spare_parts", local.map { firestoreSyncManager.partDocId(it) })
+                .onSuccess { totalCloudDeleted += it }
+                .onFailure { errors.add(it.localizedMessage ?: "spare_parts") }
         }
         if (resetTransactions) {
-            repository.allTransactions.first().forEach { repository.deleteTransaction(it) }
+            val local = repository.allTransactions.first()
+            local.forEach { repository.deleteTransaction(it) }
+            firestoreSyncManager.clearCollectionOnCloud("transactions", local.map { firestoreSyncManager.txDocId(it) })
+                .onSuccess { totalCloudDeleted += it }
+                .onFailure { errors.add(it.localizedMessage ?: "transactions") }
         }
         if (resetTechnicians) {
-            repository.allTechnicians.first().forEach {
-                repository.deleteTechnician(it)
-                firestoreSyncManager.deleteFromCloud("technicians", "tech_" + it.name.lowercase().trim().replace("\\s+".toRegex(), "_"))
-            }
+            val local = repository.allTechnicians.first()
+            local.forEach { repository.deleteTechnician(it) }
+            firestoreSyncManager.clearCollectionOnCloud("technicians", local.map { firestoreSyncManager.techDocId(it) })
+                .onSuccess { totalCloudDeleted += it }
+                .onFailure { errors.add(it.localizedMessage ?: "technicians") }
         }
         if (resetUsers) {
             val currentU = currentUser.value
@@ -1840,6 +2158,12 @@ class AppViewModel @JvmOverloads constructor(
                     repository.deleteUser(u)
                 }
             }
+        }
+
+        return if (errors.isEmpty()) {
+            Result.success(totalCloudDeleted)
+        } else {
+            Result.failure(Exception(errors.first()))
         }
     }
 
@@ -1913,7 +2237,7 @@ class AppViewModel @JvmOverloads constructor(
         }
     }
 
-    // === GitHub Auto Backup (2-Minute Debounce on Data Changes) ===
+    // === GitHub Auto Backup (Harian Terjadwal) ===
 
     private fun initialAutoBackupState(config: GitHubBackupConfig): AutoBackupUiState {
         val phase = when {
@@ -1921,10 +2245,32 @@ class AppViewModel @JvmOverloads constructor(
             !config.isValid() -> AutoBackupPhase.NOT_CONFIGURED
             else -> AutoBackupPhase.IDLE
         }
+        val nextAt = if (config.enabled && config.isValid()) config.nextScheduledRunMillis() else 0L
         return AutoBackupUiState(
             phase = phase,
             lastBackupAt = config.lastBackupAt,
-            lastBackupSummary = config.lastBackupSummary
+            lastBackupSummary = config.lastBackupSummary,
+            nextBackupAt = nextAt
+        )
+    }
+
+    fun refreshGitHubBackupStatus() {
+        val reloaded = gitHubBackupManager.loadConfig()
+        _gitHubBackupConfig.value = reloaded
+        if (activeBackupJob?.isActive == true) return
+        val nextAt = com.example.util.DailyGitHubBackupScheduler.scheduleOrCancel(getApplication())
+        val phase = when {
+            !reloaded.enabled -> AutoBackupPhase.DISABLED
+            !reloaded.isValid() -> AutoBackupPhase.NOT_CONFIGURED
+            _autoBackupUiState.value.phase == AutoBackupPhase.SUCCESS -> AutoBackupPhase.SUCCESS
+            _autoBackupUiState.value.phase == AutoBackupPhase.ERROR -> AutoBackupPhase.ERROR
+            else -> AutoBackupPhase.IDLE
+        }
+        _autoBackupUiState.value = _autoBackupUiState.value.copy(
+            phase = phase,
+            lastBackupAt = reloaded.lastBackupAt,
+            lastBackupSummary = reloaded.lastBackupSummary,
+            nextBackupAt = nextAt
         )
     }
 
@@ -1945,50 +2291,6 @@ class AppViewModel @JvmOverloads constructor(
         if (tables.contains("repair_records")) {
             scheduleTrackingAutoSync()
         }
-        val config = _gitHubBackupConfig.value
-        if (!config.enabled) return
-        if (!config.isValid()) {
-            _autoBackupUiState.value = _autoBackupUiState.value.copy(
-                phase = AutoBackupPhase.NOT_CONFIGURED,
-                remainingSeconds = 0
-            )
-            return
-        }
-
-        synchronized(pendingChangedTables) {
-            pendingChangedTables.addAll(tables)
-        }
-
-        // Reset waktu tunggu 2 menit (120 detik) setiap ada perubahan data baru
-        autoBackupDebounceJob?.cancel()
-        autoBackupDebounceJob = viewModelScope.launch {
-            for (sec in AUTO_BACKUP_WAIT_SECONDS downTo 1) {
-                if (!_gitHubBackupConfig.value.enabled) return@launch
-                val snapshotTables = synchronized(pendingChangedTables) { pendingChangedTables.toSet() }
-                if (activeBackupJob?.isActive != true) {
-                    _autoBackupUiState.value = _autoBackupUiState.value.copy(
-                        phase = AutoBackupPhase.WAITING,
-                        remainingSeconds = sec,
-                        changedTables = snapshotTables,
-                        lastError = null
-                    )
-                }
-                delay(1_000L)
-            }
-
-            // Jika masih ada proses upload yang berjalan, tunggu hingga selesai sebelum menjalankan upload berikutnya
-            activeBackupJob?.join()
-
-            val tablesToReport = synchronized(pendingChangedTables) {
-                pendingChangedTables.toList().also { pendingChangedTables.clear() }
-            }
-            val reason = if (tablesToReport.isNotEmpty()) {
-                "Perubahan: ${tablesToReport.joinToString(", ")}"
-            } else {
-                "Perubahan data otomatis"
-            }
-            executeGitHubBackup(reason = reason, isAuto = true)
-        }
     }
 
     fun updateGitHubBackupConfig(
@@ -1996,36 +2298,55 @@ class AppViewModel @JvmOverloads constructor(
         token: String = _gitHubBackupConfig.value.token,
         repository: String = _gitHubBackupConfig.value.repository,
         branch: String = _gitHubBackupConfig.value.branch,
-        filePath: String = _gitHubBackupConfig.value.filePath
+        filePath: String = _gitHubBackupConfig.value.filePath,
+        scheduleHour: Int = _gitHubBackupConfig.value.scheduleHour,
+        scheduleMinute: Int = _gitHubBackupConfig.value.scheduleMinute
     ) {
-        val updated = _gitHubBackupConfig.value.copy(
+        val prev = _gitHubBackupConfig.value
+        val clampedHour = scheduleHour.coerceIn(0, 23)
+        val clampedMinute = scheduleMinute.coerceIn(0, 59)
+        val timeChanged = clampedHour != prev.scheduleHour || clampedMinute != prev.scheduleMinute
+        val candidate = prev.copy(
             enabled = enabled,
             token = token,
             repository = repository,
             branch = branch,
-            filePath = filePath
+            filePath = filePath,
+            scheduleHour = clampedHour,
+            scheduleMinute = clampedMinute
         )
+        // Jika pengguna mengubah jam jadwal ke waktu yang masih akan datang hari ini, izinkan berjalan hari ini
+        val now = System.currentTimeMillis()
+        val updated = if (timeChanged && candidate.todayScheduleMillis(now) > now) {
+            candidate.copy(lastScheduledDate = "")
+        } else {
+            candidate
+        }
         _gitHubBackupConfig.value = updated
         gitHubBackupManager.saveConfig(updated)
+        autoBackupDebounceJob?.cancel()
+        synchronized(pendingChangedTables) { pendingChangedTables.clear() }
+
+        val nextAt = com.example.util.DailyGitHubBackupScheduler.scheduleOrCancel(getApplication())
 
         if (!updated.enabled) {
-            autoBackupDebounceJob?.cancel()
-            synchronized(pendingChangedTables) { pendingChangedTables.clear() }
             _autoBackupUiState.value = _autoBackupUiState.value.copy(
                 phase = AutoBackupPhase.DISABLED,
                 remainingSeconds = 0,
-                changedTables = emptySet()
+                changedTables = emptySet(),
+                nextBackupAt = 0L
             )
         } else if (!updated.isValid()) {
-            autoBackupDebounceJob?.cancel()
             _autoBackupUiState.value = _autoBackupUiState.value.copy(
                 phase = AutoBackupPhase.NOT_CONFIGURED,
-                remainingSeconds = 0
+                remainingSeconds = 0,
+                nextBackupAt = 0L
             )
-        } else if (activeBackupJob?.isActive != true && autoBackupDebounceJob?.isActive != true) {
+        } else if (activeBackupJob?.isActive != true) {
             _autoBackupUiState.value = _autoBackupUiState.value.copy(
                 phase = AutoBackupPhase.IDLE,
                 remainingSeconds = 0,
+                nextBackupAt = nextAt,
                 lastError = null
             )
         }
@@ -2034,16 +2355,7 @@ class AppViewModel @JvmOverloads constructor(
     fun cancelPendingGitHubBackup() {
         autoBackupDebounceJob?.cancel()
         synchronized(pendingChangedTables) { pendingChangedTables.clear() }
-        val config = _gitHubBackupConfig.value
-        _autoBackupUiState.value = _autoBackupUiState.value.copy(
-            phase = when {
-                !config.enabled -> AutoBackupPhase.DISABLED
-                !config.isValid() -> AutoBackupPhase.NOT_CONFIGURED
-                else -> AutoBackupPhase.IDLE
-            },
-            remainingSeconds = 0,
-            changedTables = emptySet()
-        )
+        refreshGitHubBackupStatus()
     }
 
     fun triggerGitHubBackupNow(
@@ -2057,14 +2369,15 @@ class AppViewModel @JvmOverloads constructor(
             return
         }
         viewModelScope.launch {
-            val res = executeGitHubBackup(reason = reason, isAuto = false)
+            val res = executeGitHubBackup(reason = reason, isAuto = false, markScheduledDay = false)
             onComplete?.invoke(res)
         }
     }
 
     private suspend fun executeGitHubBackup(
         reason: String,
-        isAuto: Boolean
+        isAuto: Boolean,
+        markScheduledDay: Boolean = false
     ): Result<GitHubBackupResult> {
         val config = _gitHubBackupConfig.value
         if (!config.isValid()) {
@@ -2072,6 +2385,7 @@ class AppViewModel @JvmOverloads constructor(
             _autoBackupUiState.value = _autoBackupUiState.value.copy(
                 phase = AutoBackupPhase.NOT_CONFIGURED,
                 remainingSeconds = 0,
+                nextBackupAt = 0L,
                 lastError = err.message
             )
             return Result.failure(err)
@@ -2088,75 +2402,61 @@ class AppViewModel @JvmOverloads constructor(
 
         var finalResult: Result<GitHubBackupResult> = Result.failure(Exception("Unknown error"))
         val uploadJob = viewModelScope.launch(Dispatchers.IO) {
-            val snapshotFile = File(getApplication<Application>().cacheDir, "github_backup_snapshot.db")
-            try {
-                checkpointDatabase()
-                val dbFile = getDatabaseFile()
-                if (!dbFile.exists()) {
-                    throw IllegalStateException("File database SQLite belum tersedia.")
-                }
-                dbFile.copyTo(snapshotFile, overwrite = true)
+            val res = gitHubBackupManager.performDatabaseSnapshotBackup(
+                reason = reason,
+                configOverride = config,
+                markScheduledDay = markScheduledDay
+            )
+            finalResult = res
+            val nextAt = com.example.util.DailyGitHubBackupScheduler.scheduleOrCancel(getApplication())
 
-                val res = gitHubBackupManager.uploadDatabaseBackup(snapshotFile, config, reason)
-                finalResult = res
-
-                withContext(Dispatchers.Main) {
-                    if (res.isSuccess) {
-                        val info = res.getOrNull()!!
-                        val reloaded = gitHubBackupManager.loadConfig()
-                        _gitHubBackupConfig.value = reloaded
-                        _autoBackupUiState.value = _autoBackupUiState.value.copy(
-                            phase = AutoBackupPhase.SUCCESS,
-                            remainingSeconds = 0,
-                            changedTables = emptySet(),
-                            lastBackupAt = info.timestamp,
-                            lastBackupSummary = reloaded.lastBackupSummary,
-                            lastError = null
+            withContext(Dispatchers.Main) {
+                if (res.isSuccess) {
+                    val info = res.getOrNull()!!
+                    val reloaded = gitHubBackupManager.loadConfig()
+                    _gitHubBackupConfig.value = reloaded
+                    _autoBackupUiState.value = _autoBackupUiState.value.copy(
+                        phase = AutoBackupPhase.SUCCESS,
+                        remainingSeconds = 0,
+                        changedTables = emptySet(),
+                        lastBackupAt = info.timestamp,
+                        lastBackupSummary = reloaded.lastBackupSummary,
+                        nextBackupAt = nextAt,
+                        lastError = null
+                    )
+                    if (isAuto) {
+                        Toast.makeText(
+                            getApplication(),
+                            "Backup harian GitHub berhasil (${info.commitSha})",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        AppNotificationHelper.showBackupNotification(
+                            context = getApplication(),
+                            success = true,
+                            detail = "Database berhasil dicadangkan ke GitHub (${info.commitSha})."
                         )
-                        if (isAuto) {
-                            Toast.makeText(
-                                getApplication(),
-                                "Auto-backup DB ke GitHub berhasil (${info.commitSha})",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            AppNotificationHelper.showBackupNotification(
-                                context = getApplication(),
-                                success = true,
-                                detail = "Database berhasil dicadangkan ke GitHub (${info.commitSha})."
-                            )
-                        }
-                    } else {
-                        val errMsg = res.exceptionOrNull()?.localizedMessage ?: "Gagal upload ke GitHub"
-                        _autoBackupUiState.value = _autoBackupUiState.value.copy(
-                            phase = AutoBackupPhase.ERROR,
-                            remainingSeconds = 0,
-                            lastError = errMsg
-                        )
-                        if (isAuto) {
-                            Toast.makeText(
-                                getApplication(),
-                                "Auto-backup GitHub gagal: $errMsg",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            AppNotificationHelper.showBackupNotification(
-                                context = getApplication(),
-                                success = false,
-                                detail = "Gagal backup otomatis: $errMsg"
-                            )
-                        }
                     }
-                }
-            } catch (e: Exception) {
-                finalResult = Result.failure(e)
-                withContext(Dispatchers.Main) {
+                } else {
+                    val errMsg = res.exceptionOrNull()?.localizedMessage ?: "Gagal upload ke GitHub"
                     _autoBackupUiState.value = _autoBackupUiState.value.copy(
                         phase = AutoBackupPhase.ERROR,
                         remainingSeconds = 0,
-                        lastError = e.localizedMessage ?: "Gagal mempersiapkan file database"
+                        nextBackupAt = nextAt,
+                        lastError = errMsg
                     )
+                    if (isAuto) {
+                        Toast.makeText(
+                            getApplication(),
+                            "Backup harian GitHub gagal: $errMsg",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        AppNotificationHelper.showBackupNotification(
+                            context = getApplication(),
+                            success = false,
+                            detail = "Gagal backup harian: $errMsg"
+                        )
+                    }
                 }
-            } finally {
-                if (snapshotFile.exists()) snapshotFile.delete()
             }
         }
         activeBackupJob = uploadJob

@@ -4,6 +4,153 @@ Catatan kronologis setiap pekerjaan yang telah selesai dikerjakan pada proyek **
 
 ---
 
+## 2026-12-11
+
+### [WL-032] Keamanan Berlapis PIN 6-Digit (Verifikasi Pasca Login Gmail & Kunci Otomatis 5 Menit Idle)
+- **Permintaan**: Menambahkan keamanan berlapis menggunakan **PIN 6 digit** untuk verifikasi setelah berhasil masuk dengan Gmail dan kunci layar otomatis setelah 5 menit tidak aktif (idle).
+- **Ringkasan Perubahan**:
+  - Menambahkan `PIN_LENGTH = 6`, penanda salt `v6:`, `generateSixDigitSalt()`, `hasSixDigitPin()`, dan `verifySixDigitPin()` pada `PinHasher` (`SecurityUtils.kt`) tanpa perlu migrasi skema database Room.
+  - Menyinkronkan hash PIN 6-digit (`pinHash` & `pinSalt`, tanpa plaintext) pada koleksi `users` di `FirestoreSyncManager.kt` agar PIN yang dibuat atau diubah oleh pengguna/Admin ikut berlaku di seluruh perangkat.
+  - Menambahkan `PinLockReason` (`POST_LOGIN`, `SETUP_REQUIRED`, `IDLE_TIMEOUT`), `PinVerifyResult`, `verifyCurrentUserPin()` (dengan batas 5 kali salah & jeda tunggu 60 detik via `LoginAttemptGuard`), `setupCurrentUserSixDigitPin()`, `checkIdleTimeout()`, serta penyimpanan `last_interaction_at` di `AppViewModel.kt`. Login baru lewat Gmail selalu meminta verifikasi (atau pembuatan + konfirmasi) PIN 6-digit, sedangkan membuka ulang aplikasi sebelum 5 menit tetap mempertahankan sesi aktif tanpa meminta login ulang Gmail.
+  - Memperbarui `PinKeypad.kt` dan `PinUnlockScreen.kt` untuk mendukung input **6 digit** (mode **Buat & Konfirmasi PIN 6-Digit** bagi akun yang belum memiliki PIN, mode **Verifikasi PIN 6-Digit** setelah login Gmail, dan mode **Layar Terkunci** setelah 5 menit idle), lengkap dengan countdown kunci sementara dan tombol **Keluar & Ganti Akun**.
+  - Menampilkan `PinUnlockScreen` di `MainLayout.kt` saat sesi terkunci serta menjalankan pemeriksaan idle 5 menit secara berkala dan langsung pada `Lifecycle.Event.ON_RESUME` (tanpa mengeluarkan akun Gmail).
+  - Menyesuaikan kolom & validasi PIN di **Pengaturan > Pengguna** (`SettingsSection.kt`) dari 4 digit menjadi **6 digit** (opsional) serta memperbarui label status kartu pengguna (`PIN 6-digit aktif` / `Belum atur PIN 6-digit`).
+- **Area Terdampak**: `SecurityUtils.kt`, `FirestoreSyncManager.kt`, `AppViewModel.kt`, `PinKeypad.kt`, `PinUnlockScreen.kt`, `MainLayout.kt`, `SettingsSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-031] Pemulihan Otomatis Sesi Login Google Saat Membuka Ulang Aplikasi
+- **Permintaan**: Memperbaiki masalah aplikasi yang selalu meminta login ulang saat dibuka lewat ikon di menu HP meskipun pengguna sudah login.
+- **Ringkasan Perubahan**:
+  - Memperbarui blok `init` `AppViewModel.kt` agar memeriksa `Firebase.auth.currentUser` saat aplikasi dibuka (tidak lagi selalu mengosongkan `currentUser`). Jika sesi Google masih aktif, profil lokal langsung dipulihkan untuk pembukaan instan sambil tetap memverifikasi izin/status aktifnya ke server Firestore di latar belakang (`recordAuditLog = false` agar log tidak penuh).
+  - Menambahkan `isRestoringSession` pada `AppViewModel.kt` dan indikator muat singkat di `MainLayout.kt` agar layar login tidak sempat berkedip saat memulihkan sesi.
+  - Menghapus penguncian/logout otomatis setelah 5 menit tidak aktif di `MainLayout.kt` sehingga pengguna tetap login hingga menekan **Keluar** secara manual atau akunnya dihapus/dinonaktifkan oleh Owner.
+  - Memperkuat pencocokan pengguna aktif pada observer `allUsers` (berdasarkan `id` atau email case-insensitive) agar sinkronisasi cloud tidak memicu logout tidak sengaja.
+- **Area Terdampak**: `AppViewModel.kt`, `MainLayout.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-030] Pembatasan Login Khusus Email Gmail Terdaftar & Owner Utama (`itiga.gt@gmail.com`)
+- **Permintaan**: Hanya email Gmail yang sudah ditambahkan yang diizinkan masuk ke aplikasi, dengan **`itiga.gt@gmail.com`** sebagai Owner utama.
+- **Ringkasan Perubahan**:
+  - Menetapkan `OWNER_EMAIL = "itiga.gt@gmail.com"` (`isOwnerEmail()`) di `FirestoreSyncManager.kt` dan `AppViewModel.kt`.
+  - Menambahkan sinkronisasi koleksi `users` (khusus akun berbasis email Gmail, tanpa mengunggah hash PIN lokal) pada `FirestoreSyncManager.kt`: `pushUser()`, `pushUserNow()`, `deleteUserFromCloud()`, `applyRemoteUser()`, `applyLocalDeletion()`, listener real-time, push/pull di `syncAllNow()`, serta `fetchAuthorizedUserFromCloud()` (mengecek langsung ke server Firestore dengan hasil `Found` / `NotFound` / `Unavailable`).
+  - Memastikan akun Owner **`itiga.gt@gmail.com`** otomatis terdaftar dan selalu terjaga sebagai **Admin** aktif penuh saat aplikasi dijalankan (`AppViewModel.init`), serta menggantikan seeding akun default lama `admin`/`kasir`.
+  - Memperketat `signInWithGoogleUser()` di `AppViewModel.kt`: hanya **`itiga.gt@gmail.com`** dan email Gmail yang terdaftar & berstatus **Aktif** (terverifikasi dari server Firestore saat online, dengan fallback lokal saat offline) yang diizinkan masuk; email yang belum didaftarkan atau telah dihapus/dinonaktifkan langsung ditolak dan otomatis keluar dari sesi Google/Firebase dengan pesan yang jelas.
+  - Melindungi akun Owner di `AppViewModel.kt` dan `SettingsSection.kt` agar tidak dapat dihapus, dinonaktifkan, diubah alamat emailnya, atau diturunkan perannya, serta menambahkan lencana **`OWNER`** pada daftar pengguna dan memperbarui teks bantuan di `strings.xml`.
+- **Area Terdampak**: `FirestoreSyncManager.kt`, `AppViewModel.kt`, `SettingsSection.kt`, `strings.xml`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-029] Penggantian Seluruh Dialog Login/Ganti Akun PIN Tersisa Menjadi Google (Gmail)
+- **Permintaan**: Menindaklanjuti laporan bahwa tampilan login lama tanpa tombol Google masih muncul.
+- **Ringkasan Perubahan**:
+  - Mengekspor komponen reusable `GoogleSignInActionButton` di `LoginScreen.kt` (dengan opsi `clearExistingSelection = true` agar pemilih akun Google selalu menampilkan pilihan akun Gmail).
+  - Mengganti dialog layar penuh **Masuk / Ganti Pengguna** (`UserSwitchDialog`) dan kartu kunci **Akses Terbatas Pengaturan** di `SettingsSection.kt` (yang sebelumnya masih memakai dropdown akun + input PIN 4-digit) menjadi tombol login **Google (Gmail)**, serta menyesuaikan label kartu daftar pengguna menjadi **Gmail** / **Login: Akun Google (Gmail)**.
+  - Menghapus wrapper ganda `LoginScreen` di `MainLayout.kt` dan mengarahkan sesi terkunci langsung ke `com.example.ui.feature.auth.LoginScreen(viewModel)` (tidak lagi ke `PinUnlockScreen`).
+  - Menaikkan `versionCode` ke `2` (`versionName = "1.1"`) di `app/build.gradle.kts` agar emulator/perangkat memastikan pemasangan APK terbaru menggantikan versi cache lama.
+- **Area Terdampak**: `LoginScreen.kt`, `MainLayout.kt`, `SettingsSection.kt`, `app/build.gradle.kts`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-028] Penggantian Login Menjadi Akun Google (Gmail)
+- **Permintaan**: Mengganti cara login aplikasi dari username & PIN menjadi menggunakan akun **Google (Gmail)**.
+- **Ringkasan Perubahan**:
+  - Menambahkan dependensi Jetpack Credential Manager (`androidx.credentials`, `androidx.credentials.play.services` / `credentials-play-services-auth:1.3.0`, dan `googleid:1.1.1`) di `gradle/libs.versions.toml` dan `app/build.gradle.kts`.
+  - Mengganti antarmuka `LoginScreen.kt` menjadi halaman masuk **Masuk dengan Google** berbasis Material 3 menggunakan `CredentialManager` (`GetSignInWithGoogleOption` dengan `R.string.default_web_client_id`), Firebase Authentication (`GoogleAuthProvider`), helper `Context?.findActivity()`, penanganan aman pembatalan & error (termasuk `NoCredentialException` dan rethrow `CancellationException`), serta teks UI di `strings.xml`.
+  - Menambahkan `signInWithGoogleUser()` di `AppViewModel.kt` yang memetakan email Gmail (huruf kecil) ke profil pengguna Room: akun Gmail pertama otomatis menjadi **Admin** penuh, email yang sudah didaftarkan Admin mengikuti peran & izinnya, akun nonaktif ditolak dan langsung keluar dari sesi Google/Firebase, dan akun Gmail baru lainnya masuk sebagai **Kasir**.
+  - Memperbarui `logout()` (dengan `NonCancellable`) untuk menghentikan listener realtime Firestore, membersihkan status kredensial Credential Manager, dan menjalankan `Firebase.auth.signOut()`, serta memulai sinkronisasi realtime Firestore setelah pengguna berhasil login.
+  - Menyesuaikan `lockSession()` agar akun Gmail tanpa PIN 4-digit diarahkan kembali ke halaman login Gmail (tidak terjebak di layar PIN).
+  - Menampilkan alamat Gmail pengguna aktif di footer drawer `MainLayout.kt` dan memperbarui dialog **Tambah/Edit Pengguna** di `SettingsSection.kt` agar labelnya menjadi **Email Gmail** (dengan PIN opsional).
+- **Area Terdampak**: `gradle/libs.versions.toml`, `app/build.gradle.kts`, `strings.xml`, `LoginScreen.kt`, `AppViewModel.kt`, `MainLayout.kt`, `SettingsSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-027] Perbaikan Kolom PIN Acak & Terkunci di Pengaturan Edit Pengguna
+- **Permintaan**: Memperbaiki masalah PIN login di dialog **Edit Pengguna** yang menampilkan karakter acak (hasil hash) dan tidak bisa diubah.
+- **Ringkasan Perubahan**:
+  - Mengosongkan `inputPin` saat membuka dialog **Edit Pengguna** di `SettingsSection.kt` (tidak lagi mengisi field dengan hash PIN terenkripsi `u.pin` yang panjangnya melebihi batas 4 karakter sehingga mengunci input).
+  - Memperbarui input PIN agar hanya menerima maksimal 4 digit angka, menambahkan tombol tampil/sembunyikan PIN (ikon mata), label & teks bantuan **PIN Baru 4-Digit (Opsional)** saat edit, serta validasi simpan yang membolehkan kolom PIN kosong saat edit (mempertahankan PIN lama) atau tepat 4 digit untuk mengganti PIN dengan hash baru.
+- **Area Terdampak**: `SettingsSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-026] Pengaktifan Kembali Halaman Login Saat Membuka Aplikasi
+- **Permintaan**: Mengaktifkan kembali halaman login yang sempat dinonaktifkan (terlewati otomatis).
+- **Ringkasan Perubahan**:
+  - Menghapus logika *auto-login* akun Admin/sesi terakhir di blok `init` `AppViewModel.kt` dan mengatur `currentUser` ke `null` serta `last_logged_in_user_id` ke `-1` saat aplikasi pertama kali dibuka sehingga `LoginScreen` selalu ditampilkan (baik pada instalasi baru maupun perangkat yang sebelumnya sudah tersimpan sesi otomatis).
+- **Area Terdampak**: `AppViewModel.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-025] Backup Database GitHub Harian Terjadwal
+- **Permintaan**: Mengubah auto-backup database GitHub agar berjalan **harian terjadwal** (bukan setiap 2 menit saat data berubah).
+- **Ringkasan Perubahan**:
+  - Menambahkan field `scheduleHour` (default `22`), `scheduleMinute` (default `00`), dan `lastScheduledDate` pada `GitHubBackupConfig` di `GitHubBackupManager.kt`, lengkap dengan helper perhitungan jadwal berikutnya (`nextScheduledRunMillis`), pengecekan jatuh tempo harian (`isDailyBackupDueNow`), serta fungsi thread-safe `performDatabaseSnapshotBackup()` (dilindungi `Mutex` dan menjalankan `PRAGMA wal_checkpoint(FULL)`).
+  - Membuat `DailyGitHubBackupScheduler.kt` dan `DailyGitHubBackupReceiver` (didaftarkan di `AndroidManifest.xml`) menggunakan `AlarmManager.setAndAllowWhileIdle` tanpa perlu izin tambahan, dengan jeda retry 15 menit bila gagal agar tidak mengirim notifikasi berulang, serta rescheduling otomatis keesokan harinya setelah selesai.
+  - Menghubungkan pemulihan jadwal di `BootCompletedReceiver.kt` (saat HP restart/update) serta pengecekan fallback di `FixPlusBackgroundService.kt` dan saat aplikasi dibuka (`AppViewModel.init`) bila jam jadwal hari ini sempat terlewat.
+  - Menghentikan pemicuan debounce 2 menit GitHub pada `AppViewModel.onDatabaseTablesChanged()` (auto-sync portal tracking online tetap aktif seperti semula), menambahkan `nextBackupAt` di `AutoBackupUiState`, dan memperbarui `updateGitHubBackupConfig()` serta `refreshGitHubBackupStatus()`.
+  - Memperbarui `GitHubBackupCard.kt` dengan keterangan jadwal harian, tampilan **Jadwal berikutnya**, dan tombol **Jam Backup Harian** (`TimePickerDialog` 24 jam) untuk memilih jam backup sesuai kebutuhan toko.
+- **Area Terdampak**: `GitHubBackupManager.kt`, `DailyGitHubBackupScheduler.kt`, `AndroidManifest.xml`, `BootCompletedReceiver.kt`, `FixPlusBackgroundService.kt`, `AppViewModel.kt`, `GitHubBackupCard.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-024] Penambahan Opsi Filter "Semua" pada Tabel Servis & Kasir
+- **Permintaan**: Menambahkan tombol **Semua** selain **Hari Ini**, **Minggu Ini**, dan **Bulan Ini** pada filter periode.
+- **Ringkasan Perubahan**:
+  - Menambahkan opsi `SEMUA("Semua", "all")` pada enum `DatePeriodFilter` di `DatePeriodFilterBar.kt` (mengembalikan batas `Long.MIN_VALUE` agar seluruh data tampil) sehingga otomatis tersedia di halaman **Servis** maupun **Riwayat Transaksi Kasir**, dengan default tetap **Hari Ini**.
+- **Area Terdampak**: `DatePeriodFilterBar.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-023] Filter Periode (Hari Ini, Minggu Ini Mulai Senin, Bulan Ini) & Toggle Servis Diambil
+- **Permintaan**: Menambahkan tombol **Tampilkan Servis Diambil** (default tersembunyi) di tabel Servis, serta tombol filter periode **Hari Ini**, **Minggu Ini** (dihitung mulai hari Senin), dan **Bulan Ini** (default **Hari Ini**) pada tabel Servis dan riwayat Kasir.
+- **Ringkasan Perubahan**:
+  - Membuat komponen reusable `DatePeriodFilterBar.kt` beserta enum `DatePeriodFilter` (`HARI_INI`, `MINGGU_INI`, `BULAN_INI`) dengan perhitungan awal **Minggu Ini** selalu dimulai dari hari **Senin 00:00:00** secara eksplisit (tidak terpengaruh locale perangkat).
+  - Menambahkan filter periode (default **Hari Ini**) dan chip toggle **Tampilkan Servis Diambil** (default nonaktif / tersembunyi, menampilkan jumlah data `Diambil` pada periode aktif) di `RepairSection.kt`, dengan tata letak responsif ponsel/tablet serta penyesuaian indeks aman `ScrollableTabRow` / `HorizontalPager` ketika jumlah tab status menyusut.
+  - Menambahkan filter periode (default **Hari Ini**) pada daftar **Riwayat Transaksi** di `CashierSection.kt`, menampilkan label periode aktif pada kartu ringkasan filter, serta mengembalikan periode ke **Hari Ini** saat tombol **Reset** ditekan.
+- **Area Terdampak**: `DatePeriodFilterBar.kt`, `RepairSection.kt`, `CashierSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-022] Indikator 1 Simbol Warna Status Sinkronisasi Cloud Real-Time
+- **Permintaan**: Membuat tanda status sinkronisasi aktif / berjalan / sukses / gagal / offline menggunakan 1 simbol tunggal dengan warna berbeda (kuning = berjalan, hijau = berhasil, merah = gagal, hitam = offline).
+- **Ringkasan Perubahan**:
+  - Menambahkan enum `CloudSyncStatus` (`RUNNING`, `SUCCESS`, `ERROR`, `OFFLINE`), properti `isOnline`, pemantauan jaringan real-time via `ConnectivityManager.NetworkCallback` (beserta sinkronisasi ulang otomatis saat kembali online), serta penghitung operasi aktif `activeSyncOps` pada `FirestoreSyncManager.kt`.
+  - Membuat komponen reusable `CloudSyncIndicator.kt` (`CloudSyncSymbol`, `CloudSyncStatusBadge`, dan `CloudSyncTopBarButton`) dengan 1 simbol awan tunggal (`Icons.Rounded.Cloud`): **kuning** (berdenyut halus & tahan tampil minimal ~550ms) saat proses berjalan, **hijau** saat aktif & berhasil, **merah** saat gagal, dan **hitam** saat offline.
+  - Menempatkan tombol indikator `CloudSyncTopBarButton` di `TopAppBar` utama (`MainLayout.kt`) agar selalu terlihat di seluruh halaman; ketika ditekan menampilkan ringkasan status, waktu sinkronisasi terakhir, jumlah perangkat aktif, legenda 4 warna, serta tombol **Sinkronkan Sekarang**.
+  - Menyeragamkan badge status pada kartu **Cloud Database (Firebase)** di `SettingsSection.kt` agar memakai `CloudSyncStatusBadge` yang sama.
+- **Area Terdampak**: `FirestoreSyncManager.kt`, `CloudSyncIndicator.kt`, `MainLayout.kt`, `SettingsSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-021] Perbaikan Data Terhapus Muncul Lagi Saat Tombol "Sinkronkan Sekarang" Ditekan
+- **Permintaan**: Data tidak langsung muncul setelah dihapus, tetapi muncul kembali ketika tombol **Sinkronkan Sekarang** di menu Pengaturan ditekan.
+- **Ringkasan Perubahan**:
+  - Menemukan dan menghubungkan tiga ViewModel fitur yang sebelumnya hanya mengubah Room lokal tanpa memanggil `FirestoreSyncManager`:
+    - `InventoryViewModel.kt`: Menghubungkan `saveSparePart` (termasuk hapus `docId` lama jika SKU/nama berubah) dan `deleteSparePart` ke singleton `FirestoreSyncManager`.
+    - `CustomerViewModel.kt`: Menghubungkan `saveCustomer` (mempertahankan `createdAt` saat edit dan menghapus `docId` lama jika HP/nama berubah) dan `deleteCustomer` ke singleton `FirestoreSyncManager`.
+    - `ShoppingViewModel.kt`: Menghubungkan `savePreOrder` / `deletePreOrder`, `saveRequestedItem` / `deleteRequestedItem` (mempertahankan `createdAt` saat edit), serta `toggleShoppingSelection`, `ignoreSparePartForDays`, dan `clearAllShoppingSelections` ke singleton `FirestoreSyncManager`.
+  - Memperkuat `FirestoreSyncManager.kt`:
+    - Melacak seluruh job penghapusan yang sedang berjalan (`inFlightDeleteJobs`) dan menunggunya (`join()`) di awal `syncAllNow()` agar tombol **Sinkronkan Sekarang** tidak menyalib proses hapus.
+    - Mengubah `deleteMatchingFromCloud` dari query `whereEqualTo` (peka huruf besar/kecil) menjadi pemindaian koleksi ternormalisasi / *case-insensitive* (termasuk normalisasi digit nomor HP, spasi, dan ID dokumen) agar dokumen cloud yang cocok pasti ikut terhapus dan masuk *tombstone*.
+    - Memperketat parsing kunci *tombstone* / antrian hapus (`indexOf`/`lastIndexOf('|')`), pencocokan *tombstone* *case-insensitive* (termasuk saat membersihkan *tombstone* ketika item dibuat ulang), serta masa tenggang 2 menit (`LOCAL_TOMBSTONE_GRACE_MS`) agar *tombstone* baru tidak terhapus prematur saat sinkronisasi manual.
+  - Menampilkan banner pesan hasil sinkronisasi berhasil (`cloudSyncState.lastMessage`) di kartu Cloud Database pada `SettingsSection.kt`.
+- **Area Terdampak**: `InventoryViewModel.kt`, `CustomerViewModel.kt`, `ShoppingViewModel.kt`, `FirestoreSyncManager.kt`, `SettingsSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-020] Deploy Ulang Rules Firestore & Perbaikan Hapus Langsung di Cloud / Reset Database
+- **Permintaan**: Database Firebase masih tidak terhapus; memastikan apakah ada aturan yang memblokir penghapusan dan memperbaikinya.
+- **Ringkasan Perubahan**:
+  - Menempatkan `firebase.json` (single named database `ai-studio-android-servishp-25c455cb-8158-4fd1-8c81-222ab104180e`) di root proyek dan menjalankan deploy ulang security rules (`DeployRules`) sehingga izin penuh `allow read, write: if true` resmi aktif di database cloud.
+  - Mengubah `runCloudDelete` di `FirestoreSyncManager.kt` agar memakai `WriteBatch` atomik (menulis *tombstone* + menghapus dokumen sekaligus) serta menampilkan pesan error asli ke `cloudSyncUiState.lastError` bila gagal (tidak lagi tersembunyi di log).
+  - Menambahkan `deleteMatchingFromCloud` (dan wrapper `deleteRepairFromCloud`, `deleteSparePartFromCloud`, `deleteCustomerFromCloud`, `deleteTechnicianFromCloud`, `deleteTransactionFromCloud`, `deletePreOrderFromCloud`, `deleteRequestedItemFromCloud`, `deleteNoteFromCloud`) yang turut mencari dan menghapus dokumen dengan ID lama/berbeda berdasarkan field kunci (`createdAt`, `sku`, `name`, `phone`, `invoiceNumber`).
+  - Menambahkan `clearCollectionOnCloud()` (chunked `WriteBatch` per 200 dokumen, langsung mengambil seluruh ID dari server Firestore meski database lokal sudah kosong) dan menunggunya hingga selesai pada `AppViewModel.resetDatabase()`.
+  - Menambahkan indikator loading dan notifikasi jumlah dokumen cloud yang terhapus (atau pesan gagal) pada dialog konfirmasi **Reset Database** di `SettingsSection.kt`.
+- **Area Terdampak**: `firebase.json`, `FirestoreSyncManager.kt`, `AppViewModel.kt`, `SettingsSection.kt`, `NotesRemindersViewModel.kt`, `AiNoteActionParser.kt`.
+- **Status Verifikasi**: Deploy rules sukses (`DeployRules`) & kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-019] Instalasi Baru Kosong (Hapus Data Contoh) & Perbaikan Data Terhapus Muncul Lagi Saat Sync
+- **Permintaan**: Fix agar instalasi baru tidak memiliki data contoh yang ikut terunggah ke cloud (harus kosong), dan perbaikan bug data yang sudah dihapus muncul lagi setelah sinkronisasi.
+- **Ringkasan Perubahan**:
+  - Menghapus pemanggilan dan fungsi `seedSampleData()` di `AppViewModel.kt` sehingga instalasi baru selalu dimulai dengan data bisnis kosong (hanya akun login default lokal `admin` dan `kasir` yang dibuat agar aplikasi tetap dapat dibuka) dan tidak mencemari database cloud.
+  - Mengubah `FirestoreSyncManager` menjadi **singleton** (`getInstance(context)`) yang dipakai bersama oleh `AppViewModel`, `NotesRemindersViewModel`, dan `AiNoteActionParser` agar daftar *tombstone* penghapusan sinkron di seluruh komponen.
+  - Menyimpan *tombstone* dan antrian hapus tertunda secara persisten di `SharedPreferences` (dilindungi `prefsLock`), memuatnya di `init`, dan menunda pendaftaran snapshot listener koleksi sampai sinkronisasi awal (`flushPendingDeletes` + penarikan `deleted_items` dari server) selesai agar cache lama Firestore tidak menghidupkan kembali data yang sudah dihapus.
+  - MenSERIALISASI `syncAllNow()` dengan `Mutex`, mengganti flag `isApplyingRemoteUpdate` dengan `AtomicInteger`, memastikan push saat sync menunggu selesai (`await()`) tanpa pernah menghapus *tombstone*, serta mengambil data segar (`Source.SERVER` dengan fallback cache offline) dan membersihkan dokumen *zombie* di Firestore yang masih tercatat pada `deleted_items`.
+  - Memproses `DocumentChange.Type.REMOVED` pada semua 9 snapshot listener koleksi, melengkapi push/pull `syncAllNow()` dan `applyLocalDeletion()` untuk seluruh koleksi termasuk `transactions`, `pre_orders`, `requested_items`, `note_reminders`, dan `service_products` (menghapus semua duplikat lokal yang cocok), serta menyertakan penghapusan `transactions` ke cloud pada `resetDatabase()`.
+  - Menyatukan dan menyaring (`/`) helper ID dokumen di `FirestoreSyncManager`, mempertahankan `createdAt` saat mengedit `PreOrder`/`RequestedItem`/`Customer`, serta menghapus ID dokumen lama di cloud apabila nama/HP/SKU berubah saat edit.
+- **Area Terdampak**: `FirestoreSyncManager.kt`, `AppViewModel.kt`, `NotesRemindersViewModel.kt`, `AiNoteActionParser.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
 ## 2026-12-10
 
 ### [WL-018] Sinkronisasi Data Real-Time Multi-Device Antar Perangkat (Firebase Firestore & Room)

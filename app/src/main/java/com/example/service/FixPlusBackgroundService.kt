@@ -215,6 +215,9 @@ class FixPlusBackgroundService : Service() {
                 }
             }
         }
+
+        // 4. Jalankan backup harian GitHub jika sudah melewati jam jadwal hari ini
+        com.example.util.DailyGitHubBackupScheduler.runIfDue(applicationContext)
     }
 
     override fun onDestroy() {

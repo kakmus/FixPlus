@@ -7,6 +7,7 @@ import com.example.data.AppDatabase
 import com.example.data.AppRepository
 import com.example.data.RoomAppRepository
 import com.example.data.SparePart
+import com.example.data.sync.FirestoreSyncManager
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -22,6 +23,10 @@ class InventoryViewModel @JvmOverloads constructor(
     application: Application,
     private val repository: AppRepository = RoomAppRepository(AppDatabase.getDatabase(application).appDao())
 ) : AndroidViewModel(application) {
+
+    private val firestoreSyncManager by lazy {
+        FirestoreSyncManager.getInstance(getApplication())
+    }
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -67,12 +72,21 @@ class InventoryViewModel @JvmOverloads constructor(
                 shoppingIgnoredUntil = existing?.shoppingIgnoredUntil ?: 0L
             )
             repository.insertSparePart(part)
+            if (existing != null) {
+                val oldDocId = firestoreSyncManager.partDocId(existing)
+                val newDocId = firestoreSyncManager.partDocId(part)
+                if (oldDocId != newDocId) {
+                    firestoreSyncManager.deleteFromCloud("spare_parts", oldDocId)
+                }
+            }
+            firestoreSyncManager.pushSparePart(part)
         }
     }
 
     fun deleteSparePart(part: SparePart) {
         viewModelScope.launch {
             repository.deleteSparePart(part)
+            firestoreSyncManager.deleteSparePartFromCloud(part)
         }
     }
 

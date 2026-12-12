@@ -2,6 +2,8 @@ package com.example.ui.feature.cashier
 
 import com.example.ui.theme.*
 import com.example.ui.*
+import com.example.ui.components.DatePeriodFilter
+import com.example.ui.components.DatePeriodFilterBar
 import com.example.ui.components.EmptyState
 import com.example.ui.feature.settings.saveReceiptToGallery
 import com.example.ui.feature.settings.shareReceiptText
@@ -225,6 +227,7 @@ fun CashierSection(
     var tempSearchQuery by remember { mutableStateOf("") }
     
     // Applied States (actually used for filtering)
+    var selectedDatePeriod by remember { mutableStateOf(DatePeriodFilter.HARI_INI) }
     var appliedCheckboxes by remember { mutableStateOf(emptySet<String>()) }
     var appliedCreatedByFilter by remember { mutableStateOf("Semua") } // "Semua", "Admin", "Karyawan"
     var appliedSearchQuery by remember { mutableStateOf("") }
@@ -233,8 +236,10 @@ fun CashierSection(
     val repairMap = remember(repairsList) { repairsList.associateBy { it.id } }
     val customerMap = remember(customers) { customers.associateBy { it.id } }
 
-    val filteredTransactions = remember(allTransactions, appliedCheckboxes, appliedCreatedByFilter, appliedSearchQuery, repairMap, customerMap) {
+    val filteredTransactions = remember(allTransactions, selectedDatePeriod, appliedCheckboxes, appliedCreatedByFilter, appliedSearchQuery, repairMap, customerMap) {
+        val periodStart = selectedDatePeriod.startTimestampMillis()
         allTransactions.filter { trans ->
+            if (trans.timestamp < periodStart) return@filter false
             // Checkbox Category: Status Pembayaran (Lunas vs Belum Lunas)
             val matchesStatus = run {
                 val lunasChecked = appliedCheckboxes.contains("Lunas")
@@ -1535,6 +1540,15 @@ fun CashierSection(
                     }
                 }
 
+                DatePeriodFilterBar(
+                    selectedPeriod = selectedDatePeriod,
+                    onSelectPeriod = { selectedDatePeriod = it },
+                    testTagPrefix = "cashier_period",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                )
+
                 // Filter dialog rendering
                 if (showFilterDialog) {
                     AlertDialog(
@@ -1671,6 +1685,7 @@ fun CashierSection(
                                     tempSelectedCheckboxes = emptySet()
                                     tempCreatedByFilter = "Semua"
                                     tempSearchQuery = ""
+                                    selectedDatePeriod = DatePeriodFilter.HARI_INI
                                     appliedCheckboxes = emptySet()
                                     appliedCreatedByFilter = "Semua"
                                     appliedSearchQuery = ""
@@ -1709,10 +1724,8 @@ fun CashierSection(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (appliedCheckboxes.isEmpty() && appliedCreatedByFilter == "Semua" && appliedSearchQuery.isEmpty()) {
-                                    "Semua Transaksi Tersimpan"
-                                } else {
-                                    val parts = mutableListOf<String>()
+                                text = run {
+                                    val parts = mutableListOf(selectedDatePeriod.label)
                                     if (appliedCheckboxes.isNotEmpty()) {
                                         parts.add(appliedCheckboxes.joinToString(", "))
                                     }

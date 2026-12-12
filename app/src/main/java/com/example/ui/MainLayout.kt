@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import com.example.ui.components.CloudSyncTopBarButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,26 +144,33 @@ fun isTabAllowed(tab: ShopTab, user: User?): Boolean {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LoginScreen(viewModel: AppViewModel) {
-    com.example.ui.feature.auth.LoginScreen(viewModel)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 fun MainLayout(
     viewModel: AppViewModel,
     requestedTabKey: String? = null,
     onConsumeRequestedTab: () -> Unit = {}
 ) {
     val currentUser by viewModel.currentUser.collectAsState()
+    val isRestoringSession by viewModel.isRestoringSession.collectAsState()
     val isSessionLocked by viewModel.isSessionLocked.collectAsState()
     val allNoteReminders by viewModel.noteReminders.collectAsState()
     val activeReminderCount = remember(allNoteReminders) {
         allNoteReminders.count { it.isReminder && !it.isCompleted }
     }
 
+    if (isRestoringSession && currentUser == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
     if (currentUser == null) {
-        LoginScreen(viewModel)
+        com.example.ui.feature.auth.LoginScreen(viewModel)
         return
     }
 
@@ -171,17 +179,21 @@ fun MainLayout(
         return
     }
 
-    LaunchedEffect(currentUser) {
-        if (currentUser != null) {
-            viewModel.userInteracted()
-            while (true) {
-                kotlinx.coroutines.delay(5000)
-                val elapsed = System.currentTimeMillis() - viewModel.lastInteractionTime
-                if (elapsed >= 5 * 60 * 1000) { // 5 minutes of idle time
-                    viewModel.lockSession()
-                    break
-                }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, currentUser?.id) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.checkIdleTimeout()
             }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(currentUser?.id, isSessionLocked) {
+        while (true) {
+            kotlinx.coroutines.delay(5000L)
+            viewModel.checkIdleTimeout()
         }
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -402,12 +414,24 @@ fun MainLayout(
                                     text = currentUser?.name ?: "Guest",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                val emailSubtitle = currentUser?.username?.takeIf { it.contains("@") }
+                                if (emailSubtitle != null) {
+                                    Text(
+                                        text = emailSubtitle,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Text(
                                     text = currentUser?.role ?: "",
                                     fontSize = 11.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             IconButton(
@@ -458,7 +482,13 @@ fun MainLayout(
                 },
                 actions = {
                     val currentUser by viewModel.currentUser.collectAsState()
+                    val cloudSyncState by viewModel.cloudSyncUiState.collectAsState()
                     var showUserSwitchDialog by remember { mutableStateOf(false) }
+
+                    CloudSyncTopBarButton(
+                        state = cloudSyncState,
+                        onSyncNow = { viewModel.triggerManualCloudSync() }
+                    )
                     
                     BadgedBox(
                         badge = {

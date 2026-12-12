@@ -6,6 +6,7 @@ import com.example.ui.components.EmptyState
 import com.example.ui.components.SearchBar
 import com.example.ui.components.SectionCard
 import com.example.ui.components.BentoButton
+import com.example.ui.components.CloudSyncStatusBadge
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.pager.HorizontalPager
@@ -134,73 +135,33 @@ fun SettingsSection(viewModel: AppViewModel, isTablet: Boolean, onBackToHome: ()
                         textAlign = TextAlign.Center
                     )
 
-                    val adminUsers = users.filter { it.permissionUsers }
-                    var selectedUserForAuth by remember { mutableStateOf<User?>(null) }
-                    
-                    if (selectedUserForAuth == null && adminUsers.isNotEmpty()) {
-                        selectedUserForAuth = adminUsers.first()
-                    }
+                    val context = LocalContext.current
+                    var switchError by remember { mutableStateOf<String?>(null) }
 
-                    if (adminUsers.isEmpty()) {
-                        Text("Tidak ada user Admin terdaftar. Mohon hubungi developer.", color = Color.Red, style = MaterialTheme.typography.labelMedium)
-                    } else {
-                        var expandedUserDropdown by remember { mutableStateOf(false) }
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                onClick = { expandedUserDropdown = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RadiusMedium
-                            ) {
-                                Text("Pilih Admin: ${selectedUserForAuth?.name ?: "Pilih"}", fontWeight = FontWeight.SemiBold)
-                            }
-                            DropdownMenu(
-                                expanded = expandedUserDropdown,
-                                onDismissRequest = { expandedUserDropdown = false }
-                            ) {
-                                adminUsers.forEach { user ->
-                                    DropdownMenuItem(
-                                        text = { Text("${user.name} (${user.username})") },
-                                        onClick = {
-                                            selectedUserForAuth = user
-                                            expandedUserDropdown = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        var pinInput by remember { mutableStateOf("") }
-                        OutlinedTextField(
-                            value = pinInput,
-                            onValueChange = { if (it.length <= 4) pinInput = it },
-                            label = { Text("Masukkan PIN 4-Digit") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            visualTransformation = PasswordVisualTransformation(),
-                            shape = RadiusMedium
+                    if (!switchError.isNullOrBlank()) {
+                        Text(
+                            text = switchError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center
                         )
-
-                        val context = LocalContext.current
-                        Button(
-                            onClick = {
-                                val selected = selectedUserForAuth
-                                if (selected != null) {
-                                    val success = viewModel.selectUserAndAuthorize(selected, pinInput)
-                                    if (success) {
-                                        Toast.makeText(context, "Akses Admin Diberikan!", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        Toast.makeText(context, "PIN Admin Salah!", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RadiusMedium,
-                            enabled = pinInput.length >= 4
-                        ) {
-                            Text("Buka Pengaturan")
-                        }
                     }
+
+                    com.example.ui.feature.auth.GoogleSignInActionButton(
+                        viewModel = viewModel,
+                        buttonText = "Masuk dengan Gmail Admin",
+                        clearExistingSelection = true,
+                        testTagName = "btn_settings_admin_google_sign_in",
+                        onSuccess = { signedInUser ->
+                            switchError = null
+                            if (signedInUser.permissionUsers) {
+                                Toast.makeText(context, "Akses Admin diberikan (${signedInUser.name})", Toast.LENGTH_SHORT).show()
+                            } else {
+                                switchError = "Akun ${signedInUser.username} tidak memiliki hak akses Pengaturan."
+                            }
+                        },
+                        onError = { msg -> switchError = msg }
+                    )
                 }
             }
         }
@@ -786,37 +747,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 )
                             }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (cloudSyncState.isSyncing) Color(0xFFFEF3C7) else if (cloudSyncState.isConnected) Color(0xFFDCFCE7) else Color(0xFFFEE2E2),
-                            border = BorderStroke(1.dp, if (cloudSyncState.isSyncing) Color(0xFFFCD34D) else if (cloudSyncState.isConnected) Color(0xFF86EFAC) else Color(0xFFFCA5A5))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                if (cloudSyncState.isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(10.dp),
-                                        strokeWidth = 1.5.dp,
-                                        color = Color(0xFFB45309)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .background(if (cloudSyncState.isConnected) Color(0xFF16A34A) else Color(0xFFDC2626), CircleShape)
-                                    )
-                                }
-                                Text(
-                                    text = if (cloudSyncState.isSyncing) "Menyinkronkan..." else if (cloudSyncState.isConnected) "Terhubung (Aktif)" else "Offline",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (cloudSyncState.isSyncing) Color(0xFFB45309) else if (cloudSyncState.isConnected) Color(0xFF166534) else Color(0xFF991B1B)
-                                )
-                            }
-                        }
+                        CloudSyncStatusBadge(state = cloudSyncState)
                     }
 
                     Text(
@@ -928,6 +859,20 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 text = cloudSyncState.lastError ?: "",
                                 fontSize = 11.sp,
                                 color = Color(0xFF991B1B),
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    } else if (cloudSyncState.lastMessage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFF0FDF4),
+                            border = BorderStroke(1.dp, Color(0xFF86EFAC)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = cloudSyncState.lastMessage ?: "",
+                                fontSize = 11.sp,
+                                color = Color(0xFF166534),
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -1363,15 +1308,26 @@ fun DatabaseSettings(viewModel: AppViewModel) {
     }
 
     if (showResetConfirm) {
+        var isResetting by remember { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { showResetConfirm = false },
+            onDismissRequest = { if (!isResetting) showResetConfirm = false },
             title = { Text("Konfirmasi Reset Database", fontWeight = FontWeight.Bold, color = Color.Red) },
-            text = { Text("Apakah Anda benar-benar yakin ingin menghapus seluruh data pada tabel yang Anda pilih? Tindakan ini permanen dan tidak dapat dibatalkan.") },
+            text = {
+                Text(
+                    if (isResetting) {
+                        "Sedang menghapus data dari perangkat dan cloud Firebase. Mohon tunggu..."
+                    } else {
+                        "Apakah Anda benar-benar yakin ingin menghapus seluruh data pada tabel yang Anda pilih (lokal dan cloud Firebase)? Tindakan ini permanen dan tidak dapat dibatalkan."
+                    }
+                )
+            },
             confirmButton = {
                 Button(
+                    enabled = !isResetting,
                     onClick = {
                         scope.launch {
-                            viewModel.resetDatabase(
+                            isResetting = true
+                            val result = viewModel.resetDatabase(
                                 resetRepairs = resetRepairs,
                                 resetCustomers = resetCustomers,
                                 resetParts = resetParts,
@@ -1379,17 +1335,43 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 resetTechnicians = resetTechnicians,
                                 resetUsers = resetUsers
                             )
-                            Toast.makeText(context, "Database berhasil direset sesuai kriteria terpilih!", Toast.LENGTH_SHORT).show()
+                            isResetting = false
                             showResetConfirm = false
+                            result.onSuccess { cloudCount ->
+                                Toast.makeText(
+                                    context,
+                                    "Database lokal & cloud ($cloudCount data) berhasil dihapus!",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    "Data lokal dihapus, namun cloud gagal: ${err.localizedMessage ?: "Cek koneksi"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Ya, Reset Sekarang", color = Color.White)
+                    if (isResetting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Menghapus...", color = Color.White)
+                    } else {
+                        Text("Ya, Reset Sekarang", color = Color.White)
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) {
+                TextButton(
+                    enabled = !isResetting,
+                    onClick = { showResetConfirm = false }
+                ) {
                     Text("Batal")
                 }
             }
@@ -1492,6 +1474,23 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                     fontSize = 15.sp,
                                     color = if (u.isActive) Color.Black else Color(0xFF7F1D1D)
                                 )
+                                if (AppViewModel.isOwnerEmail(u.username)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .background(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(6.dp)
+                                            )
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "OWNER",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .background(
@@ -1508,7 +1507,9 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                     )
                                 }
                             }
-                            Text("Username: ${u.username} | Role: ${u.role}", fontSize = 12.sp, color = Color.Gray)
+                            val idLabel = if (u.username.contains("@")) "Gmail" else "Username"
+                            val roleLabel = if (AppViewModel.isOwnerEmail(u.username)) "Owner (Admin)" else u.role
+                            Text("$idLabel: ${u.username} | Role: $roleLabel", fontSize = 12.sp, color = Color.Gray)
                             if (!u.isActive) {
                                 Text(
                                     text = "Akses diblokir • Tidak dapat membuka aplikasi",
@@ -1518,7 +1519,11 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                 )
                             } else {
                                 Text(
-                                    text = if (isCurrentSessionUser) "Sedang digunakan saat ini" else "PIN: Tersimpan aman",
+                                    text = when {
+                                        isCurrentSessionUser -> "Sedang digunakan saat ini"
+                                        com.example.util.PinHasher.hasSixDigitPin(u.pin, u.salt) -> "Gmail • PIN 6-digit aktif"
+                                        else -> "Gmail • Belum atur PIN 6-digit"
+                                    },
                                     fontSize = 11.sp,
                                     color = if (isCurrentSessionUser) MaterialTheme.colorScheme.primary else Color.Gray
                                 )
@@ -1627,7 +1632,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                         inputName = u.name
                                         inputUsername = u.username
                                         inputRole = u.role
-                                        inputPin = u.pin
+                                        inputPin = ""
                                         inputPermDashboard = u.permissionDashboard
                                         inputPermCashier = u.permissionCashier
                                         inputPermServices = u.permissionServices
@@ -1646,15 +1651,22 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                 IconButton(
                                     onClick = {
                                         val activeUser = currentUser
-                                        if (activeUser != null && u.id == activeUser.id) {
+                                        if (AppViewModel.isOwnerEmail(u.username)) {
+                                            Toast.makeText(context, "Akun Owner (${AppViewModel.OWNER_EMAIL}) tidak dapat dihapus!", Toast.LENGTH_SHORT).show()
+                                        } else if (activeUser != null && u.id == activeUser.id) {
                                             Toast.makeText(context, "Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif!", Toast.LENGTH_SHORT).show()
                                         } else {
                                             deleteConfirmTypeUser = u
                                         }
                                     },
+                                    enabled = !AppViewModel.isOwnerEmail(u.username),
                                     modifier = Modifier.testTag("btn_delete_user_${u.id}")
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error)
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Hapus",
+                                        tint = if (AppViewModel.isOwnerEmail(u.username)) Color.LightGray else MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
                         }
@@ -1683,11 +1695,28 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                         shape = RoundedCornerShape(12.dp)
                     )
 
+                    val isEditingOwner = editUserId != 0 && AppViewModel.isOwnerEmail(inputUsername)
                     OutlinedTextField(
                         value = inputUsername,
-                        onValueChange = { inputUsername = it },
-                        label = { Text("Username") },
-                        modifier = Modifier.fillMaxWidth(),
+                        onValueChange = { if (!isEditingOwner) inputUsername = it },
+                        enabled = !isEditingOwner,
+                        label = { Text("Email Gmail") },
+                        placeholder = { Text("contoh@gmail.com") },
+                        supportingText = {
+                            Text(
+                                text = if (isEditingOwner) {
+                                    "Email Owner utama terkunci dan selalu memiliki akses Admin penuh."
+                                } else {
+                                    "Hanya alamat Gmail yang ditambahkan di sini yang dapat masuk ke aplikasi."
+                                },
+                                fontSize = 11.sp
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_dialog_user_email"),
                         shape = RoundedCornerShape(12.dp)
                     )
 
@@ -1707,12 +1736,48 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                         }
                     }
 
+                    var showUserPin by remember(editUserId, showAddUserDialog) { mutableStateOf(false) }
                     OutlinedTextField(
                         value = inputPin,
-                        onValueChange = { if (it.length <= 4) inputPin = it },
-                        label = { Text("PIN 4-Digit (Untuk Login)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }
+                            if (digits.length <= com.example.util.PinHasher.PIN_LENGTH) inputPin = digits
+                        },
+                        label = {
+                            Text(
+                                if (editUserId == 0) "PIN Keamanan 6-Digit (Opsional)"
+                                else "PIN Baru 6-Digit (Opsional)"
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                if (editUserId == 0) "Kosongkan agar user buat PIN sendiri"
+                                else "Kosongkan jika tetap pakai PIN lama"
+                            )
+                        },
+                        supportingText = {
+                            Text(
+                                text = if (editUserId == 0) {
+                                    "Opsional. Jika kosong, pengguna akan diminta membuat PIN 6 angka saat pertama login Gmail."
+                                } else {
+                                    "PIN lama terenkripsi. Isi 6 angka baru hanya jika ingin mengganti PIN."
+                                },
+                                fontSize = 11.sp
+                            )
+                        },
+                        visualTransformation = if (showUserPin) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showUserPin = !showUserPin }) {
+                                Icon(
+                                    imageVector = if (showUserPin) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (showUserPin) "Sembunyikan PIN" else "Tampilkan PIN"
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_dialog_user_pin"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -1802,16 +1867,26 @@ fun UserManagementSettings(viewModel: AppViewModel) {
             confirmButton = {
                 Button(
                     onClick = {
-                        if (inputName.trim().isEmpty() || inputUsername.trim().isEmpty() || inputPin.length < 4) {
-                            Toast.makeText(context, "Semua kolom harus diisi & PIN wajib 4 digit!", Toast.LENGTH_SHORT).show()
+                        val trimmedName = inputName.trim()
+                        val trimmedUsername = inputUsername.trim().let {
+                            if (it.contains("@")) it.lowercase(java.util.Locale.ROOT) else it
+                        }
+                        val trimmedPin = inputPin.trim()
+                        if (trimmedName.isEmpty() || trimmedUsername.isEmpty()) {
+                            Toast.makeText(context, "Nama lengkap dan email Gmail wajib diisi!", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val pinValid = trimmedPin.isEmpty() || (trimmedPin.length == com.example.util.PinHasher.PIN_LENGTH && trimmedPin.all { it.isDigit() })
+                        if (!pinValid) {
+                            Toast.makeText(context, "PIN wajib berupa 6 angka!", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
                         viewModel.saveUser(
                             id = editUserId,
-                            name = inputName,
-                            username = inputUsername,
+                            name = trimmedName,
+                            username = trimmedUsername,
                             role = inputRole,
-                            pin = inputPin,
+                            pin = trimmedPin,
                             permissionDashboard = inputPermDashboard,
                             permissionCashier = inputPermCashier,
                             permissionServices = inputPermServices,
@@ -1821,6 +1896,12 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                             permissionSettings = inputPermSettings,
                             isActive = inputIsActive
                         )
+                        val feedback = when {
+                            editUserId == 0 -> "Pengguna baru berhasil ditambahkan."
+                            trimmedPin.isNotEmpty() -> "Data dan PIN pengguna berhasil diperbarui."
+                            else -> "Data pengguna berhasil diperbarui."
+                        }
+                        Toast.makeText(context, feedback, Toast.LENGTH_SHORT).show()
                         showAddUserDialog = false
                     }
                 ) {
@@ -1865,161 +1946,118 @@ fun UserManagementSettings(viewModel: AppViewModel) {
 
 @Composable
 fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
-    val users by viewModel.users.collectAsState()
-    var selectedUser by remember { mutableStateOf<User?>(null) }
-    var pinInput by remember { mutableStateOf("") }
-    
+    val activeUser by viewModel.currentUser.collectAsState()
+    var switchError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 400.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Masuk / Ganti Pengguna",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = "Akun aktif",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(48.dp)
                 )
 
                 Text(
-                    text = "Pilih akun pengguna untuk masuk ke dalam sistem:",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray
+                    text = "Ganti Akun Google",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                
-                var expanded by remember { mutableStateOf(false) }
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { expanded = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+
+                if (activeUser != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = selectedUser?.let {
-                                "${it.name}${if (!it.isActive) " (Nonaktif)" else ""}"
-                            } ?: "Pilih Akun...",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        users.forEach { u ->
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text("${u.name} (${u.role})")
-                                        if (!u.isActive) {
-                                            Text(
-                                                text = "Nonaktif",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.error
-                                            )
-                                        }
-                                    }
-                                },
-                                onClick = {
-                                    selectedUser = u
-                                    pinInput = ""
-                                    expanded = false
-                                }
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = activeUser!!.name,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = activeUser!!.username,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Peran: ${activeUser!!.role}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 2.dp)
                             )
                         }
                     }
                 }
 
-                val chosenUser = selectedUser
-                if (chosenUser != null && !chosenUser.isActive) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("switch_user_inactive_warning")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Block,
-                                contentDescription = "Nonaktif",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            Text(
-                                text = "Akun \"${chosenUser.name}\" sedang dinonaktifkan oleh Admin dan tidak dapat membuka aplikasi.",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                    }
-                } else if (chosenUser != null) {
-                    OutlinedTextField(
-                        value = pinInput,
-                        onValueChange = { if (it.length <= 4) pinInput = it },
-                        label = { Text("PIN 4-Digit") },
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(12.dp)
+                if (!switchError.isNullOrBlank()) {
+                    Text(
+                        text = switchError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center
                     )
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
+                com.example.ui.feature.auth.GoogleSignInActionButton(
+                    viewModel = viewModel,
+                    buttonText = "Ganti Akun dengan Google",
+                    clearExistingSelection = true,
+                    testTagName = "btn_switch_google_account",
+                    onSuccess = { user ->
+                        switchError = null
+                        Toast.makeText(context, "Masuk sebagai ${user.name}", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    },
+                    onError = { msg -> switchError = msg }
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Batal")
+                        Text("Tutup")
                     }
-
-                    Button(
+                    OutlinedButton(
                         onClick = {
-                            val user = selectedUser
-                            if (user != null) {
-                                when (viewModel.switchUser(user, pinInput)) {
-                                    AppViewModel.UserSwitchStatus.SUCCESS -> {
-                                        Toast.makeText(context, "Selamat datang, ${user.name}!", Toast.LENGTH_SHORT).show()
-                                        onDismiss()
-                                    }
-                                    AppViewModel.UserSwitchStatus.INACTIVE -> {
-                                        Toast.makeText(context, "Akun ${user.name} sedang dinonaktifkan oleh Admin!", Toast.LENGTH_LONG).show()
-                                    }
-                                    AppViewModel.UserSwitchStatus.WRONG_PIN -> {
-                                        Toast.makeText(context, "PIN yang Anda masukkan salah!", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
+                            onDismiss()
+                            viewModel.logout()
                         },
-                        enabled = selectedUser != null && selectedUser?.isActive == true && pinInput.length >= 4,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("btn_dialog_logout"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
                     ) {
-                        Text("Masuk")
+                        Text("Keluar")
                     }
                 }
             }

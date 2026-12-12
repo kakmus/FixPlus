@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.data.sync.FirestoreSyncManager
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -15,6 +16,9 @@ class ShoppingViewModel @JvmOverloads constructor(
     private val repository: AppRepository = RoomAppRepository(AppDatabase.getDatabase(application).appDao())
 ) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences("shop_settings", Context.MODE_PRIVATE)
+    private val firestoreSyncManager by lazy {
+        FirestoreSyncManager.getInstance(getApplication())
+    }
 
     // === Shop Profile state from SharedPreferences ===
     val shopName = MutableStateFlow(prefs.getString("shop_name", "FixPlus POS & Service") ?: "FixPlus POS & Service")
@@ -50,6 +54,10 @@ class ShoppingViewModel @JvmOverloads constructor(
         repairRecordId: Int? = null
     ) {
         viewModelScope.launch {
+            val existing = if (id != 0) {
+                preOrders.value.firstOrNull { it.id == id }
+                    ?: repository.allPreOrders.first().firstOrNull { it.id == id }
+            } else null
             val order = PreOrder(
                 id = if (id == 0) 0 else id,
                 customerId = customerId,
@@ -60,15 +68,18 @@ class ShoppingViewModel @JvmOverloads constructor(
                 itemName = itemName,
                 qty = qty,
                 status = status,
-                notes = notes
+                notes = notes,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             repository.insertPreOrder(order)
+            firestoreSyncManager.pushPreOrder(order)
         }
     }
 
     fun deletePreOrder(order: PreOrder) {
         viewModelScope.launch {
             repository.deletePreOrder(order)
+            firestoreSyncManager.deletePreOrderFromCloud(order)
         }
     }
 
@@ -85,6 +96,10 @@ class ShoppingViewModel @JvmOverloads constructor(
         repairRecordId: Int? = null
     ) {
         viewModelScope.launch {
+            val existing = if (id != 0) {
+                requestedItems.value.firstOrNull { it.id == id }
+                    ?: repository.allRequestedItems.first().firstOrNull { it.id == id }
+            } else null
             val item = RequestedItem(
                 id = if (id == 0) 0 else id,
                 customerId = customerId,
@@ -95,15 +110,18 @@ class ShoppingViewModel @JvmOverloads constructor(
                 customerName = customerName,
                 customerPhone = customerPhone,
                 status = status,
-                notes = notes
+                notes = notes,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             repository.insertRequestedItem(item)
+            firestoreSyncManager.pushRequestedItem(item)
         }
     }
 
     fun deleteRequestedItem(item: RequestedItem) {
         viewModelScope.launch {
             repository.deleteRequestedItem(item)
+            firestoreSyncManager.deleteRequestedItemFromCloud(item)
         }
     }
 
@@ -111,6 +129,7 @@ class ShoppingViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val updated = part.copy(isShoppingSelected = !part.isShoppingSelected)
             repository.insertSparePart(updated)
+            firestoreSyncManager.pushSparePart(updated)
         }
     }
 
@@ -126,6 +145,7 @@ class ShoppingViewModel @JvmOverloads constructor(
                 isShoppingSelected = if (ignoredUntil > 0) false else part.isShoppingSelected
             )
             repository.insertSparePart(updated)
+            firestoreSyncManager.pushSparePart(updated)
         }
     }
 
@@ -134,7 +154,9 @@ class ShoppingViewModel @JvmOverloads constructor(
             val parts = repository.allSpareParts.first()
             parts.forEach { part ->
                 if (part.isShoppingSelected) {
-                    repository.insertSparePart(part.copy(isShoppingSelected = false))
+                    val updated = part.copy(isShoppingSelected = false)
+                    repository.insertSparePart(updated)
+                    firestoreSyncManager.pushSparePart(updated)
                 }
             }
         }

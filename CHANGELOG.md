@@ -7,12 +7,19 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 ## [Terkini / Unreleased]
 
 ### Ditambahkan
+- **Keamanan Berlapis PIN 6-Digit**:
+  - Setiap login baru melalui **Google (Gmail)** kini dilanjutkan dengan verifikasi **PIN 6 digit** (bagi akun yang belum memiliki PIN 6 digit, aplikasi otomatis meminta pengguna membuat dan mengonfirmasi PIN baru).
+  - **Kunci Layar Otomatis 5 Menit Idle**: Setelah 5 menit tanpa aktivitas (baik saat aplikasi terbuka maupun saat kembali dari latar belakang), layar otomatis terkunci dan meminta **PIN 6 digit** tanpa mengeluarkan sesi Gmail. Dilengkapi jeda tunggu 60 detik setelah 5 kali salah input, sinkronisasi hash PIN antar perangkat, serta pengaturan/reset PIN 6 digit di menu **Pengaturan > Pengguna**.
 - **Sinkronisasi Data Real-Time Multi-Device Antar Perangkat (Firebase Firestore & Room)**:
   - Sinkronisasi dua arah real-time (`FirestoreSyncManager`) yang menghubungkan penyimpanan lokal SQLite Room dengan Cloud Firebase Firestore untuk seluruh modul (Servis HP, Stok Sparepart, Transaksi Kasir POS, Direktori Pelanggan, Teknisi, Pre-Order, Permintaan Barang, dan Catatan).
   - Pemasangan **Real-Time Snapshot Listeners** pada seluruh koleksi dokumen di cloud sehingga perubahan data di Perangkat 1 (tambah servis baru, update status servis, penjualan kasir/pemotongan stok, atau tambah pelanggan) langsung terupdate secara instan di Perangkat 2 dalam hitungan detik tanpa perlu restart aplikasi.
   - Skema ID dokumen anti-tabrakan (`SRV-...`, `INV-...`, SKU, nomor telepon) dan *Foreign Key Safety Resolver* untuk mencegah duplikasi serta error SQLite antar perangkat.
   - Heartbeat sesi live (`device_sessions`) yang mendeteksi dan menampilkan jumlah perangkat toko yang sedang aktif secara transparan (mendukung kolaborasi hingga 10+ user/perangkat).
   - Tombol **"Sinkronkan Sekarang (Multi-Device)"** dan indikator live status koneksi di menu **Pengaturan > Database & Backup**.
+  - **Indikator 1 Simbol Status Sinkronisasi (Top Bar & Pengaturan)**: Ikon awan tunggal yang selalu tampil di bilah atas dengan 4 warna penanda real-time (**kuning** berdenyut saat sinkronisasi berjalan, **hijau** saat aktif & berhasil, **merah** saat gagal, dan **hitam** saat perangkat offline beserta sinkronisasi otomatis saat kembali online). Ketuk ikon untuk melihat detail status, waktu sinkronisasi terakhir, legenda warna, dan tombol sinkronisasi cepat.
+- **Filter Periode & Toggle Servis Diambil (Servis & Kasir)**:
+  - Tombol filter **Hari Ini**, **Minggu Ini** (dihitung mulai hari **Senin**), **Bulan Ini**, dan **Semua** pada tabel **Servis** dan **Riwayat Transaksi Kasir**, dengan tampilan default **Hari Ini**.
+  - Tombol **Tampilkan Servis Diambil** pada halaman **Servis** dengan kondisi default **tersembunyi** (menampilkan jumlah servis berstatus *Diambil* dalam periode yang dipilih).
 - **Dukungan Multi-Device & Cloud Database (Firebase Firestore & Auth)**:
   - Integrasi cloud database **Firebase Firestore** dan **Firebase Authentication** untuk mendukung akses multi-device secara real-time (mendukung kolaborasi hingga 10+ user/perangkat toko secara bersamaan).
   - Kartu indikator status **"Cloud Database (Firebase) - Terhubung (Aktif)"** di menu **Pengaturan > Database & Backup** yang menampilkan Project ID, Database ID, dan status multi-device secara transparan.
@@ -36,9 +43,20 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 - **Alarm Pengingat Berkelanjutan**: Catatan & pengingat kini membunyikan suara dan getar terus-menerus maksimal 3 menit hingga dihentikan pengguna.
 
 ### Diubah
+- **Login Menggunakan Akun Google (Gmail) Khusus Email Terdaftar**: Halaman login, layar kunci sesi, dialog **Ganti Akun**, dan kunci akses **Pengaturan** kini memakai tombol **Masuk dengan Google** (Firebase Authentication + Jetpack Credential Manager). Hanya **Owner** (`itiga.gt@gmail.com`, selalu memiliki akses Admin penuh dan tidak dapat dihapus/dinonaktifkan) serta email Gmail yang sudah ditambahkan & berstatus **Aktif** di **Pengaturan > Pengguna** yang bisa masuk — daftar akun ikut tersinkronisasi antar perangkat melalui Cloud Firestore. Email yang belum terdaftar otomatis ditolak.
+- **Halaman Login Diaktifkan Kembali**: Menghapus *auto-login* otomatis saat aplikasi dibuka sehingga halaman **Login** selalu tampil terlebih dahulu setiap kali aplikasi dijalankan.
+- **Backup Otomatis GitHub Menjadi Harian Terjadwal**: Mengubah auto-backup database (`.db`) ke GitHub dari jeda 2 menit setiap perubahan data menjadi terjadwal otomatis **1x sehari** (default pukul **22:00**, jam dapat diubah langsung melalui menu **Pengaturan > Database & Backup**). Jadwal tetap aktif setelah perangkat restart dan otomatis mengejar backup jika waktu hari tersebut terlewat (backup manual kapan saja tetap tersedia).
 - **Mode Pembayaran Servis di Kasir**: Saat membayar transaksi dari menu Servis (`pendingRepair`), katalog sparepart (beserta bar pencarian/urutan dan tombol keranjang kosong) disembunyikan dan rincian biaya servis langsung ditampilkan secara terbuka agar kasir fokus pada tagihan servis.
 
 ### Diperbaiki
+- **Sesi Login Google Tidak Tersimpan Saat Buka Ulang Aplikasi**: Aplikasi kini otomatis memulihkan sesi akun Gmail yang sudah login ketika dibuka kembali lewat ikon menu HP (dengan tetap memverifikasi status aktif/izin akun secara aman) serta tidak lagi mengeluarkan pengguna secara otomatis setelah 5 menit tidak aktif.
+- **Kolom PIN di Edit Pengguna**: Tidak lagi menampilkan teks acak (hasil enkripsi/hash PIN) yang membuat kolom terkunci saat mengedit akun di **Pengaturan > Pengguna**. Kolom PIN kini tampil kosong sebagai opsi **PIN Baru 4-Digit (Opsional)** dengan tombol lihat/sembunyikan PIN — biarkan kosong untuk tetap memakai PIN lama, atau ketik 4 angka baru untuk menggantinya.
+- **Sinkronisasi Multi-Device (Instalasi Baru Kosong & Hapus Permanen)**:
+  - Menghapus pengisian otomatis data contoh (`seedSampleData`) pada instalasi baru agar perangkat baru selalu mulai dalam keadaan kosong (kecuali akun login default lokal) dan tidak mengunggah data contoh ke database cloud.
+  - Memperbaiki bug data yang sudah dihapus muncul kembali setelah sinkronisasi dengan menjadikan `FirestoreSyncManager` singleton bersama, menyimpan *tombstone* penghapusan secara persisten, menjalankan hapus tertunda & penarikan *tombstone* dari server sebelum listener aktif, memproses `DocumentChange.Type.REMOVED`, menyertakan penghapusan `transactions` pada reset database, serta menyinkronkan aksi catatan dari AI Asisten.
+  - Menjaga konsistensi ID dokumen (termasuk sanitasi karakter `/` dan pembersihan ID lama saat mengubah nomor HP pelanggan, SKU sparepart, atau nama teknisi) agar tidak menimbulkan duplikat saat sinkronisasi.
+  - **Hapus Data & Reset Database Cloud**: Menyelaraskan deploy ulang rules Firestore ke database utama, menghapus dokumen satuan beserta duplikat ber-ID lama lewat pencocokan field kunci secara atomik (`WriteBatch`), mengosongkan koleksi langsung di server saat **Reset Database** (termasuk dokumen yang sudah tidak ada di lokal), serta menampilkan indikator proses dan pesan sukses/error cloud secara langsung.
+  - **Hapus Data Muncul Lagi Saat Sinkronkan Manual**: Menghubungkan aksi simpan & hapus pada halaman **Stok Sparepart** (`InventoryViewModel`), **Pelanggan** (`CustomerViewModel`), dan **Daftar Belanja / Pre-Order / Permintaan Barang** (`ShoppingViewModel`) langsung ke `FirestoreSyncManager`, memastikan tombol **Sinkronkan Sekarang** menunggu proses hapus selesai sebelum menarik data, memakai pencocokan hapus yang tidak peka huruf besar/kecil maupun format nomor HP/spasi, menjaga masa tenggang *tombstone* lokal, serta menampilkan pesan konfirmasi hasil sinkronisasi di menu Pengaturan.
 - **Portal Web Tracking GitHub Pages (Error 404 & Repository Baru)**:
   - Menjaga kolom **Repository Publik Portal** tetap tampil dan tersimpan walaupun opsi gunakan Token PAT dari Backup GitHub diaktifkan, serta mencegah reset input teks saat mengganti ke repository baru.
   - Mendukung publikasi otomatis ke **repository baru** (termasuk repo baru yang masih kosong, branch default non-`main`, dan pengunggahan otomatis `index.html` + `.nojekyll` apabila belum ada di repo baru).
@@ -95,5 +113,6 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
    - Pengaturan profil toko & footer nota, **Tracking Online** (Portal Web GitHub Pages, Bot Telegram Deep-Link, URL kustom, dan pratinjau QR/Barcode), backup/restore file `.db`, ekspor/impor CSV, Auto Backup GitHub, dan log audit aktivitas. *(Integrasi backup Google Sheets telah dihapus).*
 
 10. **Sinkronisasi Cloud Real-Time Multi-Device (Firebase Firestore)**
-    - Sinkronisasi dua arah instan antar perangkat (hingga 10 perangkat/pengguna aktif): data servis, kasir, stok sparepart, dan pelanggan langsung seragam di semua perangkat saat ada penambahan atau pengubahan.
-    - Dilengkapi tombol sinkronisasi manual ("Sinkronkan Sekarang"), deteksi jumlah perangkat aktif real-time, dan proteksi integritas data offline-first.
+    - Sinkronisasi dua arah instan antar perangkat (hingga 10 perangkat/pengguna aktif): data servis, kasir, stok sparepart, pelanggan, teknisi, pre-order, permintaan barang, dan catatan langsung seragam di semua perangkat saat ditambah, diubah, maupun dihapus.
+    - Instalasi baru selalu dimulai tanpa data contoh agar langsung siap menerima data asli dari cloud tanpa duplikasi.
+    - Dilengkapi penanda hapus (*tombstone*) persisten agar data terhapus tidak muncul kembali saat sinkronisasi, tombol **"Sinkronkan Sekarang"**, deteksi jumlah perangkat aktif real-time, dan proteksi integritas data offline-first.

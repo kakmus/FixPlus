@@ -7,6 +7,7 @@ import com.example.data.AppDatabase
 import com.example.data.AppRepository
 import com.example.data.RoomAppRepository
 import com.example.data.Customer
+import com.example.data.sync.FirestoreSyncManager
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -20,6 +21,10 @@ class CustomerViewModel @JvmOverloads constructor(
     application: Application,
     private val repository: AppRepository = RoomAppRepository(AppDatabase.getDatabase(application).appDao())
 ) : AndroidViewModel(application) {
+
+    private val firestoreSyncManager by lazy {
+        FirestoreSyncManager.getInstance(getApplication())
+    }
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -51,21 +56,32 @@ class CustomerViewModel @JvmOverloads constructor(
 
     fun saveCustomer(id: Int, name: String, phone: String, email: String, address: String, loyaltyPoints: Int) {
         viewModelScope.launch {
+            val existing = if (id != 0) repository.getCustomerById(id) else null
             val customer = Customer(
                 id = if (id == 0) 0 else id,
                 name = name,
                 phone = phone,
                 email = email,
                 address = address,
-                loyaltyPoints = loyaltyPoints
+                loyaltyPoints = loyaltyPoints,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis()
             )
             repository.insertCustomer(customer)
+            if (existing != null) {
+                val oldDocId = firestoreSyncManager.custDocId(existing)
+                val newDocId = firestoreSyncManager.custDocId(customer)
+                if (oldDocId != newDocId) {
+                    firestoreSyncManager.deleteFromCloud("customers", oldDocId)
+                }
+            }
+            firestoreSyncManager.pushCustomer(customer)
         }
     }
 
     fun deleteCustomer(customer: Customer) {
         viewModelScope.launch {
             repository.deleteCustomer(customer)
+            firestoreSyncManager.deleteCustomerFromCloud(customer)
         }
     }
 }

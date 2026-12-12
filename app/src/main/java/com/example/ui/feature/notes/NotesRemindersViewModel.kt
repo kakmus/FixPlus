@@ -58,7 +58,7 @@ class NotesRemindersViewModel(
     private val groqClient = GroqApiClient()
     private val dbContextBuilder = DatabaseAiContextBuilder(repository)
     private val firestoreSyncManager by lazy {
-        com.example.data.sync.FirestoreSyncManager(application, AppDatabase.getDatabase(application).appDao())
+        com.example.data.sync.FirestoreSyncManager.getInstance(application)
     }
     private val geminiModel by lazy {
         Firebase.ai.generativeModel(modelName = "gemini-3.8-flash")
@@ -178,7 +178,7 @@ class NotesRemindersViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
             repository.deleteNoteReminder(note)
-            firestoreSyncManager.deleteFromCloud("note_reminders", "note_${note.createdAt}")
+            firestoreSyncManager.deleteNoteFromCloud(note)
             ReminderScheduler.cancel(ctx, note.id)
             if (ReminderAlarmEngine.activeAlarm.value?.noteId == note.id) {
                 ReminderAlarmService.stopAlarm(ctx)

@@ -1,5 +1,6 @@
 package com.example.ui.feature.settings
 
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -41,6 +42,10 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
 
     val config by viewModel.gitHubBackupConfig.collectAsState()
     val uiState by viewModel.autoBackupUiState.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshGitHubBackupStatus()
+    }
 
     var repoInput by remember { mutableStateOf(config.repository) }
     var tokenInput by remember { mutableStateOf(config.token) }
@@ -116,13 +121,13 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "5. Auto Backup DB ke GitHub",
+                            text = "5. Backup Harian DB ke GitHub",
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Otomatis unggah file .db 2 menit setelah data berubah",
+                            text = "Otomatis unggah file .db setiap hari pukul ${config.formattedScheduleTime()}",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -139,9 +144,9 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             filePath = pathInput
                         )
                         val msg = if (checked) {
-                            "Auto-backup GitHub diaktifkan (jeda 2 menit setiap perubahan data)."
+                            "Backup harian GitHub aktif (setiap hari pukul ${config.formattedScheduleTime()})."
                         } else {
-                            "Auto-backup GitHub dinonaktifkan."
+                            "Backup harian GitHub dinonaktifkan."
                         }
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     },
@@ -212,18 +217,13 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         }
 
                         val statusText = when (uiState.phase) {
-                            AutoBackupPhase.WAITING -> {
-                                val mins = uiState.remainingSeconds / 60
-                                val secs = uiState.remainingSeconds % 60
-                                val countdown = String.format(Locale.US, "%02d:%02d", mins, secs)
-                                "Perubahan data terdeteksi — Backup otomatis dalam $countdown"
-                            }
+                            AutoBackupPhase.WAITING -> "Menunggu jadwal backup harian pukul ${config.formattedScheduleTime()}"
                             AutoBackupPhase.BACKING_UP -> "Sedang mengunggah file database (.db) ke GitHub..."
-                            AutoBackupPhase.SUCCESS -> "Backup ke GitHub berhasil!"
-                            AutoBackupPhase.IDLE -> "Aktif — Memantau perubahan database (waktu tunggu 2 menit)"
+                            AutoBackupPhase.SUCCESS -> "Backup ke GitHub berhasil! Terjadwal tiap hari pukul ${config.formattedScheduleTime()}"
+                            AutoBackupPhase.IDLE -> "Aktif — Backup otomatis setiap hari pukul ${config.formattedScheduleTime()}"
                             AutoBackupPhase.ERROR -> "Backup gagal: ${uiState.lastError ?: "Terjadi kesalahan"}"
-                            AutoBackupPhase.NOT_CONFIGURED -> "Lengkapi Repository & Token GitHub agar auto-backup berjalan."
-                            AutoBackupPhase.DISABLED -> "Auto-backup nonaktif. Aktifkan sakelar di atas untuk memulai."
+                            AutoBackupPhase.NOT_CONFIGURED -> "Lengkapi Repository & Token GitHub agar backup harian berjalan."
+                            AutoBackupPhase.DISABLED -> "Backup harian nonaktif. Aktifkan sakelar di atas untuk memulai."
                         }
 
                         Text(
@@ -279,6 +279,17 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         }
                     }
 
+                    if (config.enabled && config.isValid() && uiState.nextBackupAt > 0L) {
+                        val nextFormatted = SimpleDateFormat("EEEE, dd MMM yyyy • HH:mm", Locale("id", "ID"))
+                            .format(Date(uiState.nextBackupAt))
+                        Text(
+                            text = "Jadwal berikutnya: $nextFormatted",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = bannerColors.second.copy(alpha = 0.9f)
+                        )
+                    }
+
                     if (uiState.lastBackupAt > 0L) {
                         val formattedTime = SimpleDateFormat("dd MMM yyyy, HH:mm:ss", Locale("id", "ID"))
                             .format(Date(uiState.lastBackupAt))
@@ -287,6 +298,99 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+
+            // Pengaturan Jam Backup Harian
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        TimePickerDialog(
+                            context,
+                            { _, hourOfDay, minute ->
+                                viewModel.updateGitHubBackupConfig(
+                                    token = tokenInput,
+                                    repository = repoInput,
+                                    branch = branchInput,
+                                    filePath = pathInput,
+                                    scheduleHour = hourOfDay,
+                                    scheduleMinute = minute
+                                )
+                                val label = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
+                                Toast.makeText(
+                                    context,
+                                    "Jadwal backup harian diatur ke pukul $label.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            config.scheduleHour,
+                            config.scheduleMinute,
+                            true
+                        ).show()
+                    }
+                    .testTag("github_schedule_time_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = "Jam Backup Harian",
+                            tint = accentIndigo,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Jam Backup Harian",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Berjalan 1x sehari secara otomatis",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = accentIndigo.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, accentIndigo.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = config.formattedScheduleTime(),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                color = accentIndigo
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Ubah Jam",
+                                tint = accentIndigo,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
                     }
                 }
             }

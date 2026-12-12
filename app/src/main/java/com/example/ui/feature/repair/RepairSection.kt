@@ -1,6 +1,8 @@
 package com.example.ui.feature.repair
 
 import com.example.ui.*
+import com.example.ui.components.DatePeriodFilter
+import com.example.ui.components.DatePeriodFilterBar
 import com.example.ui.components.EmptyState
 import com.example.ui.feature.settings.PriceEstimationDialog
 import com.example.ui.feature.settings.RollbackAdminAuthDialog
@@ -101,8 +103,18 @@ fun RepairSection(
     val repairs by viewModel.repairs.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val isUserAdmin = currentUser?.role == "Admin"
-    val repairsToShow = remember(repairs, isUserAdmin) {
-        if (isUserAdmin) repairs else repairs.filter { it.status != RepairStatus.DIAMBIL }
+    var selectedDatePeriod by remember { mutableStateOf(DatePeriodFilter.HARI_INI) }
+    var showPickedUpRepairs by remember { mutableStateOf(false) }
+
+    val repairsInPeriod = remember(repairs, selectedDatePeriod) {
+        val periodStart = selectedDatePeriod.startTimestampMillis()
+        repairs.filter { it.createdAt >= periodStart }
+    }
+    val pickedUpCountInPeriod = remember(repairsInPeriod) {
+        repairsInPeriod.count { it.status == RepairStatus.DIAMBIL }
+    }
+    val repairsToShow = remember(repairsInPeriod, showPickedUpRepairs) {
+        if (showPickedUpRepairs) repairsInPeriod else repairsInPeriod.filter { it.status != RepairStatus.DIAMBIL }
     }
     val customers by viewModel.customers.collectAsState()
     val technicians by viewModel.technicians.collectAsState()
@@ -123,7 +135,13 @@ fun RepairSection(
         listOf("Semua") + visibleStatuses.map { it.label }
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabsList.size })
-    val selectedFilterStatus = tabsList.getOrNull(pagerState.currentPage) ?: "Semua"
+    LaunchedEffect(tabsList.size) {
+        if (pagerState.currentPage >= tabsList.size) {
+            pagerState.scrollToPage(0)
+        }
+    }
+    val safeCurrentPage = pagerState.currentPage.coerceIn(0, (tabsList.size - 1).coerceAtLeast(0))
+    val selectedFilterStatus = tabsList.getOrNull(safeCurrentPage) ?: "Semua"
 
     // Dialog Input states
     val coroutineScope = rememberCoroutineScope()
@@ -350,7 +368,70 @@ fun RepairSection(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Filter Periode & Toggle Tampilkan Servis Diambil
+            val togglePickedUpChip: @Composable () -> Unit = {
+                FilterChip(
+                    selected = showPickedUpRepairs,
+                    onClick = { showPickedUpRepairs = !showPickedUpRepairs },
+                    label = {
+                        Text(
+                            text = if (pickedUpCountInPeriod > 0) {
+                                "Tampilkan Servis Diambil ($pickedUpCountInPeriod)"
+                            } else {
+                                "Tampilkan Servis Diambil"
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = if (showPickedUpRepairs) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (showPickedUpRepairs) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            contentDescription = if (showPickedUpRepairs) "Sembunyikan servis diambil" else "Tampilkan servis diambil",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.secondary
+                    ),
+                    modifier = Modifier.testTag("toggle_show_picked_up_repairs")
+                )
+            }
+
+            if (isTablet) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DatePeriodFilterBar(
+                        selectedPeriod = selectedDatePeriod,
+                        onSelectPeriod = { selectedDatePeriod = it },
+                        testTagPrefix = "repair_period"
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    togglePickedUpChip()
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    DatePeriodFilterBar(
+                        selectedPeriod = selectedDatePeriod,
+                        onSelectPeriod = { selectedDatePeriod = it },
+                        testTagPrefix = "repair_period",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    togglePickedUpChip()
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Horizontal Status Pills
             Row(
@@ -358,14 +439,14 @@ fun RepairSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ScrollableTabRow(
-                    selectedTabIndex = pagerState.currentPage,
+                    selectedTabIndex = safeCurrentPage,
                     edgePadding = 0.dp,
                     divider = {}
                 ) {
                     tabsList.forEachIndexed { index, tabTitle ->
                         val count = if (tabTitle == "Semua") repairsToShow.size else repairsToShow.count { it.status.label == tabTitle }
                         Tab(
-                            selected = pagerState.currentPage == index,
+                            selected = safeCurrentPage == index,
                             onClick = {
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(index)

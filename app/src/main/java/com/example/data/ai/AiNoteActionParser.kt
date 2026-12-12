@@ -111,6 +111,7 @@ object AiNoteActionParser {
                             )
                             val insertedId = repository.insertNoteReminder(newNote).toInt()
                             val savedNote = newNote.copy(id = insertedId)
+                            com.example.data.sync.FirestoreSyncManager.getInstance(context).pushNoteReminder(savedNote)
                             existingNotes.add(savedNote)
 
                             if (savedNote.isReminder && savedNote.reminderAt != null) {
@@ -140,6 +141,9 @@ object AiNoteActionParser {
                                 completedAt = now,
                                 updatedAt = now
                             )
+                            com.example.data.sync.FirestoreSyncManager.getInstance(context).pushNoteReminder(
+                                target.copy(isCompleted = true, completedAt = now, updatedAt = now)
+                            )
                             ReminderScheduler.cancel(context, target.id)
                             summaries.add("Ditandai selesai: \"${target.title}\"")
                             repository.insertAuditLog(
@@ -156,6 +160,7 @@ object AiNoteActionParser {
                         val target = findTargetNote(obj, existingNotes)
                         if (target != null) {
                             repository.deleteNoteReminder(target)
+                            com.example.data.sync.FirestoreSyncManager.getInstance(context).deleteNoteFromCloud(target)
                             ReminderScheduler.cancel(context, target.id)
                             existingNotes.removeAll { it.id == target.id }
                             summaries.add("Catatan dihapus: \"${target.title}\"")
