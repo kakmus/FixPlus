@@ -17,7 +17,10 @@ import java.util.Locale
 import java.util.Date
 import androidx.activity.compose.BackHandler
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -2486,118 +2489,124 @@ fun CustomerSelectionDialog(
     }
 }
 
+fun generateTransactionReceiptBitmap(receipt: Transaction, viewModel: AppViewModel): Bitmap {
+    val parsedItems = parseReceiptItems(receipt.itemsJson)
+    val width = 600
+    val itemHeight = parsedItems.size * 50
+    val height = 780 + itemHeight
+
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.drawColor(android.graphics.Color.WHITE)
+
+    val paint = android.graphics.Paint().apply {
+        color = android.graphics.Color.BLACK
+        isAntiAlias = true
+        textSize = 22f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL)
+    }
+
+    val boldPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.BLACK
+        isAntiAlias = true
+        textSize = 24f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+    }
+
+    val titlePaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.BLACK
+        isAntiAlias = true
+        textSize = 30f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+    }
+
+    var y = 60f
+
+    val sName = viewModel.shopName.value.uppercase()
+    val sAddress = viewModel.shopAddress.value
+    val sPhone = viewModel.shopPhone.value
+    val sFooter = viewModel.shopFooter.value
+
+    // Header
+    canvas.drawText(sName, (width - titlePaint.measureText(sName)) / 2, y, titlePaint)
+    y += 40f
+    canvas.drawText(sAddress, (width - paint.measureText(sAddress)) / 2, y, paint)
+    y += 35f
+    canvas.drawText("Telp/WA: $sPhone", (width - paint.measureText("Telp/WA: $sPhone")) / 2, y, paint)
+    y += 45f
+
+    val dash = "--------------------------------------"
+    canvas.drawText(dash, (width - paint.measureText(dash)) / 2, y, paint)
+    y += 40f
+
+    canvas.drawText("Struk Pembayaran / Nota", (width - boldPaint.measureText("Struk Pembayaran / Nota")) / 2, y, boldPaint)
+    y += 45f
+
+    val margin = 40f
+    canvas.drawText("No Nota:    ${receipt.invoiceNumber}", margin, y, paint)
+    y += 35f
+    canvas.drawText("Pelanggan:  ${receipt.customerName}", margin, y, paint)
+    y += 35f
+    canvas.drawText("Metode:     ${receipt.paymentMethod}", margin, y, paint)
+    y += 35f
+    val kasirName = viewModel.currentUser.value?.name ?: "System"
+    canvas.drawText("Dibuat Oleh: $kasirName", margin, y, paint)
+    y += 45f
+
+    canvas.drawText(dash, (width - paint.measureText(dash)) / 2, y, paint)
+    y += 40f
+
+    parsedItems.forEach { item ->
+        canvas.drawText(item.name, margin, y, boldPaint)
+        y += 35f
+        val qtyStr = "${item.qty} x ${viewModel.formatCurrency(item.price)}"
+        val totalStr = viewModel.formatCurrency(item.price * item.qty)
+        canvas.drawText(qtyStr, margin, y, paint)
+        canvas.drawText(totalStr, width - margin - paint.measureText(totalStr), y, boldPaint)
+        y += 45f
+    }
+
+    canvas.drawText(dash, (width - paint.measureText(dash)) / 2, y, paint)
+    y += 40f
+
+    val subtotalStr = viewModel.formatCurrency(receipt.subtotal)
+    canvas.drawText("Subtotal:", margin, y, paint)
+    canvas.drawText(subtotalStr, width - margin - paint.measureText(subtotalStr), y, paint)
+    y += 35f
+
+    if (receipt.discount > 0) {
+        val discStr = "- ${viewModel.formatCurrency(receipt.discount)}"
+        canvas.drawText("Diskon:", margin, y, paint)
+        canvas.drawText(discStr, width - margin - paint.measureText(discStr), y, paint)
+        y += 35f
+    }
+
+    val grandTotalStr = viewModel.formatCurrency(receipt.grandTotal)
+    canvas.drawText("Total Bayar:", margin, y, boldPaint)
+    canvas.drawText(grandTotalStr, width - margin - boldPaint.measureText(grandTotalStr), y, boldPaint)
+    y += 40f
+
+    val paidStr = viewModel.formatCurrency(receipt.paidAmount)
+    canvas.drawText("Dibayar:", margin, y, paint)
+    canvas.drawText(paidStr, width - margin - paint.measureText(paidStr), y, paint)
+    y += 35f
+
+    val changeStr = viewModel.formatCurrency(receipt.changeAmount)
+    canvas.drawText("Kembalian:", margin, y, paint)
+    canvas.drawText(changeStr, width - margin - paint.measureText(changeStr), y, paint)
+    y += 50f
+
+    canvas.drawText(sFooter, (width - paint.measureText(sFooter)) / 2, y, paint)
+    y += 35f
+    canvas.drawText("Barang servis digaransi 1 bulan.", (width - paint.measureText("Barang servis digaransi 1 bulan.")) / 2, y, paint)
+
+    return bitmap
+}
+
 fun saveReceiptToGallery(context: android.content.Context, receipt: Transaction, viewModel: AppViewModel) {
     try {
-        val parsedItems = parseReceiptItems(receipt.itemsJson)
-        val width = 600
-        val itemHeight = parsedItems.size * 50
-        val height = 780 + itemHeight
-        
-        val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.drawColor(android.graphics.Color.WHITE)
-        
-        val paint = android.graphics.Paint().apply {
-            color = android.graphics.Color.BLACK
-            isAntiAlias = true
-            textSize = 22f
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL)
-        }
-        
-        val boldPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.BLACK
-            isAntiAlias = true
-            textSize = 24f
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-        }
-        
-        val titlePaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.BLACK
-            isAntiAlias = true
-            textSize = 30f
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-        }
-        
-        var y = 60f
-        
-        val sName = viewModel.shopName.value.uppercase()
-        val sAddress = viewModel.shopAddress.value
-        val sPhone = viewModel.shopPhone.value
-        val sFooter = viewModel.shopFooter.value
+        val bitmap = generateTransactionReceiptBitmap(receipt, viewModel)
 
-        // Header
-        canvas.drawText(sName, (width - titlePaint.measureText(sName)) / 2, y, titlePaint)
-        y += 40f
-        canvas.drawText(sAddress, (width - paint.measureText(sAddress)) / 2, y, paint)
-        y += 35f
-        canvas.drawText("Telp/WA: $sPhone", (width - paint.measureText("Telp/WA: $sPhone")) / 2, y, paint)
-        y += 45f
-        
-        val dash = "--------------------------------------"
-        canvas.drawText(dash, (width - paint.measureText(dash)) / 2, y, paint)
-        y += 40f
-        
-        canvas.drawText("Struk Pembayaran / Nota", (width - boldPaint.measureText("Struk Pembayaran / Nota")) / 2, y, boldPaint)
-        y += 45f
-        
-        val margin = 40f
-        canvas.drawText("No Nota:    ${receipt.invoiceNumber}", margin, y, paint)
-        y += 35f
-        canvas.drawText("Pelanggan:  ${receipt.customerName}", margin, y, paint)
-        y += 35f
-        canvas.drawText("Metode:     ${receipt.paymentMethod}", margin, y, paint)
-        y += 35f
-        val kasirName = viewModel.currentUser.value?.name ?: "System"
-        canvas.drawText("Dibuat Oleh: $kasirName", margin, y, paint)
-        y += 45f
-        
-        canvas.drawText(dash, (width - paint.measureText(dash)) / 2, y, paint)
-        y += 40f
-        
-        parsedItems.forEach { item ->
-            canvas.drawText(item.name, margin, y, boldPaint)
-            y += 35f
-            val qtyStr = "${item.qty} x ${viewModel.formatCurrency(item.price)}"
-            val totalStr = viewModel.formatCurrency(item.price * item.qty)
-            canvas.drawText(qtyStr, margin, y, paint)
-            canvas.drawText(totalStr, width - margin - paint.measureText(totalStr), y, boldPaint)
-            y += 45f
-        }
-        
-        canvas.drawText(dash, (width - paint.measureText(dash)) / 2, y, paint)
-        y += 40f
-        
-        val subtotalStr = viewModel.formatCurrency(receipt.subtotal)
-        canvas.drawText("Subtotal:", margin, y, paint)
-        canvas.drawText(subtotalStr, width - margin - paint.measureText(subtotalStr), y, paint)
-        y += 35f
-        
-        if (receipt.discount > 0) {
-            val discStr = "- ${viewModel.formatCurrency(receipt.discount)}"
-            canvas.drawText("Diskon:", margin, y, paint)
-            canvas.drawText(discStr, width - margin - paint.measureText(discStr), y, paint)
-            y += 35f
-        }
-        
-        val grandTotalStr = viewModel.formatCurrency(receipt.grandTotal)
-        canvas.drawText("Total Bayar:", margin, y, boldPaint)
-        canvas.drawText(grandTotalStr, width - margin - boldPaint.measureText(grandTotalStr), y, boldPaint)
-        y += 40f
-        
-        val paidStr = viewModel.formatCurrency(receipt.paidAmount)
-        canvas.drawText("Dibayar:", margin, y, paint)
-        canvas.drawText(paidStr, width - margin - paint.measureText(paidStr), y, paint)
-        y += 35f
-        
-        val changeStr = viewModel.formatCurrency(receipt.changeAmount)
-        canvas.drawText("Kembalian:", margin, y, paint)
-        canvas.drawText(changeStr, width - margin - paint.measureText(changeStr), y, paint)
-        y += 50f
-        
-        canvas.drawText(sFooter, (width - paint.measureText(sFooter)) / 2, y, paint)
-        y += 35f
-        canvas.drawText("Barang servis digaransi 1 bulan.", (width - paint.measureText("Barang servis digaransi 1 bulan.")) / 2, y, paint)
-        
         val filename = "FixPlus_Receipt_${receipt.invoiceNumber}.png"
         val contentValues = android.content.ContentValues().apply {
             put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename)
@@ -2613,19 +2622,44 @@ fun saveReceiptToGallery(context: android.content.Context, receipt: Transaction,
         
         if (uri != null) {
             resolver.openOutputStream(uri)?.use { stream ->
-                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
             }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 contentValues.clear()
                 contentValues.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, contentValues, null, null)
             }
-            android.widget.Toast.makeText(context, "Struk berhasil disimpan ke Galeri Foto!", android.widget.Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Struk berhasil disimpan ke Galeri Foto!", Toast.LENGTH_LONG).show()
         } else {
-            android.widget.Toast.makeText(context, "Gagal menyimpan ke Galeri.", android.widget.Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Gagal menyimpan ke Galeri.", Toast.LENGTH_SHORT).show()
         }
     } catch (e: Exception) {
-        android.widget.Toast.makeText(context, "Error: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+    }
+}
+
+fun shareReceiptAsPng(context: Context, receipt: Transaction, viewModel: AppViewModel) {
+    try {
+        val bitmap = generateTransactionReceiptBitmap(receipt, viewModel)
+        val file = File(context.cacheDir, "receipts/FixPlus_${receipt.invoiceNumber}.png")
+        file.parentFile?.mkdirs()
+        file.outputStream().use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shopName = viewModel.shopName.value
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, "Struk ${receipt.invoiceNumber} dari $shopName")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val shareIntent = Intent.createChooser(sendIntent, "Bagikan Struk Melalui").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(shareIntent)
+    } catch (e: Exception) {
+        Toast.makeText(context, "Gagal membagikan struk: ${e.message}", Toast.LENGTH_SHORT).show()
     }
 }
 

@@ -8,6 +8,7 @@ import com.example.ui.components.DatePeriodFilter
 import com.example.ui.components.DatePeriodFilterBar
 import com.example.ui.components.EmptyState
 import com.example.ui.feature.settings.saveReceiptToGallery
+import com.example.ui.feature.settings.shareReceiptAsPng
 import com.example.ui.feature.settings.shareReceiptText
 
 import android.app.DatePickerDialog
@@ -2659,13 +2660,14 @@ fun CashierSection(
                     
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Button(
                             onClick = { saveReceiptToGallery(context, receipt, viewModel) },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                             shape = RadiusMedium,
-                            modifier = Modifier.weight(1.5f)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1.4f)
                         ) {
                             Icon(Icons.Default.Save, contentDescription = "Simpan Galeri", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -2673,17 +2675,27 @@ fun CashierSection(
                         }
                         
                         Button(
-                            onClick = { shareReceiptText(context, receipt, viewModel) },
+                            onClick = { shareReceiptAsPng(context, receipt, viewModel) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.extendedColors.success,
                                 contentColor = MaterialTheme.extendedColors.onSuccess
                             ),
                             shape = RadiusMedium,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.Share, contentDescription = "Bagikan", tint = MaterialTheme.extendedColors.onSuccess, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Bagikan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+
+                        OutlinedButton(
+                            onClick = { shareReceiptText(context, receipt, viewModel) },
+                            shape = RadiusMedium,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("share_receipt_text_button")
+                        ) {
+                            Text("Teks", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 

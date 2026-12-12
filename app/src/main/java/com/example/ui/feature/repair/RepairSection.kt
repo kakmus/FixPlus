@@ -3475,7 +3475,9 @@ fun shareReceiptAsImage(
 ) {
     try {
         val fileName = "FixPlus_Servis_#${repair.id}_${if (mode == "tanda_terima") "TandaTerima" else "Nota"}.png"
-        val cacheFile = java.io.File(context.cacheDir, fileName)
+        val receiptsDir = java.io.File(context.cacheDir, "receipts")
+        if (!receiptsDir.exists()) receiptsDir.mkdirs()
+        val cacheFile = java.io.File(receiptsDir, fileName)
         val outStream = java.io.FileOutputStream(cacheFile)
         bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, outStream)
         outStream.flush()
@@ -3878,68 +3880,96 @@ fun RepairReceiptDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
                 
-                // Action Buttons cloned from cashier payment style
-                Row(
+                // Action Buttons in two rows
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Simpan Galeri
-                    Button(
-                        onClick = {
-                            receiptBitmap?.let { bmp ->
-                                saveBitmapToGallery(context, bmp, "FixPlus_Servis_#${repair.id}")
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        shape = RadiusMedium,
-                        modifier = Modifier.weight(1.2f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+                    // Row 1: Bagikan (PNG image) and Teks WA
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = "Simpan Galeri", modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Simpan Galeri", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    }
-                    
-                    // Bagikan WA
-                    Button(
-                        onClick = {
-                            val textMsg = getFormattedRepairReceiptText(repair, selectedMode, viewModel, selectedWarrantyDays)
-                            viewModel.sendWhatsAppMessage(context, repair.customerPhone, textMsg)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.extendedColors.success,
-                            contentColor = MaterialTheme.extendedColors.onSuccess
-                        ),
-                        shape = RadiusMedium,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
-                    ) {
-                        Icon(Icons.Default.Send, contentDescription = "Teks WA", modifier = Modifier.size(14.dp), tint = MaterialTheme.extendedColors.onSuccess)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Teks WA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1)
-                    }
-                    
-                    // Cetak Struk
-                    Button(
-                        onClick = {
-                            receiptBitmap?.let { bmp ->
-                                try {
-                                    val printHelper = androidx.print.PrintHelper(context)
-                                    printHelper.scaleMode = androidx.print.PrintHelper.SCALE_MODE_FIT
-                                    printHelper.printBitmap("FixPlus_Servis_#${repair.id}", bmp)
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "Gagal mencetak: ${e.message}", Toast.LENGTH_LONG).show()
+                        Button(
+                            onClick = {
+                                receiptBitmap?.let { bmp ->
+                                    shareReceiptAsImage(context, repair, bmp, selectedMode)
                                 }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RadiusMedium,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.extendedColors.success,
+                                contentColor = MaterialTheme.extendedColors.onSuccess
+                            ),
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = "Bagikan", modifier = Modifier.size(14.dp), tint = MaterialTheme.extendedColors.onSuccess)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Bagikan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1)
+                        }
+
+                        Button(
+                            onClick = {
+                                val textMsg = getFormattedRepairReceiptText(repair, selectedMode, viewModel, selectedWarrantyDays)
+                                viewModel.sendWhatsAppMessage(context, repair.customerPhone, textMsg)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.extendedColors.success,
+                                contentColor = MaterialTheme.extendedColors.onSuccess
+                            ),
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Default.Send, contentDescription = "Teks WA", modifier = Modifier.size(14.dp), tint = MaterialTheme.extendedColors.onSuccess)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Teks WA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1)
+                        }
+                    }
+
+                    // Row 2: Simpan Galeri and Cetak
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Print, contentDescription = "Cetak", modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Cetak", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Button(
+                            onClick = {
+                                receiptBitmap?.let { bmp ->
+                                    saveBitmapToGallery(context, bmp, "FixPlus_Servis_#${repair.id}")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Default.Save, contentDescription = "Simpan Galeri", modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Simpan Galeri", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                        
+                        Button(
+                            onClick = {
+                                receiptBitmap?.let { bmp ->
+                                    try {
+                                        val printHelper = androidx.print.PrintHelper(context)
+                                        printHelper.scaleMode = androidx.print.PrintHelper.SCALE_MODE_FIT
+                                        printHelper.printBitmap("FixPlus_Servis_#${repair.id}", bmp)
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "Gagal mencetak: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Default.Print, contentDescription = "Cetak", modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Cetak", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
                     }
                 }
                 
