@@ -12,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -31,6 +30,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.service.FixPlusBackgroundService
 import com.example.service.ReminderAlarmService
+import com.example.ui.theme.RadiusLarge
 import com.example.ui.theme.extendedColors
 import com.example.util.AppNotificationHelper
 import com.example.util.BackgroundServicePreferences
@@ -92,7 +92,7 @@ fun BackgroundNotificationSettings() {
         item {
             Text(
                 text = "Notifikasi Sistem & Latar Belakang",
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -101,7 +101,7 @@ fun BackgroundNotificationSettings() {
         // Card 1: Background Service Control
         item {
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RadiusLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(
                     1.dp,
@@ -133,7 +133,7 @@ fun BackgroundNotificationSettings() {
                             Column {
                                 Text(
                                     text = "Berjalan di Latar Belakang",
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
@@ -141,7 +141,7 @@ fun BackgroundNotificationSettings() {
                                         "Aktif • Memantau pengingat, stok kritis & status servis"
                                     else
                                         "Berhenti • Aktifkan agar pemantau tetap berjalan",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -173,7 +173,7 @@ fun BackgroundNotificationSettings() {
 
                     Text(
                         text = "Dengan mode ini aktif, FixPlus tetap memantau jadwal pengingat catatan dan stok sparepart kritis di latar belakang menggunakan Foreground Service resmi Android.",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
@@ -184,7 +184,7 @@ fun BackgroundNotificationSettings() {
         // Card 2: Android Notification Permission & Battery Optimization
         item {
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RadiusLarge,
                 colors = CardDefaults.cardColors(
                     containerColor = if (hasNotifPerm)
                         MaterialTheme.colorScheme.surface
@@ -208,7 +208,7 @@ fun BackgroundNotificationSettings() {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (hasNotifPerm) "Izin Notifikasi Android: Diizinkan" else "Izin Notifikasi Android: Belum Aktif",
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
@@ -216,7 +216,7 @@ fun BackgroundNotificationSettings() {
                                     "Aplikasi siap mengirim notifikasi langsung ke bilah status Android."
                                 else
                                     "Izinkan notifikasi agar pengingat dan peringatan stok muncul di layar.",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -232,7 +232,7 @@ fun BackgroundNotificationSettings() {
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                             ) {
-                                Text("Izinkan Notifikasi", fontSize = 12.sp)
+                                Text("Izinkan Notifikasi", style = MaterialTheme.typography.labelMedium)
                             }
                         } else {
                             OutlinedButton(
@@ -247,7 +247,7 @@ fun BackgroundNotificationSettings() {
                             ) {
                                 Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Channel Notif", fontSize = 11.sp)
+                                Text("Channel Notif", style = MaterialTheme.typography.labelSmall)
                             }
                         }
 
@@ -261,7 +261,7 @@ fun BackgroundNotificationSettings() {
                         ) {
                             Icon(Icons.Default.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Optimasi Baterai", fontSize = 11.sp)
+                            Text("Optimasi Baterai", style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -284,7 +284,7 @@ fun BackgroundNotificationSettings() {
                     ) {
                         Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Kirim Tes Notifikasi Sekarang", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Kirim Tes Notifikasi Sekarang", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     }
 
                     OutlinedButton(
@@ -308,7 +308,7 @@ fun BackgroundNotificationSettings() {
                     ) {
                         Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Tes Alarm Pengingat (Suara & Getar)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Tes Alarm Pengingat (Suara & Getar)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -317,7 +317,7 @@ fun BackgroundNotificationSettings() {
         // Card 3: Granular Notification Categories
         item {
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RadiusLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -328,7 +328,7 @@ fun BackgroundNotificationSettings() {
                 ) {
                     Text(
                         text = "Jenis Notifikasi Sistem",
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -393,8 +393,8 @@ private fun NotificationCategorySwitch(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(text = subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(text = subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(
             checked = checked,

@@ -1,6 +1,6 @@
 package com.example.ui
 
-import com.example.ui.theme.extendedColors
+import com.example.ui.theme.*
 
 import android.app.Activity
 import android.app.DatePickerDialog
@@ -286,7 +286,7 @@ fun MainLayout(
             drawerState = drawerState,
             drawerContent = {
                 ModalDrawerSheet(
-                    drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+                    drawerShape = RadiusLarge.copy(topStart = RadiusNone.topStart, bottomStart = RadiusNone.bottomStart),
                     modifier = Modifier.width(300.dp)
                 ) {
                     Column(
@@ -360,7 +360,7 @@ fun MainLayout(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 8.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RadiusMedium)
                                 .background(
                                     if (isBgRunning) extColors.successContainer
                                     else MaterialTheme.colorScheme.surfaceContainerHigh
@@ -383,7 +383,7 @@ fun MainLayout(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (isBgRunning) "Latar Belakang & Notif: Aktif" else "Latar Belakang: Tidak Aktif",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isBgRunning) extColors.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -400,7 +400,7 @@ fun MainLayout(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RadiusMedium)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -416,7 +416,7 @@ fun MainLayout(
                                 Text(
                                     text = currentUser?.name ?: "Guest",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -425,7 +425,7 @@ fun MainLayout(
                                 if (emailSubtitle != null) {
                                     Text(
                                         text = emailSubtitle,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -433,7 +433,7 @@ fun MainLayout(
                                 }
                                 Text(
                                     text = currentUser?.role ?: "",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -535,7 +535,7 @@ fun MainLayout(
                     Row(
                         modifier = Modifier
                             .padding(end = 12.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RadiusLarge)
                             .background(MaterialTheme.colorScheme.primaryContainer)
                             .clickable { showUserSwitchDialog = true }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -550,14 +550,14 @@ fun MainLayout(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = currentUser?.name ?: "Pilih Pengguna",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "(${currentUser?.role ?: "Guest"})",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -585,7 +585,7 @@ fun MainLayout(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 11.sp) },
+                        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
                     )
                 }
@@ -618,7 +618,7 @@ fun MainLayout(
                         }
 
                         Card(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RadiusLarge,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error),
                             modifier = Modifier
@@ -644,7 +644,7 @@ fun MainLayout(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "⏰ ${alarm.title}",
-                                        fontSize = 14.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         maxLines = 1,
@@ -654,7 +654,7 @@ fun MainLayout(
                                     val secs = remainingSec % 60
                                     Text(
                                         text = "Berdering & bergetar (sisa %d:%02d) • Ketuk untuk hentikan".format(mins, secs),
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
                                     )
                                 }
@@ -668,7 +668,7 @@ fun MainLayout(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("btn_stop_active_alarm")
                                 ) {
-                                    Text("Matikan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Matikan", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

@@ -44,7 +44,7 @@ import com.example.data.telegram.TelegramBotPreferences
 import com.example.data.tracking.OnlineTrackingManager
 import com.example.data.tracking.TrackingMode
 import com.example.ui.AppViewModel
-import com.example.ui.theme.extendedColors
+import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -139,13 +139,13 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
         item {
             Text(
                 text = "Tracking Servis Online & Barcode Pelanggan",
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
                 text = "Pelanggan dapat scan QR Code di tanda terima / nota untuk memantau status perbaikan secara online, dan kasir/teknisi dapat mencari tiket lewat kode Barcode 1D.",
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -153,7 +153,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
         // Card 1: Pratinjau QR Code & Barcode Aktif
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RadiusLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth()
@@ -171,16 +171,16 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         Text(
                             text = "Pratinjau Barcode & QR Pelanggan",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RadiusSmall,
                             color = if (previewLink.isOnlineUrl) MaterialTheme.extendedColors.successContainer else MaterialTheme.extendedColors.warningContainer
                         ) {
                             Text(
                                 text = previewLink.channelLabel,
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (previewLink.isOnlineUrl) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.extendedColors.onWarningContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -198,8 +198,8 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             contentDescription = "Pratinjau QR Tracking",
                             modifier = Modifier
                                 .size(116.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                                .clip(RadiusMedium)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RadiusMedium)
                                 .background(Color.White) // Quiet zone wajib putih agar QR dapat dipindai
                                 .padding(4.dp)
                                 .testTag("tracking_settings_preview_qr"),
@@ -213,7 +213,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             Text(
                                 text = "Contoh Tiket: ${sampleRepair.serviceId}",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Column(
@@ -224,14 +224,14 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             ) {
                                 Text(
                                     text = "Portal Web (GitHub): " + (previewLink.webPortalUrl ?: "Belum aktif (isi Repo & Terbitkan di bagian 2)"),
-                                    fontSize = 10.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = if (previewLink.webPortalUrl != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Bot Telegram: " + (previewLink.telegramUrl ?: "Belum terdeteksi"),
-                                    fontSize = 10.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = if (previewLink.telegramUrl != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -239,7 +239,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 previewLink.customUrl?.let { custom ->
                                     Text(
                                         text = "Web Kustom: $custom",
-                                        fontSize = 10.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -276,14 +276,14 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                             clipboard.setPrimaryClip(ClipData.newPlainText(label, url))
                                             Toast.makeText(context, "$label disalin!", Toast.LENGTH_SHORT).show()
                                         },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RadiusMedium,
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
                                     ) {
                                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Salin ${if (label.contains("GitHub")) "Web" else if (label.contains("Telegram")) "TG" else "Link"}", fontSize = 11.sp, maxLines = 1)
+                                        Text("Salin ${if (label.contains("GitHub")) "Web" else if (label.contains("Telegram")) "TG" else "Link"}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
 
                                     Button(
@@ -294,14 +294,14 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                                 Toast.makeText(context, "Tidak dapat membuka link: ${e.message}", Toast.LENGTH_SHORT).show()
                                             }
                                         },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RadiusMedium,
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
                                     ) {
                                         Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Buka ${if (label.contains("GitHub")) "Portal Web" else if (label.contains("Telegram")) "Telegram" else "Link"}", fontSize = 11.sp, maxLines = 1)
+                                        Text("Buka ${if (label.contains("GitHub")) "Portal Web" else if (label.contains("Telegram")) "Telegram" else "Link"}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                 }
                             }
@@ -314,7 +314,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
         // Card 2: Mode Prioritas QR Code
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RadiusLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 modifier = Modifier.fillMaxWidth()
@@ -326,13 +326,13 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                     Text(
                         text = "1. Tujuan Link Saat Pelanggan Scan QR",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     TrackingMode.entries.forEach { mode ->
                         val selected = config.preferredMode == mode
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RadiusMedium,
                             color = if (selected) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                             } else {
@@ -345,7 +345,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RadiusMedium)
                                 .clickable {
                                     viewModel.updateOnlineTrackingConfig(preferredMode = mode)
                                 }
@@ -362,7 +362,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 )
                                 Text(
                                     text = mode.label,
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -378,7 +378,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
             val ext = MaterialTheme.extendedColors
             val cs = MaterialTheme.colorScheme
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RadiusLarge,
                 colors = CardDefaults.cardColors(containerColor = cs.surface),
                 border = BorderStroke(1.dp, ext.info.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
@@ -414,12 +414,12 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 Text(
                                     text = "2. Portal Web Tracking Online",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Hosting gratis di GitHub Pages (otomatis terbit dari aplikasi)",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -448,7 +448,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RadiusMedium,
                         color = syncBg,
                         border = BorderStroke(1.dp, syncFg.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
@@ -491,7 +491,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 }
                                 Text(
                                     text = msg,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = syncFg,
                                     modifier = Modifier.weight(1f)
@@ -500,7 +500,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             if (!portalBaseUrl.isNullOrBlank()) {
                                 Text(
                                     text = "URL Portal: $portalBaseUrl",
-                                    fontSize = 10.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontFamily = FontFamily.Monospace,
                                     color = ext.info
                                 )
@@ -516,12 +516,12 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
                                 text = "Auto-Sync Saat Status Servis Berubah",
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "Otomatis perbarui tiket publik 4 detik setelah ada perubahan data servis",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -554,7 +554,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("tracking_github_repo_input"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         singleLine = true,
                         leadingIcon = {
                             Icon(Icons.Default.FolderShared, contentDescription = null, tint = ext.info)
@@ -569,12 +569,12 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
                                 text = "Gunakan Token PAT dari Backup GitHub",
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "Praktis jika Token Backup juga memiliki akses ke repository Portal di atas (Portal tetap butuh repo Public).",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = ext.warning
                             )
                         }
@@ -601,7 +601,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("tracking_github_token_input"),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RadiusMedium,
                             singleLine = true,
                             visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                             leadingIcon = {
@@ -629,14 +629,14 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                     ) {
                         Text(
                             text = if (showAdvanced) "Sembunyikan Pengaturan Branch & Folder" else "Pengaturan Lanjutan (Branch & Folder Pages)",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.extendedColors.info
                         )
                         Icon(
                             imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = null,
-                            tint = Color(0xFF0284C7)
+                            tint = MaterialTheme.extendedColors.info
                         )
                     }
 
@@ -653,7 +653,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("tracking_github_branch_input"),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RadiusMedium,
                                 singleLine = true
                             )
                             OutlinedTextField(
@@ -667,7 +667,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("tracking_github_folder_input"),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RadiusMedium,
                                 singleLine = true
                             )
                         }
@@ -679,7 +679,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                     ) {
                         OutlinedButton(
                             onClick = { showGuideDialog = true },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RadiusMedium,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -687,7 +687,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         ) {
                             Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Panduan Setup", fontSize = 12.sp, maxLines = 1)
+                            Text("Panduan Setup", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
 
                         if (!portalBaseUrl.isNullOrBlank()) {
@@ -699,7 +699,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                         Toast.makeText(context, "Gagal membuka browser: ${e.message}", Toast.LENGTH_SHORT).show()
                                     }
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RadiusMedium,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -707,7 +707,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             ) {
                                 Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Buka Portal", fontSize = 12.sp, maxLines = 1)
+                                Text("Buka Portal", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                             }
                         }
                     }
@@ -729,7 +729,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             containerColor = ext.info,
                             contentColor = ext.onInfo
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -754,7 +754,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                             }
                         },
                         enabled = !syncUiState.isSyncing && !isDiagnosing,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -768,7 +768,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isDiagnosing) "Memeriksa Portal & GitHub Pages..." else "Cek Status Web & Perbaiki Error 404",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -777,7 +777,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         val diagBg = if (diag.isLiveOk) ext.successContainer else ext.errorContainer
                         val diagFg = if (diag.isLiveOk) ext.onSuccessContainer else ext.onErrorContainer
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RadiusMedium,
                             color = diagBg,
                             border = BorderStroke(1.dp, diagFg.copy(alpha = 0.3f)),
                             modifier = Modifier
@@ -800,14 +800,14 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                     )
                                     Text(
                                         text = diag.summary,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = diagFg
                                     )
                                 }
                                 Text(
                                     text = diag.details,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -820,7 +820,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
         // Card 4: Bot Telegram Deep-Link & URL Website Kustom
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RadiusLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
                 modifier = Modifier.fillMaxWidth()
@@ -832,14 +832,14 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                     Text(
                         text = "3. Jalur Telegram Deep-Link & Website Kustom",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
                     val ext4 = MaterialTheme.extendedColors
                     val cs4 = MaterialTheme.colorScheme
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RadiusMedium,
                         color = if (!cachedBotUsername.isNullOrBlank()) ext4.successContainer else cs4.surfaceContainer,
                         border = BorderStroke(
                             1.dp,
@@ -865,7 +865,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                     } else {
                                         "Username Bot Telegram Belum Terdeteksi"
                                     },
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = if (!cachedBotUsername.isNullOrBlank()) ext4.onSuccessContainer else cs4.onSurface
                                 )
@@ -875,7 +875,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                                     } else {
                                         "Buka tab 'Bot Telegram' dan uji koneksi bot agar QR Deep-Link Telegram aktif otomatis."
                                     },
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -893,7 +893,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("tracking_custom_url_input"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         singleLine = true,
                         leadingIcon = {
                             Icon(Icons.Default.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -901,7 +901,7 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                     )
                     Text(
                         text = "Gunakan placeholder {kode} agar otomatis diganti kode tiket servis (mis. SRV-173...).",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -924,23 +924,23 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                 ) {
                     Text(
                         "Portal ini 100% gratis, responsif di HP pelanggan, dan hanya mempublikasikan status tiket yang aman (nama disamarkan, tanpa harga modal/HPP maupun catatan PIN internal).",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("1. Buat Repository PUBLIC di GitHub (Penting Anti-404)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                    Text("1. Buat Repository PUBLIC di GitHub (Penting Anti-404)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.extendedColors.info)
                     Text(
                         "Masuk ke github.com > New Repository > beri nama (misal: tracking-servis) > WAJIB pilih Public (repo Private menyebabkan Error 404 pada GitHub Pages gratis, jadi pisahkan dari repo Backup DB Private) > centang 'Add a README file'.",
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.labelMedium
                     )
-                    Text("2. Buat PAT Token dengan Izin Contents & Pages", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                    Text("2. Buat PAT Token dengan Izin Contents & Pages", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.extendedColors.info)
                     Text(
                         "Buat Fine-grained Token pada repo tersebut dengan izin 'Contents: Read and write' DAN 'Pages: Read and write' (atau Classic Token scope 'repo'). Dengan izin ini, aplikasi otomatis mengaktifkan GitHub Pages saat Anda menekan 'Terbitkan Portal & Sync Sekarang'.",
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.labelMedium
                     )
-                    Text("3. Verifikasi Jika Masih Error 404", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                    Text("3. Verifikasi Jika Masih Error 404", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.extendedColors.info)
                     Text(
                         "Jika token belum memiliki izin Pages, aktifkan 1x di GitHub Settings > Pages > Source: 'Deploy from a branch' (main / /docs) > Save. GitHub perlu 30-90 detik untuk build pertama kali; gunakan tombol 'Cek Status Web & Perbaiki Error 404' untuk memastikan link sudah HTTP 200 OK.",
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             },

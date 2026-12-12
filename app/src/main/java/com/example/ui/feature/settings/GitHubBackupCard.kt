@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.AppViewModel
 import com.example.ui.AutoBackupPhase
-import com.example.ui.theme.extendedColors
+import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -91,7 +91,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = cs.surface),
         border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(16.dp)
+        shape = RadiusLarge
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -125,12 +125,12 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Text(
                             text = "5. Backup Harian DB ke GitHub",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Otomatis unggah file .db setiap hari pukul ${config.formattedScheduleTime()}",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -167,7 +167,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
             }
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RadiusMedium,
                 color = bannerColors.first,
                 border = BorderStroke(1.dp, bannerColors.third),
                 modifier = Modifier.fillMaxWidth()
@@ -230,7 +230,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
 
                         Text(
                             text = statusText,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = bannerColors.second,
                             modifier = Modifier.weight(1f)
@@ -241,7 +241,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         if (uiState.changedTables.isNotEmpty()) {
                             Text(
                                 text = "Tabel berubah: ${uiState.changedTables.joinToString(", ")}",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = bannerColors.second.copy(alpha = 0.85f)
                             )
                         }
@@ -251,13 +251,13 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         ) {
                             OutlinedButton(
                                 onClick = { viewModel.cancelPendingGitHubBackup() },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RadiusSmall,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier
                                     .height(34.dp)
                                     .testTag("github_cancel_pending_button")
                             ) {
-                                Text("Batalkan Antrean", fontSize = 11.sp)
+                                Text("Batalkan Antrean", style = MaterialTheme.typography.labelSmall)
                             }
                             Button(
                                 onClick = {
@@ -269,7 +269,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                                         }
                                     }
                                 },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RadiusSmall,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accentColor,
                                     contentColor = cs.onPrimary
@@ -279,7 +279,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                                     .height(34.dp)
                                     .testTag("github_flush_now_button")
                             ) {
-                                Text("Unggah Sekarang", fontSize = 11.sp)
+                                Text("Unggah Sekarang", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -289,7 +289,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             .format(Date(uiState.nextBackupAt))
                         Text(
                             text = "Jadwal berikutnya: $nextFormatted",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = bannerColors.second.copy(alpha = 0.9f)
                         )
@@ -300,7 +300,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             .format(Date(uiState.lastBackupAt))
                         Text(
                             text = "Terakhir dibackup: $formattedTime • ${uiState.lastBackupSummary ?: ""}",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -309,7 +309,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
 
             // Pengaturan Jam Backup Harian
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RadiusMedium,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
@@ -361,19 +361,19 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Column {
                             Text(
                                 text = "Jam Backup Harian",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Berjalan 1x sehari secara otomatis",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         color = accentColor.copy(alpha = 0.12f),
                         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
                     ) {
@@ -384,7 +384,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         ) {
                             Text(
                                 text = config.formattedScheduleTime(),
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
                                 color = accentColor
@@ -412,7 +412,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("github_repo_input"),
-                shape = RoundedCornerShape(12.dp),
+                shape = RadiusMedium,
                 singleLine = true,
                 leadingIcon = {
                     Icon(Icons.Default.FolderShared, contentDescription = null, tint = accentColor)
@@ -431,7 +431,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("github_token_input"),
-                shape = RoundedCornerShape(12.dp),
+                shape = RadiusMedium,
                 singleLine = true,
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                 leadingIcon = {
@@ -458,7 +458,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
             ) {
                 Text(
                     text = if (showAdvanced) "Sembunyikan Pengaturan Lanjutan (Branch & Path)" else "Pengaturan Lanjutan (Branch & Lokasi File)",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = accentColor
                 )
@@ -482,7 +482,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("github_branch_input"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -496,7 +496,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("github_filepath_input"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         singleLine = true
                     )
                 }
@@ -505,14 +505,14 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
             // Connection Test Result
             if (testResultMsg != null) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RadiusSmall,
                     color = if (isTestSuccess) ext.successContainer else ext.errorContainer,
                     border = BorderStroke(1.dp, if (isTestSuccess) ext.success.copy(alpha = 0.45f) else ext.error.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = testResultMsg ?: "",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(10.dp),
                         color = if (isTestSuccess) ext.onSuccessContainer else ext.onErrorContainer
                     )
@@ -529,11 +529,11 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .testTag("github_guide_button"),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RadiusMedium
                 ) {
                     Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Panduan Setup", fontSize = 12.sp, maxLines = 1)
+                    Text("Panduan Setup", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
 
                 OutlinedButton(
@@ -559,7 +559,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .testTag("github_test_button"),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RadiusMedium,
                     enabled = !isTestingConnection && uiState.phase != AutoBackupPhase.BACKING_UP
                 ) {
                     if (isTestingConnection) {
@@ -568,7 +568,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Icon(Icons.Default.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Uji Koneksi", fontSize = 12.sp, maxLines = 1)
+                    Text("Uji Koneksi", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
 
@@ -599,7 +599,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     modifier = Modifier
                         .weight(1.2f)
                         .testTag("github_backup_now_button"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RadiusMedium,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accentColor,
                         contentColor = cs.onPrimary
@@ -612,7 +612,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Backup Sekarang", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Backup Sekarang", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
 
                 OutlinedButton(
@@ -620,7 +620,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .testTag("github_restore_button"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RadiusMedium,
                     enabled = uiState.phase != AutoBackupPhase.BACKING_UP && !isRestoring
                 ) {
                     if (isRestoring) {
@@ -629,7 +629,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pulihkan DB", fontSize = 12.sp, maxLines = 1)
+                    Text("Pulihkan DB", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
         }
@@ -650,32 +650,32 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                 ) {
                     Text(
                         "Cara kerja Auto Backup: Setiap kali ada data berubah (servis, kasir, pelanggan, stok, dll), sistem menunggu 2 menit (jika ada perubahan beruntun, timer direset ke 2 menit) sebelum otomatis mengunggah file .db terbaru ke GitHub.",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("1. Buat Repository Private", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentColor)
+                    Text("1. Buat Repository Private", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = accentColor)
                     Text(
                         "Masuk ke github.com > New Repository > beri nama (misal: fixplus-backup) > pilih Private agar data toko Anda aman, lalu centang 'Add a README file'.",
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.labelMedium
                     )
-                    Text("2. Buat Personal Access Token (PAT)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentColor)
+                    Text("2. Buat Personal Access Token (PAT)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = accentColor)
                     Text(
                         "Buka GitHub Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token:\n• Repository access: Only select repositories (pilih repo backup Anda)\n• Repository permissions > Contents: Read and write",
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.labelMedium
                     )
-                    Text("3. Hubungkan di Aplikasi", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentColor)
+                    Text("3. Hubungkan di Aplikasi", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = accentColor)
                     Text(
                         "Isi kolom Repository dengan format username/nama-repo, tempel Token, klik 'Uji Koneksi', lalu aktifkan sakelar Auto Backup.",
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.labelMedium
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RadiusSmall
                     ) {
                         Text(
                             text = "File disimpan di: ${config.normalizedFilePath()} (branch ${config.normalizedBranch()})",
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(8.dp)
                         )
                     }

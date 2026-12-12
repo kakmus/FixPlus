@@ -3,6 +3,7 @@ package com.example.ui.feature.settings
 import com.example.ui.*
 import com.example.ui.components.SectionCard
 import com.example.ui.components.BentoButton
+import com.example.ui.theme.*
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -47,15 +48,15 @@ fun ShopProfileSettings(viewModel: AppViewModel) {
         item {
             SectionCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Identitas Profil Toko", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Detail profil ini akan ditampilkan pada cetak struk/nota pembayaran dan kuitansi servis.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Identitas Profil Toko", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Detail profil ini akan ditampilkan pada cetak struk/nota pembayaran dan kuitansi servis.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
                         label = { Text("Nama Toko") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RadiusMedium
                     )
 
                     OutlinedTextField(
@@ -63,7 +64,7 @@ fun ShopProfileSettings(viewModel: AppViewModel) {
                         onValueChange = { addressInput = it },
                         label = { Text("Alamat Toko") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RadiusMedium
                     )
 
                     OutlinedTextField(
@@ -71,7 +72,7 @@ fun ShopProfileSettings(viewModel: AppViewModel) {
                         onValueChange = { phoneInput = it },
                         label = { Text("No Telepon/WhatsApp Toko") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RadiusMedium
                     )
 
                     OutlinedTextField(
@@ -80,7 +81,7 @@ fun ShopProfileSettings(viewModel: AppViewModel) {
                         label = { Text("Catatan Kaki Struk (Footer)") },
                         placeholder = { Text("Terima kasih atas kunjungan Anda!") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RadiusMedium
                     )
 
                     BentoButton(

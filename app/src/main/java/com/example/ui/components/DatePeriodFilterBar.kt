@@ -75,7 +75,7 @@ fun DatePeriodFilterBar(
                 label = {
                     Text(
                         text = period.label,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
                 },

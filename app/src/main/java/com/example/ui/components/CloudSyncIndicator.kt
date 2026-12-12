@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.sync.CloudSyncStatus
 import com.example.data.sync.CloudSyncUiState
-import com.example.ui.theme.extendedColors
+import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -174,7 +174,7 @@ fun CloudSyncStatusBadge(
     val displayedStatus = rememberDisplayedSyncStatus(state.status)
     val visual = cloudSyncVisualFor(displayedStatus)
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RadiusSmall,
         color = visual.badgeBg,
         border = BorderStroke(1.dp, visual.badgeBorder),
         modifier = modifier.testTag("badge_cloud_sync_status")
@@ -187,7 +187,7 @@ fun CloudSyncStatusBadge(
             CloudSyncSymbol(status = displayedStatus, size = 14.dp)
             Text(
                 text = visual.detailLabel,
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = visual.badgeText
             )
@@ -246,12 +246,12 @@ fun CloudSyncTopBarButton(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Sinkronisasi Cloud",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = visual.detailLabel,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -268,7 +268,7 @@ fun CloudSyncTopBarButton(
                 }
                 Text(
                     text = "Terakhir: $lastSyncText • ${state.connectedDevicesCount} perangkat",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
@@ -276,7 +276,7 @@ fun CloudSyncTopBarButton(
                 if (!infoText.isNullOrBlank() && displayedStatus != CloudSyncStatus.OFFLINE) {
                     Text(
                         text = infoText,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = if (state.lastError != null) MaterialTheme.extendedColors.onErrorContainer else MaterialTheme.extendedColors.onSuccessContainer
                     )
                 }
@@ -304,7 +304,7 @@ fun CloudSyncTopBarButton(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = v.shortLabel,
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -320,14 +320,14 @@ fun CloudSyncTopBarButton(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("btn_popup_sync_now"),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RadiusSmall,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     )
                 ) {
                     Text(
                         text = "Sinkronkan Sekarang",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                 }

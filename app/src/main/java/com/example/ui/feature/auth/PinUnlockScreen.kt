@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.example.ui.theme.RadiusXLarge
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
@@ -138,7 +139,7 @@ fun PinUnlockScreen(viewModel: AppViewModel) {
         ) {
             Surface(
                 modifier = Modifier.size(68.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = RadiusXLarge,
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -164,7 +165,7 @@ fun PinUnlockScreen(viewModel: AppViewModel) {
             Spacer(modifier = Modifier.height(6.dp))
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RadiusXLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
             ) {
                 Text(
@@ -290,7 +291,7 @@ fun PinUnlockScreen(viewModel: AppViewModel) {
                     },
                     modifier = Modifier.testTag("btn_pin_restart_setup")
                 ) {
-                    Text("Ulangi Buat PIN", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("Ulangi Buat PIN", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 }
             }
 
@@ -302,7 +303,7 @@ fun PinUnlockScreen(viewModel: AppViewModel) {
                 Text(
                     text = "Keluar & Ganti Akun",
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
         }

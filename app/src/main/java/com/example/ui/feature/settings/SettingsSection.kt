@@ -2104,7 +2104,7 @@ fun RollbackAdminAuthDialog(viewModel: AppViewModel, onSuccess: () -> Unit, onDi
                 Text(
                     text = "Menurunkan (rollback) status tiket servis memerlukan persetujuan Administrator. Silakan pilih akun dan masukkan PIN Admin.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 
                 var expanded by remember { mutableStateOf(false) }

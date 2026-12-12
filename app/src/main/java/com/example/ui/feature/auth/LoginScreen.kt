@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.example.ui.theme.RadiusLarge
+import com.example.ui.theme.RadiusXLarge
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -212,7 +214,7 @@ fun GoogleSignInActionButton(
             .fillMaxWidth()
             .heightIn(min = 54.dp)
             .testTag(testTagName),
-        shape = RoundedCornerShape(16.dp),
+        shape = RadiusLarge,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -297,7 +299,7 @@ fun LoginScreen(viewModel: AppViewModel) {
             ) {
                 Surface(
                     modifier = Modifier.size(72.dp),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RadiusXLarge,
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -337,7 +339,7 @@ fun LoginScreen(viewModel: AppViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("login_error_banner"),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RadiusLarge,
                         color = MaterialTheme.colorScheme.errorContainer
                     ) {
                         Row(
