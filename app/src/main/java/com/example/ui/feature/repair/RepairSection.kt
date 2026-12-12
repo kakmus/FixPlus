@@ -1341,11 +1341,7 @@ fun RepairSection(
                                                 inputCustomerId.takeIf { it > 0 }
                                             }
 
-                                            val finalServiceFee = if (editRepairId != 0 || isQuickService) {
-                                                (inputServiceFee.toDoubleOrNull() ?: 0.0)
-                                            } else {
-                                                0.0
-                                            }
+                                            val finalServiceFee = inputServiceFee.toDoubleOrNull() ?: 0.0
                                             
                                             // Serialize used parts into JSON string
                                             val partsArray = JSONArray()
