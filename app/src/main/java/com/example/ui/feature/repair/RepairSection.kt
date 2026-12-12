@@ -3,6 +3,7 @@ package com.example.ui.feature.repair
 import com.example.ui.theme.*
 
 import com.example.ui.*
+import com.example.ui.components.BentoButton
 import com.example.ui.components.DatePeriodFilter
 import com.example.ui.components.DatePeriodFilterBar
 import com.example.ui.components.EmptyState
@@ -517,10 +518,9 @@ fun RepairSection(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = dateStr,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontSize = 12.sp
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     HorizontalDivider(
@@ -744,7 +744,7 @@ fun RepairSection(
                                     collapsible = false
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Pilih / Cari Pelanggan (Opsional)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text("Pilih / Cari Pelanggan (Opsional)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                         
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -773,20 +773,18 @@ fun RepairSection(
                                                     }
                                                 },
                                                 modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(12.dp),
+                                                shape = RadiusMedium,
                                                 textStyle = LocalTextStyle.current.copy(
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                                                 )
                                             )
                                             
-                                            Button(
+                                            BentoButton(
                                                 onClick = { showCustomerSelectDialog = true },
-                                                shape = RoundedCornerShape(12.dp),
+                                                text = "Pilih/Cari",
                                                 modifier = Modifier.testTag("choose_customer_btn")
-                                            ) {
-                                                Text("Pilih/Cari")
-                                            }
+                                            )
                                         }
                                         
                                         if (inputCustomerId > 0) {
@@ -798,7 +796,7 @@ fun RepairSection(
                                                     } else {
                                                         "Pelanggan Terdaftar (Tanpa No. HP)"
                                                     },
-                                                    fontSize = 12.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                                                 )
@@ -806,7 +804,7 @@ fun RepairSection(
                                         } else {
                                             Text(
                                                 text = "Transaksi ini akan dicatat sebagai pelanggan Umum.",
-                                                fontSize = 12.sp,
+                                                style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                                             )
@@ -829,7 +827,7 @@ fun RepairSection(
                                             onValueChange = { inputDeviceModel = it },
                                             label = { Text("Model HP (Contoh: iPhone 11 Pro)") },
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RadiusMedium
                                         )
                                         
                                         val filteredDevices = remember(inputDeviceModel, repairs) {
@@ -863,13 +861,13 @@ fun RepairSection(
                                             filteredDevices.forEach { dev ->
                                                 Box(
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clip(RadiusSmall)
                                                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RadiusSmall)
                                                         .clickable { inputDeviceModel = dev }
                                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 ) {
-                                                    Text(dev, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                                                    Text(dev, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                                                 }
                                             }
                                         }
@@ -883,7 +881,7 @@ fun RepairSection(
                                             label = { Text("Deskripsi Kerusakan") },
                                             modifier = Modifier.fillMaxWidth(),
                                             maxLines = 3,
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RadiusMedium
                                         )
                                         
                                         val filteredDamages = remember(inputDamage, repairs) {
@@ -922,13 +920,13 @@ fun RepairSection(
                                             filteredDamages.forEach { dmg ->
                                                 Box(
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clip(RadiusSmall)
                                                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RadiusSmall)
                                                         .clickable { inputDamage = dmg }
                                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 ) {
-                                                    Text(dmg, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                                                    Text(dmg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                                                 }
                                             }
                                         }
@@ -977,7 +975,7 @@ fun RepairSection(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("input_repair_worker"),
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RadiusMedium
                                         )
                                         DropdownMenu(
                                             expanded = showWorkerDropdown,
@@ -1024,7 +1022,7 @@ fun RepairSection(
                                                 label = { Text("Estimasi Biaya Total (Rp)") },
                                                 leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(12.dp)
+                                                shape = RadiusMedium
                                             )
                                         }
 
@@ -1035,7 +1033,7 @@ fun RepairSection(
                                             label = { Text("Biaya Jasa Servis (Rp)") },
                                             leadingIcon = { Icon(Icons.Default.Build, contentDescription = null) },
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RadiusMedium
                                         )
 
                                         // DP (only shown when NOT Quick Service)
@@ -1046,32 +1044,32 @@ fun RepairSection(
                                                 label = { Text("DP / Down Payment jika ada (Rp)") },
                                                 leadingIcon = { Icon(Icons.Default.Star, contentDescription = null) },
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(12.dp)
+                                                shape = RadiusMedium
                                             )
                                         }
 
                                         Divider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
 
                                         // Spare parts checklist
-                                        Text("Sparepart Terpakai", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text("Sparepart Terpakai", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                         
                                         // Display currently selected parts
                                         if (selectedPartsList.isEmpty() && selectedExternalPartsList.isEmpty()) {
-                                            Text("Belum ada sparepart yang ditambahkan.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+                                            Text("Belum ada sparepart yang ditambahkan.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 4.dp))
                                         } else {
                                             selectedPartsList.forEach { (part, qty) ->
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .padding(vertical = 4.dp)
-                                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RadiusSmall)
                                                         .padding(horizontal = 8.dp, vertical = 6.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {
                                                     Column(modifier = Modifier.weight(1f)) {
-                                                        Text(part.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                                        Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text(part.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                        Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         IconButton(onClick = {
@@ -1087,7 +1085,7 @@ fun RepairSection(
                                                         }) {
                                                             Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                                                         }
-                                                        Text("$qty", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                        Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                                         IconButton(onClick = {
                                                             val idx = selectedPartsList.indexOfFirst { it.first.id == part.id }
                                                             if (idx != -1) {
