@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.*
 import com.example.ui.AppViewModel
 
 @Composable
@@ -23,7 +24,7 @@ fun BentoTechnicianPointsCard(
     viewModel: AppViewModel
 ) {
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RadiusLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = modifier
     ) {
@@ -38,7 +39,7 @@ fun BentoTechnicianPointsCard(
             ) {
                 Text(
                     text = "KINERJA & KOMISI SAYA",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     letterSpacing = 1.2.sp
@@ -50,7 +51,7 @@ fun BentoTechnicianPointsCard(
                 ) {
                     Text(
                         text = "Aktif",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -66,7 +67,7 @@ fun BentoTechnicianPointsCard(
                 )
                 Text(
                     text = "Fitur komisi & poin dinonaktifkan sementara",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                 )
             }
@@ -80,13 +81,13 @@ fun BentoTechnicianPointsCard(
                 Column {
                     Text(
                         text = "$completedCount Unit",
-                        fontSize = 16.sp,
+                        style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
                         text = "Servis Selesai",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                     )
                 }
@@ -94,13 +95,13 @@ fun BentoTechnicianPointsCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "Nonaktif",
-                        fontSize = 16.sp,
+                        style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
                     )
                     Text(
                         text = "Estimasi Komisi Kas",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                     )
                 }

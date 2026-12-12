@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.*
 import com.example.data.RepairRecord
 
 @Composable
@@ -32,7 +33,7 @@ fun BentoActiveRepairsCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        shape = RoundedCornerShape(32.dp),
+        shape = RadiusLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer),
         modifier = modifier
@@ -52,7 +53,7 @@ fun BentoActiveRepairsCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), RoundedCornerShape(50.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     // Pulsing green dot
@@ -78,7 +79,7 @@ fun BentoActiveRepairsCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Servis Aktif",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.tertiary
                     )
@@ -105,7 +106,7 @@ fun BentoActiveRepairsCard(
                 )
                 Text(
                     text = "Unit Sedang Dikerjakan",
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                 )
@@ -140,7 +141,7 @@ fun BentoActiveRepairsCard(
                         ) {
                             Text(
                                 text = initial,
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = initialsColor
                             )
@@ -152,7 +153,7 @@ fun BentoActiveRepairsCard(
                     val remainingCount = activeRepairs.size - maxAvatars
                     Text(
                         text = "+$remainingCount",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                         modifier = Modifier.offset(x = (-maxAvatars * 6).dp)

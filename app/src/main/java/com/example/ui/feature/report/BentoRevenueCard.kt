@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.*
 import com.example.ui.AppViewModel
 
 @Composable
@@ -31,7 +32,7 @@ fun BentoRevenueCard(
     val contentColor = MaterialTheme.colorScheme.onSurface
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     Card(
-        shape = RoundedCornerShape(32.dp),
+        shape = RadiusLarge,
         colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = modifier
     ) {
@@ -48,7 +49,7 @@ fun BentoRevenueCard(
                 Column {
                     Text(
                         text = "PENDAPATAN (BULAN INI)",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = mutedColor,
                         letterSpacing = 1.sp
@@ -100,7 +101,7 @@ fun BentoRevenueCard(
                             append(viewModel.formatCurrency(netProfit))
                         }
                     },
-                    fontSize = 11.sp
+                    style = MaterialTheme.typography.labelSmall
                 )
 
                 Text(
@@ -112,7 +113,7 @@ fun BentoRevenueCard(
                             append(bestTech)
                         }
                     },
-                    fontSize = 11.sp
+                    style = MaterialTheme.typography.labelSmall
                 )
             }
         }

@@ -1,5 +1,7 @@
 package com.example.ui.feature.notes
 
+import com.example.ui.theme.*
+
 import com.example.ui.theme.extendedColors
 
 import android.Manifest
@@ -191,7 +193,7 @@ fun NotesRemindersSection(
                             )
                             Text(
                                 text = "Terhubung dua arah dengan Asisten AI & Notifikasi",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -204,7 +206,7 @@ fun NotesRemindersSection(
                     ) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Chat AI", fontSize = 12.sp)
+                        Text("Chat AI", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -257,7 +259,7 @@ fun NotesRemindersSection(
             // AI Command & Smart Scan Card
             item {
                 Card(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RadiusLarge,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                     ),
@@ -278,7 +280,7 @@ fun NotesRemindersSection(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Asisten AI Catatan & Pengingat",
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -295,14 +297,14 @@ fun NotesRemindersSection(
                                 placeholder = {
                                     Text(
                                         "Contoh: Besok 09:00 ingatkan tagih bon Pak Budi",
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 singleLine = true,
                                 enabled = aiState !is NotesAiState.Working,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RadiusMedium,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("notes_ai_quick_input")
@@ -357,7 +359,7 @@ fun NotesRemindersSection(
                             ) {
                                 Icon(Icons.Default.Insights, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Saran Pengingat dari DB", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Saran Pengingat dari DB", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
 
@@ -373,13 +375,13 @@ fun NotesRemindersSection(
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text(st.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text(st.message, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
 
                                 is NotesAiState.Success -> {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RadiusMedium,
                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -391,7 +393,7 @@ fun NotesRemindersSection(
                                             ) {
                                                 Text(
                                                     text = "Hasil Asisten AI",
-                                                    fontSize = 11.sp,
+                                                    style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                                 )
@@ -406,7 +408,7 @@ fun NotesRemindersSection(
                                                 st.summaries.forEach { line ->
                                                     Text(
                                                         text = "✓ $line",
-                                                        fontSize = 11.sp,
+                                                        style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                                     )
@@ -415,7 +417,7 @@ fun NotesRemindersSection(
                                             }
                                             Text(
                                                 text = st.message,
-                                                fontSize = 11.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
                                         }
@@ -424,7 +426,7 @@ fun NotesRemindersSection(
 
                                 is NotesAiState.Error -> {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RadiusMedium,
                                         color = MaterialTheme.colorScheme.errorContainer,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -441,7 +443,7 @@ fun NotesRemindersSection(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
                                                 text = st.message,
-                                                fontSize = 11.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                                 modifier = Modifier.weight(1f)
                                             )
@@ -478,7 +480,7 @@ fun NotesRemindersSection(
                         FilterChip(
                             selected = selectedFilter == filter,
                             onClick = { selectedFilter = filter },
-                            label = { Text(filter.label, fontSize = 11.sp) }
+                            label = { Text(filter.label, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -492,7 +494,7 @@ fun NotesRemindersSection(
                         FilterChip(
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
-                            label = { Text(cat, fontSize = 11.sp) }
+                            label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -602,7 +604,7 @@ private fun NoteStatPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RadiusMedium,
         color = containerColor,
         modifier = modifier
     ) {
@@ -612,13 +614,13 @@ private fun NoteStatPill(
         ) {
             Text(
                 text = value,
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = contentColor
             )
             Text(
                 text = label,
-                fontSize = 10.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 color = contentColor.copy(alpha = 0.85f),
                 maxLines = 1,
@@ -649,7 +651,7 @@ private fun NoteReminderCard(
     }
 
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = RadiusLarge,
         colors = CardDefaults.cardColors(
             containerColor = if (note.isCompleted)
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
@@ -682,7 +684,7 @@ private fun NoteReminderCard(
                 Column(modifier = Modifier.weight(1f).padding(top = 6.dp)) {
                     Text(
                         text = note.title,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (note.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (note.isCompleted) TextDecoration.LineThrough else TextDecoration.None
@@ -691,7 +693,7 @@ private fun NoteReminderCard(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = note.content,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 17.sp
                         )
@@ -723,7 +725,7 @@ private fun NoteReminderCard(
                 ) {
                     Text(
                         text = note.priority,
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = priorityColor,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -736,7 +738,7 @@ private fun NoteReminderCard(
                 ) {
                     Text(
                         text = note.category,
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -761,7 +763,7 @@ private fun NoteReminderCard(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = (if (isOverdue) "TERLAMBAT • " else "") + dateFmt.format(Date(note.reminderAt)),
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isOverdue) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -776,7 +778,7 @@ private fun NoteReminderCard(
                     ) {
                         Text(
                             text = "Ref: ${note.linkedEntityRef}",
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
@@ -790,7 +792,7 @@ private fun NoteReminderCard(
                     ) {
                         Text(
                             text = "Dibuat AI",
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.extendedColors.onInfoContainer,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -816,7 +818,7 @@ private fun NoteReminderCard(
                 ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Tanya AI", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tanya AI", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {

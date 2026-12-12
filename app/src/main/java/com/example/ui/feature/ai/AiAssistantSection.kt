@@ -1,5 +1,7 @@
 package com.example.ui.feature.ai
 
+import com.example.ui.theme.*
+
 import com.example.ui.theme.extendedColors
 
 import android.content.ClipData
@@ -137,7 +139,7 @@ fun AiAssistantSection(
                         ) {
                             Text(
                                 text = if (selectedProvider.isGroq) "Groq • ${selectedProvider.shortName}" else selectedProvider.shortName,
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (selectedProvider.isGroq) MaterialTheme.extendedColors.onWarningContainer else MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier
@@ -148,7 +150,7 @@ fun AiAssistantSection(
                     }
                     Text(
                         text = "Terhubung ke database toko, diagnosa HP & analisa",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -170,11 +172,11 @@ fun AiAssistantSection(
 
         // Live Database Connectivity Strip
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RadiusMedium,
             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RadiusMedium)
                 .clickable { aiViewModel.refreshDatabaseSummary() }
                 .testTag("ai_db_status_bar")
         ) {
@@ -194,7 +196,7 @@ fun AiAssistantSection(
                         val dueTxt = if (s.dueRemindersCount > 0) " (${s.dueRemindersCount} jatuh tempo)" else ""
                         "DB Live • ${s.activeRepairsCount} Servis • ${s.sparePartsCount} Part • ${s.notesCount} Catatan$dueTxt"
                     } ?: "Menghubungkan ke database lokal toko...",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.weight(1f)
@@ -224,7 +226,7 @@ fun AiAssistantSection(
                     label = {
                         Text(
                             text = "${provider.engineLabel} • ${provider.shortName}",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     },
@@ -252,7 +254,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Tampilkan semua catatan dan pengingat aktif di database, sorot mana yang sudah jatuh tempo atau prioritas mendesak/tinggi.")
                     },
-                    label = { Text("📝 Cek Catatan & Pengingat", fontSize = 12.sp) },
+                    label = { Text("📝 Cek Catatan & Pengingat", style = MaterialTheme.typography.labelMedium) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
@@ -264,7 +266,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Daftar sparepart apa saja yang stoknya kritis atau habis di database beserta saran belanja dan estimasi modalnya?")
                     },
-                    label = { Text("📦 Cek Stok Menipis", fontSize = 12.sp) },
+                    label = { Text("📦 Cek Stok Menipis", style = MaterialTheme.typography.labelMedium) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
@@ -276,7 +278,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Tampilkan daftar semua tiket servis yang masih aktif di database beserta nama pelanggan, unit, status, teknisi, dan sisa pembayarannya.")
                     },
-                    label = { Text("🔧 Antrian Servis Aktif", fontSize = 12.sp) },
+                    label = { Text("🔧 Antrian Servis Aktif", style = MaterialTheme.typography.labelMedium) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
@@ -288,7 +290,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Berapa omset kasir hari ini, 7 hari terakhir, dan bulan ini? Sebutkan juga jika ada transaksi atau servis yang masih DP/bon belum lunas di database.")
                     },
-                    label = { Text("💰 Omset & Piutang", fontSize = 12.sp) },
+                    label = { Text("💰 Omset & Piutang", style = MaterialTheme.typography.labelMedium) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
@@ -298,7 +300,7 @@ fun AiAssistantSection(
             item {
                 SuggestionChip(
                     onClick = { aiViewModel.analyzeStorePerformance() },
-                    label = { Text("📊 Analisa Bisnis Toko", fontSize = 12.sp) },
+                    label = { Text("📊 Analisa Bisnis Toko", style = MaterialTheme.typography.labelMedium) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -307,7 +309,7 @@ fun AiAssistantSection(
             item {
                 SuggestionChip(
                     onClick = { showDiagnoseDialog = true },
-                    label = { Text("🛠️ Diagnosa Kerusakan HP", fontSize = 12.sp) },
+                    label = { Text("🛠️ Diagnosa Kerusakan HP", style = MaterialTheme.typography.labelMedium) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -316,7 +318,7 @@ fun AiAssistantSection(
             item {
                 SuggestionChip(
                     onClick = { showWaDialog = true },
-                    label = { Text("💬 Buat Chat WA Pelanggan", fontSize = 12.sp) },
+                    label = { Text("💬 Buat Chat WA Pelanggan", style = MaterialTheme.typography.labelMedium) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -327,7 +329,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Berapa suhu aman blower uap dan solder untuk angkat IC CPU/eMMC tanpa merusak jalur PCB?")
                     },
-                    label = { Text("⚡ Panduan Suhu Blower & Solder", fontSize = 12.sp) },
+                    label = { Text("⚡ Panduan Suhu Blower & Solder", style = MaterialTheme.typography.labelMedium) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -384,7 +386,7 @@ fun AiAssistantSection(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "${selectedProvider.shortName} sedang berpikir...",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                         )
@@ -399,7 +401,7 @@ fun AiAssistantSection(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RadiusMedium
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -412,7 +414,7 @@ fun AiAssistantSection(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = errState.message,
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -428,13 +430,13 @@ fun AiAssistantSection(
                                             aiViewModel.selectProvider(AiProvider.GEMINI)
                                             aiViewModel.retryLastMessage()
                                         },
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = RadiusSmall,
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                         modifier = Modifier.testTag("ai_switch_gemini_button")
                                     ) {
                                         Text(
                                             text = "Pakai Gemini 3.8",
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -444,7 +446,7 @@ fun AiAssistantSection(
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.error
                                     ),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RadiusSmall,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("ai_retry_button")
                                 ) {
@@ -457,7 +459,7 @@ fun AiAssistantSection(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Coba Lagi",
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onError,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -485,8 +487,8 @@ fun AiAssistantSection(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("ai_input_field"),
-                placeholder = { Text("Tanya stok, status servis, omset, atau diagnosa HP...", fontSize = 13.sp) },
-                shape = RoundedCornerShape(24.dp),
+                placeholder = { Text("Tanya stok, status servis, omset, atau diagnosa HP...", style = MaterialTheme.typography.bodyMedium) },
+                shape = RadiusLarge,
                 maxLines = 4,
                 enabled = aiState !is AiState.Loading && aiState !is AiState.Streaming
             )
@@ -534,14 +536,14 @@ fun AiAssistantSection(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Diagnosa Kerusakan HP", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Diagnosa Kerusakan HP", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "Masukkan tipe HP dan keluhan pelanggan untuk dianalisa komponen dan langkah pengecekannya oleh AI.",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
@@ -598,7 +600,7 @@ fun AiAssistantSection(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Chat, contentDescription = null, tint = MaterialTheme.extendedColors.success)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Buat Pesan WhatsApp Pelanggan", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Buat Pesan WhatsApp Pelanggan", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
                 }
             },
             text = {
@@ -708,19 +710,17 @@ private fun MessageBubble(
                     else
                         MaterialTheme.colorScheme.surfaceVariant
                 ),
-                shape = RoundedCornerShape(
-                    topStart = 16.dp,
-                    topEnd = 16.dp,
-                    bottomStart = if (isUser) 16.dp else 4.dp,
-                    bottomEnd = if (isUser) 4.dp else 16.dp
-                ),
+                shape = if (isUser)
+                    RadiusLarge.copy(bottomEnd = androidx.compose.foundation.shape.CornerSize(4.dp))
+                else
+                    RadiusLarge.copy(bottomStart = androidx.compose.foundation.shape.CornerSize(4.dp)),
                 border = if (!isUser) BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant) else null
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     if (!isUser && !message.providerLabel.isNullOrBlank()) {
                         Text(
                             text = message.providerLabel,
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(bottom = 4.dp)
@@ -728,7 +728,7 @@ private fun MessageBubble(
                     }
                     Text(
                         text = message.text,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
@@ -736,7 +736,7 @@ private fun MessageBubble(
                     if (!isUser && message.appliedActions.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RadiusMedium,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -751,7 +751,7 @@ private fun MessageBubble(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Tersinkron ke Catatan & Pengingat",
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
@@ -760,7 +760,7 @@ private fun MessageBubble(
                                 message.appliedActions.forEach { summary ->
                                     Text(
                                         text = "• $summary",
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
@@ -772,7 +772,7 @@ private fun MessageBubble(
                                 ) {
                                     Text(
                                         text = "Buka Catatan & Pengingat →",
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -788,7 +788,7 @@ private fun MessageBubble(
                         ) {
                             Text(
                                 text = "Salin",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier

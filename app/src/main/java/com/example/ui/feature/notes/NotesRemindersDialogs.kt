@@ -1,5 +1,7 @@
 package com.example.ui.feature.notes
 
+import com.example.ui.theme.*
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.widget.Toast
@@ -75,7 +77,7 @@ fun NoteReminderEditorDialog(
                 Text(
                     text = if (initialNote == null) "Buat Catatan / Pengingat" else "Edit Catatan / Pengingat",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    style = MaterialTheme.typography.bodyLarge
                 )
             }
         },
@@ -111,7 +113,7 @@ fun NoteReminderEditorDialog(
 
                 Text(
                     text = "Kategori",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -123,14 +125,14 @@ fun NoteReminderEditorDialog(
                         FilterChip(
                             selected = category == cat,
                             onClick = { category = cat },
-                            label = { Text(cat, fontSize = 11.sp) }
+                            label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
 
                 Text(
                     text = "Prioritas",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -142,7 +144,7 @@ fun NoteReminderEditorDialog(
                         FilterChip(
                             selected = priority == prio,
                             onClick = { priority = prio },
-                            label = { Text(prio, fontSize = 11.sp) }
+                            label = { Text(prio, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -169,7 +171,7 @@ fun NoteReminderEditorDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sematkan di Atas", fontSize = 13.sp)
+                        Text("Sematkan di Atas", style = MaterialTheme.typography.bodyMedium)
                     }
                     Switch(
                         checked = isPinned,
@@ -187,12 +189,12 @@ fun NoteReminderEditorDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Aktifkan Pengingat Notifikasi",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "Notifikasi akan muncul pada jadwal",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -210,7 +212,7 @@ fun NoteReminderEditorDialog(
 
                 if (isReminder) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RadiusMedium,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -220,7 +222,7 @@ fun NoteReminderEditorDialog(
                         ) {
                             Text(
                                 text = "Jadwal: ${dateTimeFmt.format(Date(reminderAt))}",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -233,7 +235,7 @@ fun NoteReminderEditorDialog(
                                     onClick = {
                                         reminderAt = System.currentTimeMillis() + 60 * 60 * 1000L
                                     },
-                                    label = { Text("+1 Jam", fontSize = 11.sp) }
+                                    label = { Text("+1 Jam", style = MaterialTheme.typography.labelSmall) }
                                 )
                                 AssistChip(
                                     onClick = {
@@ -247,7 +249,7 @@ fun NoteReminderEditorDialog(
                                         }
                                         reminderAt = cal.timeInMillis
                                     },
-                                    label = { Text("16:00", fontSize = 11.sp) }
+                                    label = { Text("16:00", style = MaterialTheme.typography.labelSmall) }
                                 )
                                 AssistChip(
                                     onClick = {
@@ -259,7 +261,7 @@ fun NoteReminderEditorDialog(
                                         }
                                         reminderAt = cal.timeInMillis
                                     },
-                                    label = { Text("Besok 09:00", fontSize = 11.sp) }
+                                    label = { Text("Besok 09:00", style = MaterialTheme.typography.labelSmall) }
                                 )
                                 AssistChip(
                                     onClick = {
@@ -271,7 +273,7 @@ fun NoteReminderEditorDialog(
                                         }
                                         reminderAt = cal.timeInMillis
                                     },
-                                    label = { Text("+3 Hari", fontSize = 11.sp) }
+                                    label = { Text("+3 Hari", style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
 
@@ -303,7 +305,7 @@ fun NoteReminderEditorDialog(
                                 ) {
                                     Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Pilih Tanggal", fontSize = 11.sp)
+                                    Text("Pilih Tanggal", style = MaterialTheme.typography.labelSmall)
                                 }
 
                                 OutlinedButton(
@@ -330,7 +332,7 @@ fun NoteReminderEditorDialog(
                                 ) {
                                     Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Pilih Jam", fontSize = 11.sp)
+                                    Text("Pilih Jam", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }

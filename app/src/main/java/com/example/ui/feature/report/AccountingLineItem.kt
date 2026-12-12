@@ -26,14 +26,14 @@ fun AccountingLineItem(
     ) {
         Text(
             text = label,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.padding(start = if (isIndent) 16.dp else 0.dp),
             color = textColor
         )
         Text(
             text = value,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
             color = textColor
         )

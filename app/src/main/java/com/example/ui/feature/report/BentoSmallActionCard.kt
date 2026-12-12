@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+import com.example.ui.theme.*
+
 @Composable
 fun BentoSmallActionCard(
     title: String,
@@ -30,7 +32,7 @@ fun BentoSmallActionCard(
     onActionClick: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(32.dp),
+        shape = RadiusLarge,
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
@@ -44,7 +46,7 @@ fun BentoSmallActionCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(iconContainerColor, RoundedCornerShape(16.dp)),
+                    .background(iconContainerColor, RadiusLarge),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -60,7 +62,7 @@ fun BentoSmallActionCard(
             Column {
                 Text(
                     text = title.uppercase(),
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 1.sp
@@ -81,13 +83,13 @@ fun BentoSmallActionCard(
                     containerColor = buttonColor,
                     contentColor = buttonTextColor
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RadiusMedium,
                 contentPadding = PaddingValues(vertical = 8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bento_btn_${title.lowercase().replace(" ", "_")}")
             ) {
-                Text(text = actionLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(text = actionLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
         }
     }
