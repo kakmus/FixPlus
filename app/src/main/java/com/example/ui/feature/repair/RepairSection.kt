@@ -1138,7 +1138,7 @@ fun RepairSection(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("add_part_from_list_btn"),
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RadiusMedium,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -1165,7 +1165,7 @@ fun RepairSection(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("add_external_part_btn"),
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RadiusMedium
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1194,12 +1194,14 @@ fun RepairSection(
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         // Status Selector (only if editing existing)
                                         if (editRepairId != 0) {
-                                            Text("Status Perbaikan", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text("Status Perbaikan", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                             var expandedStatus by remember { mutableStateOf(false) }
                                             Box {
-                                                Button(onClick = { expandedStatus = true }, modifier = Modifier.fillMaxWidth()) {
-                                                    Text(inputStatus.label)
-                                                }
+                                                BentoButton(
+                                                    onClick = { expandedStatus = true },
+                                                    text = inputStatus.label,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
                                                 DropdownMenu(expanded = expandedStatus, onDismissRequest = { expandedStatus = false }) {
                                                     statuses.forEach { s ->
                                                         DropdownMenuItem(
@@ -1234,7 +1236,7 @@ fun RepairSection(
                                                     leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
                                                     placeholder = { Text("Contoh: Besok Jam 17:00 atau dd/MM/yyyy HH:mm") },
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    shape = RoundedCornerShape(12.dp),
+                                                    shape = RadiusMedium,
                                                     trailingIcon = {
                                                         if (inputEstimatedCompletionTime.isNotEmpty()) {
                                                             IconButton(onClick = { inputEstimatedCompletionTime = "" }) {
@@ -1259,7 +1261,7 @@ fun RepairSection(
                                                     }
                                                     AssistChip(
                                                         onClick = { inputEstimatedCompletionTime = "+3 Jam ($threeHoursVal)" },
-                                                        label = { Text("+3 Jam", fontSize = 11.sp) }
+                                                        label = { Text("+3 Jam", style = MaterialTheme.typography.labelSmall) }
                                                     )
 
                                                     // "Besok Sore" chip
@@ -1272,7 +1274,7 @@ fun RepairSection(
                                                     }
                                                     AssistChip(
                                                         onClick = { inputEstimatedCompletionTime = "Besok Sore ($tomorrowVal)" },
-                                                        label = { Text("Besok", fontSize = 11.sp) }
+                                                        label = { Text("Besok", style = MaterialTheme.typography.labelSmall) }
                                                     )
 
                                                     // "3 Hari" chip
@@ -1285,7 +1287,7 @@ fun RepairSection(
                                                     }
                                                     AssistChip(
                                                         onClick = { inputEstimatedCompletionTime = "3 Hari ($threeDaysVal)" },
-                                                        label = { Text("3 Hari", fontSize = 11.sp) }
+                                                        label = { Text("3 Hari", style = MaterialTheme.typography.labelSmall) }
                                                     )
                                                 }
                                             }
@@ -1297,7 +1299,7 @@ fun RepairSection(
                                             onValueChange = { inputNotes = it },
                                             label = { Text("Catatan Tambahan (Kondisi Fisik, dsb)") },
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RadiusMedium
                                         )
                                     }
                                 }
@@ -1319,12 +1321,13 @@ fun RepairSection(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Button(
+                                BentoButton(
                                     modifier = Modifier.testTag("save_repair_btn"),
+                                    text = if (isQuickService) "Bayar" else "Simpan",
                                     onClick = {
                                         if (inputDeviceModel.isBlank() || inputDamage.isBlank()) {
                                             Toast.makeText(context, "Model HP dan keluhan kerusakan wajib diisi!", Toast.LENGTH_SHORT).show()
-                                            return@Button
+                                            return@BentoButton
                                         }
 
                                         coroutineScope.launch {
@@ -1413,9 +1416,7 @@ fun RepairSection(
                                             showAddDialog = false
                                         }
                                     }
-                                ) {
-                                    Text(if (isQuickService) "Bayar" else "Simpan")
-                                }
+                                )
                             }
                         }
                     }
@@ -1501,7 +1502,8 @@ fun RepairSection(
                 title = { Text("Konfirmasi Perubahan Status", fontWeight = FontWeight.Bold) },
                 text = { Text("Apakah Anda yakin ingin mengubah status HP ${repair.serviceId} (${repair.deviceModel}) dari \"${repair.status.label}\" menjadi \"${nextStatus.label}\"?") },
                 confirmButton = {
-                    Button(
+                    BentoButton(
+                        text = "Ya, Ubah",
                         onClick = {
                             val autoWorkerName = repair.technicianName?.takeIf { it.isNotBlank() }
                                 ?: if (nextStatus == RepairStatus.DIKERJAKAN || nextStatus == RepairStatus.SELESAI) {
@@ -1532,11 +1534,8 @@ fun RepairSection(
                                 notes = updatedRepair.notes
                             )
                             showStandardConfirmDialog = false
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Ya, Ubah")
-                    }
+                        }
+                    )
                 },
                 dismissButton = {
                     TextButton(onClick = { showStandardConfirmDialog = false }) {
@@ -1609,7 +1608,7 @@ fun RepairSection(
                                 label = { Text("Hasil Diagnosa / Keluhan Detail") },
                                 placeholder = { Text("Contoh: IC Power rusak, perlu ganti PMIC") },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RadiusMedium
                             )
                             
                             OutlinedTextField(
@@ -1619,7 +1618,7 @@ fun RepairSection(
                                 placeholder = { Text("Contoh: 100000") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RadiusMedium
                             )
                             
                             Text(
@@ -1630,20 +1629,20 @@ fun RepairSection(
                             )
                             
                             if (diagSelectedParts.isEmpty() && diagExternalParts.isEmpty()) {
-                                Text("Belum ada sparepart ditambahkan.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                Text("Belum ada sparepart ditambahkan.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             } else {
                                 diagSelectedParts.forEach { (part, qty) ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RadiusMedium)
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(part.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(part.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(onClick = {
@@ -1659,7 +1658,7 @@ fun RepairSection(
                                             }, modifier = Modifier.size(32.dp)) {
                                                 Icon(Icons.Default.Remove, contentDescription = "Kurang", modifier = Modifier.size(18.dp))
                                             }
-                                            Text("$qty", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                            Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                             IconButton(onClick = {
                                                 val idx = diagSelectedParts.indexOfFirst { it.first.id == part.id }
                                                 if (idx != -1) {
@@ -1715,7 +1714,7 @@ fun RepairSection(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("diag_add_external_part_btn"),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RadiusMedium
                             ) {
                                 Icon(Icons.Default.AddShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -1726,11 +1725,11 @@ fun RepairSection(
                             OutlinedTextField(
                                 value = partSearchQueryInDialog,
                                 onValueChange = { partSearchQueryInDialog = it },
-                                placeholder = { Text("Cari sparepart...", fontSize = 13.sp) },
+                                placeholder = { Text("Cari sparepart...", style = MaterialTheme.typography.bodyMedium) },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RadiusMedium
                             )
                             
                             if (partSearchQueryInDialog.isNotEmpty()) {
@@ -1744,13 +1743,13 @@ fun RepairSection(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
-                                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainer, RadiusMedium)
+                                        .border(1.dp, MaterialTheme.colorScheme.outline, RadiusMedium)
                                         .padding(4.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     if (matchedParts.isEmpty()) {
-                                        Text("Tidak ada sparepart cocok.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                                        Text("Tidak ada sparepart cocok.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(8.dp))
                                     } else {
                                         matchedParts.forEach { part ->
                                             Row(
@@ -1768,8 +1767,8 @@ fun RepairSection(
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Column {
-                                                    Text(part.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                                    Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(part.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                    Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                                 Icon(Icons.Default.AddCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                             }
@@ -1811,21 +1810,23 @@ fun RepairSection(
                             OutlinedButton(
                                 onClick = { showDiagnosisDialog = false },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RadiusMedium
                             ) {
                                 Text("Batal")
                             }
 
-                            Button(
+                            BentoButton(
+                                text = "Simpan & Lanjut ke Konfirmasi",
+                                modifier = Modifier.weight(1.5f),
                                 onClick = {
                                     val serviceFeeVal = diagServiceFee.toDoubleOrNull() ?: 0.0
                                     if (diagNotes.trim().isEmpty()) {
                                         Toast.makeText(context, "Hasil diagnosa wajib diisi!", Toast.LENGTH_SHORT).show()
-                                        return@Button
+                                        return@BentoButton
                                     }
                                     if (serviceFeeVal <= 0) {
                                         Toast.makeText(context, "Biaya jasa servis wajib diisi & harus lebih besar dari 0!", Toast.LENGTH_SHORT).show()
-                                        return@Button
+                                        return@BentoButton
                                     }
                                     
                                     val partsArray = JSONArray()
@@ -1871,12 +1872,8 @@ fun RepairSection(
                                     )
                                     
                                     showDiagnosisDialog = false
-                                },
-                                modifier = Modifier.weight(1.5f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("Simpan & Lanjut ke Konfirmasi")
-                            }
+                                }
+                            )
                         }
                     }
                 }
@@ -1895,8 +1892,8 @@ fun RepairSection(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Pilih respon pelanggan terhadap estimasi biaya perbaikan:")
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Hasil Diagnosa: ${repair.notes}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Estimasi Total Biaya: ${viewModel.formatCurrency(repair.serviceFee + partsSum)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                        Text("Hasil Diagnosa: ${repair.notes}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Estimasi Total Biaya: ${viewModel.formatCurrency(repair.serviceFee + partsSum)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     }
                 },
                 confirmButton = {
@@ -1932,7 +1929,7 @@ fun RepairSection(
                                 containerColor = MaterialTheme.extendedColors.success,
                                 contentColor = MaterialTheme.extendedColors.onSuccess
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RadiusMedium,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Disetujui")
@@ -1966,7 +1963,7 @@ fun RepairSection(
                                 containerColor = MaterialTheme.colorScheme.error,
                                 contentColor = MaterialTheme.colorScheme.onError
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RadiusMedium,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Dibatalkan")
