@@ -297,6 +297,8 @@ fun RepairSection(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     
@@ -364,7 +366,7 @@ fun RepairSection(
                 ) {
                     Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Cek Estimasi", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("Cek Estimasi", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 
                 if (showEstimationDialog) {
@@ -390,7 +392,9 @@ fun RepairSection(
                                 "Tampilkan Servis Diambil"
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (showPickedUpRepairs) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (showPickedUpRepairs) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     leadingIcon = {
@@ -459,7 +463,7 @@ fun RepairSection(
                                     pagerState.animateScrollToPage(index)
                                 }
                             },
-                            text = { Text("$tabTitle ($count)") }
+                            text = { Text("$tabTitle ($count)", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }
                 }
@@ -521,7 +525,9 @@ fun RepairSection(
                                         text = dateStr,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     HorizontalDivider(
@@ -702,7 +708,7 @@ fun RepairSection(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Text("Servis Reguler", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                        Text("Servis Reguler", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 
@@ -727,7 +733,7 @@ fun RepairSection(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Text("Servis Kilat (Quick)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                        Text("Servis Kilat (Quick)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -868,7 +874,7 @@ fun RepairSection(
                                                         .clickable { inputDeviceModel = dev }
                                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 ) {
-                                                    Text(dev, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                                                    Text(dev, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                         }
@@ -927,7 +933,7 @@ fun RepairSection(
                                                         .clickable { inputDamage = dmg }
                                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 ) {
-                                                    Text(dmg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                                                    Text(dmg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                         }
@@ -994,7 +1000,7 @@ fun RepairSection(
                                             }
                                             workerSuggestions.forEach { (techId, workerName) ->
                                                 DropdownMenuItem(
-                                                    text = { Text(workerName) },
+                                                    text = { Text(workerName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                                     onClick = {
                                                         inputTechnicianId = techId
                                                         inputTechnicianName = workerName
@@ -1068,9 +1074,9 @@ fun RepairSection(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(part.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                                        Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                        Text(part.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     }
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         IconButton(onClick = {
@@ -1086,7 +1092,7 @@ fun RepairSection(
                                                         }) {
                                                             Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                                                         }
-                                                        Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                                        Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                                                         IconButton(onClick = {
                                                             val idx = selectedPartsList.indexOfFirst { it.first.id == part.id }
                                                             if (idx != -1) {
@@ -1154,7 +1160,7 @@ fun RepairSection(
                                                     contentDescription = null,
                                                     modifier = Modifier.size(18.dp)
                                                 )
-                                                Text("Pilih Sparepart dari List (Kasir)", fontWeight = FontWeight.Bold)
+                                                Text("Pilih Sparepart dari List (Kasir)", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
 
@@ -1177,7 +1183,7 @@ fun RepairSection(
                                                     contentDescription = null,
                                                     modifier = Modifier.size(18.dp)
                                                 )
-                                                Text("Tambah Sparepart dari Toko Lain", fontWeight = FontWeight.Bold)
+                                                Text("Tambah Sparepart dari Toko Lain", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -1262,7 +1268,7 @@ fun RepairSection(
                                                     }
                                                     AssistChip(
                                                         onClick = { inputEstimatedCompletionTime = "+3 Jam ($threeHoursVal)" },
-                                                        label = { Text("+3 Jam", style = MaterialTheme.typography.labelSmall) }
+                                                        label = { Text("+3 Jam", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                                     )
 
                                                     // "Besok Sore" chip
@@ -1275,7 +1281,7 @@ fun RepairSection(
                                                     }
                                                     AssistChip(
                                                         onClick = { inputEstimatedCompletionTime = "Besok Sore ($tomorrowVal)" },
-                                                        label = { Text("Besok", style = MaterialTheme.typography.labelSmall) }
+                                                        label = { Text("Besok", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                                     )
 
                                                     // "3 Hari" chip
@@ -1288,7 +1294,7 @@ fun RepairSection(
                                                     }
                                                     AssistChip(
                                                         onClick = { inputEstimatedCompletionTime = "3 Hari ($threeDaysVal)" },
-                                                        label = { Text("3 Hari", style = MaterialTheme.typography.labelSmall) }
+                                                        label = { Text("3 Hari", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                                     )
                                                 }
                                             }
@@ -1570,17 +1576,21 @@ fun RepairSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
                                 Text(
                                     text = "Lengkapi Diagnosa & Estimasi",
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "HP: ${repair.deviceModel} (ID: ${repair.serviceId})",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconButton(onClick = { showDiagnosisDialog = false }) {
@@ -1641,9 +1651,9 @@ fun RepairSection(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(part.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(part.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(onClick = {
@@ -1659,7 +1669,7 @@ fun RepairSection(
                                             }, modifier = Modifier.size(32.dp)) {
                                                 Icon(Icons.Default.Remove, contentDescription = "Kurang", modifier = Modifier.size(18.dp))
                                             }
-                                            Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                            Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                                             IconButton(onClick = {
                                                 val idx = diagSelectedParts.indexOfFirst { it.first.id == part.id }
                                                 if (idx != -1) {
@@ -1719,7 +1729,7 @@ fun RepairSection(
                             ) {
                                 Icon(Icons.Default.AddShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Tambah Sparepart dari Toko Lain", fontWeight = FontWeight.Bold)
+                                Text("Tambah Sparepart dari Toko Lain", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             
                             var partSearchQueryInDialog by remember { mutableStateOf("") }
@@ -1767,9 +1777,9 @@ fun RepairSection(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Column {
-                                                    Text(part.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                                    Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                    Text(part.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text("Stok: ${part.stock} | Rp ${part.sellPrice.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                                 Icon(Icons.Default.AddCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                             }
@@ -1813,7 +1823,7 @@ fun RepairSection(
                                 modifier = Modifier.weight(1f),
                                 shape = RadiusMedium
                             ) {
-                                Text("Batal")
+                                Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
 
                             BentoButton(
@@ -1947,7 +1957,7 @@ fun RepairSection(
                             shape = RadiusMedium,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Disetujui")
+                            Text("Disetujui", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         
                         Button(
@@ -1981,13 +1991,13 @@ fun RepairSection(
                             shape = RadiusMedium,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Dibatalkan")
+                            Text("Dibatalkan", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showConfirmationStatusDialog = false }) {
-                        Text("Tutup")
+                        Text("Tutup", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             )
@@ -2273,6 +2283,8 @@ fun RepairDetailDialog(
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                                     )
                                 }
@@ -2971,13 +2983,17 @@ fun WhatsAppEditorDialog(
                             text = "Pelanggan: ${repair.customerName}$phoneSuffix",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Status Servis: ${repair.status.label}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -3002,7 +3018,7 @@ fun WhatsAppEditorDialog(
                         shape = RadiusSmall,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Pesan Siap Kirim", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Pesan Siap Kirim", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Button(
                         onClick = { activeTab = 1 },
@@ -3016,7 +3032,7 @@ fun WhatsAppEditorDialog(
                         shape = RadiusSmall,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Edit Templat Utama", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Edit Templat Utama", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -3080,7 +3096,7 @@ fun WhatsAppEditorDialog(
                             ) {
                                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Simpan Templat", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text("Simpan Templat", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
 
@@ -3139,14 +3155,14 @@ fun WhatsAppEditorDialog(
             ) {
                 Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.extendedColors.onSuccess)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Kirim WA", fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onSuccess)
+                Text("Kirim WA", fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss
             ) {
-                Text("Batal", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Batal", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     )
@@ -4205,7 +4221,7 @@ fun SparePartSelectionDialog(
                                                 Spacer(modifier = Modifier.width(16.dp))
                                             }
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text(text = label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                            Text(text = label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             
                                             IconButton(
                                                 onClick = {
@@ -4302,12 +4318,14 @@ fun SparePartSelectionDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                         Text(
                                             text = part.name,
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isOutOfStock) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                            color = if (isOutOfStock) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Row(
@@ -4332,6 +4350,8 @@ fun SparePartSelectionDialog(
                                                     text = "Stok: ${part.stock}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
                                                     color = if (isOutOfStock) {
                                                         MaterialTheme.colorScheme.onErrorContainer
                                                     } else if (part.stock <= 2) {
@@ -4344,7 +4364,10 @@ fun SparePartSelectionDialog(
                                             Text(
                                                 text = "SKU: ${part.sku}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
                                         }
                                     }
@@ -4357,7 +4380,9 @@ fun SparePartSelectionDialog(
                                             text = viewModel.formatCurrency(part.sellPrice),
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isOutOfStock) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                                            color = if (isOutOfStock) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                         
                                         if (!isOutOfStock) {
@@ -4378,7 +4403,9 @@ fun SparePartSelectionDialog(
                                                     text = "Pilih",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
@@ -4412,12 +4439,20 @@ fun ExternalPartRowCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(extPart.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    extPart.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 Box(
                     modifier = Modifier
                         .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(4.dp))
@@ -4427,27 +4462,33 @@ fun ExternalPartRowCard(
                         text = "Toko Lain",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
             Text(
                 text = "Beli: ${viewModel.formatCurrency(extPart.costPrice)} | Jual: ${viewModel.formatCurrency(extPart.sellPrice)}",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "Subtotal: ${viewModel.formatCurrency(extPart.sellPrice * extPart.qty)}",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Remove, contentDescription = "Kurangi jumlah", modifier = Modifier.size(16.dp))
             }
-            Text("${extPart.qty}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 2.dp))
+            Text("${extPart.qty}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 2.dp))
             IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Add, contentDescription = "Tambah jumlah", modifier = Modifier.size(16.dp))
             }
@@ -4552,11 +4593,11 @@ fun ExternalPartInputDialog(
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Total Harga Beli:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(viewModel.formatCurrency(totalBuy), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                Text(viewModel.formatCurrency(totalBuy), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Total Harga Jual:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(viewModel.formatCurrency(totalSell), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text(viewModel.formatCurrency(totalSell), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Estimasi Margin:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -4564,7 +4605,9 @@ fun ExternalPartInputDialog(
                                     text = viewModel.formatCurrency(estimatedProfit),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (estimatedProfit >= 0) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error
+                                    color = if (estimatedProfit >= 0) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }

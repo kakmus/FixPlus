@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.AppViewModel
@@ -126,12 +127,16 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             text = "5. Backup Harian DB ke GitHub",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Otomatis unggah file .db setiap hari pukul ${config.formattedScheduleTime()}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -233,6 +238,8 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = bannerColors.second,
+                            maxLines = if (uiState.phase == AutoBackupPhase.ERROR) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -242,7 +249,9 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             Text(
                                 text = "Tabel berubah: ${uiState.changedTables.joinToString(", ")}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = bannerColors.second.copy(alpha = 0.85f)
+                                color = bannerColors.second.copy(alpha = 0.85f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Row(
@@ -257,7 +266,12 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                                     .height(34.dp)
                                     .testTag("github_cancel_pending_button")
                             ) {
-                                Text("Batalkan Antrean", style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    "Batalkan Antrean",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Button(
                                 onClick = {
@@ -279,7 +293,12 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                                     .height(34.dp)
                                     .testTag("github_flush_now_button")
                             ) {
-                                Text("Unggah Sekarang", style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    "Unggah Sekarang",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -291,7 +310,9 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                             text = "Jadwal berikutnya: $nextFormatted",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
-                            color = bannerColors.second.copy(alpha = 0.9f)
+                            color = bannerColors.second.copy(alpha = 0.9f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -301,7 +322,9 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Text(
                             text = "Terakhir dibackup: $formattedTime • ${uiState.lastBackupSummary ?: ""}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -350,7 +373,8 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Schedule,
@@ -363,12 +387,16 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                                 text = "Jam Backup Harian",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Berjalan 1x sehari secara otomatis",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -387,7 +415,9 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
-                                color = accentColor
+                                color = accentColor,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Icon(
                                 imageVector = Icons.Default.Edit,
@@ -460,7 +490,10 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                     text = if (showAdvanced) "Sembunyikan Pengaturan Lanjutan (Branch & Path)" else "Pengaturan Lanjutan (Branch & Lokasi File)",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = accentColor
+                    color = accentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
                 )
                 Icon(
                     imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -533,7 +566,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                 ) {
                     Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Panduan Setup", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text("Panduan Setup", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
@@ -568,7 +601,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Icon(Icons.Default.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Uji Koneksi", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text("Uji Koneksi", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -612,7 +645,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Backup Sekarang", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Backup Sekarang", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
@@ -629,7 +662,7 @@ fun GitHubBackupCard(viewModel: AppViewModel) {
                         Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pulihkan DB", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text("Pulihkan DB", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

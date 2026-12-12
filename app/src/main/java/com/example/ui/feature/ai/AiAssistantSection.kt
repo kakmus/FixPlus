@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -106,7 +107,10 @@ fun AiAssistantSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(42.dp)
@@ -132,7 +136,10 @@ fun AiAssistantSection(
                             text = "Asisten AI FixPlus",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
@@ -144,6 +151,8 @@ fun AiAssistantSection(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (selectedProvider.isGroq) MaterialTheme.extendedColors.onWarningContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .testTag("ai_active_model_badge")
@@ -153,7 +162,9 @@ fun AiAssistantSection(
                     Text(
                         text = "Terhubung ke database toko, diagnosa HP & analisa",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -201,6 +212,8 @@ fun AiAssistantSection(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
@@ -229,7 +242,9 @@ fun AiAssistantSection(
                         Text(
                             text = "${provider.engineLabel} • ${provider.shortName}",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     leadingIcon = {
@@ -256,7 +271,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Tampilkan semua catatan dan pengingat aktif di database, sorot mana yang sudah jatuh tempo atau prioritas mendesak/tinggi.")
                     },
-                    label = { Text("📝 Cek Catatan & Pengingat", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("📝 Cek Catatan & Pengingat", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
@@ -268,7 +283,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Daftar sparepart apa saja yang stoknya kritis atau habis di database beserta saran belanja dan estimasi modalnya?")
                     },
-                    label = { Text("📦 Cek Stok Menipis", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("📦 Cek Stok Menipis", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
@@ -280,7 +295,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Tampilkan daftar semua tiket servis yang masih aktif di database beserta nama pelanggan, unit, status, teknisi, dan sisa pembayarannya.")
                     },
-                    label = { Text("🔧 Antrian Servis Aktif", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("🔧 Antrian Servis Aktif", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
@@ -292,7 +307,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Berapa omset kasir hari ini, 7 hari terakhir, dan bulan ini? Sebutkan juga jika ada transaksi atau servis yang masih DP/bon belum lunas di database.")
                     },
-                    label = { Text("💰 Omset & Piutang", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("💰 Omset & Piutang", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
@@ -302,7 +317,7 @@ fun AiAssistantSection(
             item {
                 SuggestionChip(
                     onClick = { aiViewModel.analyzeStorePerformance() },
-                    label = { Text("📊 Analisa Bisnis Toko", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("📊 Analisa Bisnis Toko", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -311,7 +326,7 @@ fun AiAssistantSection(
             item {
                 SuggestionChip(
                     onClick = { showDiagnoseDialog = true },
-                    label = { Text("🛠️ Diagnosa Kerusakan HP", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("🛠️ Diagnosa Kerusakan HP", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -320,7 +335,7 @@ fun AiAssistantSection(
             item {
                 SuggestionChip(
                     onClick = { showWaDialog = true },
-                    label = { Text("💬 Buat Chat WA Pelanggan", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("💬 Buat Chat WA Pelanggan", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -331,7 +346,7 @@ fun AiAssistantSection(
                     onClick = {
                         aiViewModel.sendMessage("Berapa suhu aman blower uap dan solder untuk angkat IC CPU/eMMC tanpa merusak jalur PCB?")
                     },
-                    label = { Text("⚡ Panduan Suhu Blower & Solder", style = MaterialTheme.typography.labelMedium) },
+                    label = { Text("⚡ Panduan Suhu Blower & Solder", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -439,7 +454,9 @@ fun AiAssistantSection(
                                         Text(
                                             text = "Pakai Gemini 3.8",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -463,7 +480,9 @@ fun AiAssistantSection(
                                         text = "Coba Lagi",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onError,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -731,6 +750,8 @@ private fun MessageBubble(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(bottom = 4.dp)
                         )
                     }
@@ -761,7 +782,9 @@ private fun MessageBubble(
                                         text = "Tersinkron ke Catatan & Pengingat",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -781,7 +804,9 @@ private fun MessageBubble(
                                     Text(
                                         text = "Buka Catatan & Pengingat →",
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }

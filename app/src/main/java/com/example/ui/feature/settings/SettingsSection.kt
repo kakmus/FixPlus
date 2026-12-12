@@ -126,7 +126,9 @@ fun SettingsSection(viewModel: AppViewModel, isTablet: Boolean, onBackToHome: ()
                         "Akses Terbatas (Butuh Hak Akses)",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         "Halaman pengaturan ini hanya dapat diakses oleh pengguna yang memiliki Hak Akses Pengaturan. Silakan masuk atau pilih akun yang berwenang untuk membuka kunci.",
@@ -198,7 +200,9 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
             text = "Pengaturan Toko & Aplikasi",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
 
         // Subtabs Navigation
@@ -229,7 +233,15 @@ fun AdminSettingsPanel(viewModel: AppViewModel, isTablet: Boolean) {
                     ) {
                         Icon(icon, contentDescription = label, tint = contentCol, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = contentCol, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCol,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -270,12 +282,17 @@ fun AuditLogSettings(viewModel: AppViewModel) {
                 text = "Log Audit Penghapusan & Keamanan",
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
             )
             Text(
                 text = "${auditLogs.size} Log",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
@@ -368,25 +385,34 @@ fun AuditLogSettings(viewModel: AppViewModel) {
                                         text = log.action,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = iconColor
+                                        color = iconColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
                                     )
                                     Text(
                                         text = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(log.timestamp)),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                                 Text(
                                     text = log.details,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Oleh: ${log.performedBy}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -424,12 +450,19 @@ fun ThemeSettings(viewModel: AppViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text("Tema Gelap (Dark Mode)", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface))
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            "Tema Gelap (Dark Mode)",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             text = if (isDarkMode) "Aktif (Menghemat baterai & nyaman di malam hari)" else "Nonaktif (Menggunakan mode terang)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Switch(
@@ -458,12 +491,21 @@ fun ThemeSettings(viewModel: AppViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Edit Tanggal Transaksi", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            "Edit Tanggal Transaksi",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             text = if (isEditDateEnabled) "Aktif (Bisa mengubah tanggal & waktu saat bayar kasir)" else "Nonaktif (Menggunakan tanggal & waktu saat ini otomatis)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Switch(
@@ -682,16 +724,16 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Statistik Data Database", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Tiket Servis: ${repairs.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text("Pelanggan: ${customers.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Tiket Servis: ${repairs.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Text("Pelanggan: ${customers.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Sparepart: ${spareParts.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text("Teknisi: ${technicians.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Sparepart: ${spareParts.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Text("Teknisi: ${technicians.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Transaksi Kasir: ${transactions.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text("Pengguna Sistem: ${users.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Transaksi Kasir: ${transactions.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Text("Pengguna Sistem: ${users.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -718,7 +760,8 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -738,12 +781,16 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     text = "Cloud Database (Firebase)",
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.extendedColors.onSuccessContainer
+                                    color = MaterialTheme.extendedColors.onSuccessContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Sinkronisasi Real-Time Multi-Device",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.extendedColors.onSuccessContainer.copy(alpha = 0.85f)
+                                    color = MaterialTheme.extendedColors.onSuccessContainer.copy(alpha = 0.85f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -753,7 +800,9 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     Text(
                         text = "Aplikasi Anda aktif tersinkronisasi dua arah secara real-time via Firebase Firestore. Setiap penambahan atau perubahan servis, kasir, stok sparepart, dan pelanggan langsung muncul serentak di semua perangkat yang terhubung.",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.extendedColors.onSuccessContainer.copy(alpha = 0.9f)
+                        color = MaterialTheme.extendedColors.onSuccessContainer.copy(alpha = 0.9f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Surface(
@@ -771,7 +820,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Perangkat Terhubung:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Perangkat Terhubung:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp))
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -785,7 +834,9 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                         text = "${cloudSyncState.connectedDevicesCount} Perangkat Aktif",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.extendedColors.success
+                                        color = MaterialTheme.extendedColors.success,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -793,7 +844,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Terakhir Sinkron:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Terakhir Sinkron:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                                 Text(
                                     text = if (cloudSyncState.lastSyncAt > 0L) {
                                         java.text.SimpleDateFormat("dd MMM yyyy, HH:mm:ss", java.util.Locale("id", "ID")).format(java.util.Date(cloudSyncState.lastSyncAt))
@@ -802,20 +853,28 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Project ID:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Project ID:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                                 Text(
                                     text = firebaseProjectId,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                             }
                             if (firestoreDbId.isNotBlank()) {
@@ -823,13 +882,17 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Database ID:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Database ID:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                                     Text(
                                         text = firestoreDbId.take(24) + if (firestoreDbId.length > 24) "..." else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                             }
@@ -837,12 +900,16 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Mode Sinkronisasi:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Mode Sinkronisasi:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                                 Text(
                                     text = "Otomatis Real-Time (Dua Arah)",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.extendedColors.info
+                                    color = MaterialTheme.extendedColors.info,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                             }
                         }
@@ -873,6 +940,8 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 text = cloudSyncState.lastMessage ?: "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.extendedColors.success,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -900,7 +969,9 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             Text(
                                 text = "Sedang Menyelaraskan Data...",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         } else {
                             Icon(
@@ -912,7 +983,9 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             Text(
                                 text = "Sinkronkan Sekarang (Multi-Device)",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -943,13 +1016,17 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             text = "Cadangkan & Pulihkan Database (.db)",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         text = "Sangat Direkomendasikan! Metode ini mencadangkan seluruh data sistem secara instan ke dalam file biner SQLite (.db) tunggal. Aman, cepat, dan anti-gagal.",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Row(
@@ -975,7 +1052,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         ) {
                             Icon(Icons.Default.Upload, contentDescription = "Impor DB File", modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Impor File .db", maxLines = 1)
+                            Text("Impor File .db", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -998,8 +1075,8 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                 shape = RadiusLarge
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Cadangkan / Impor Granular (Format JSON)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Ekspor data ke file teks JSON, salin teks cadangan ke clipboard, atau impor tabel data tertentu secara selektif.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Cadangkan / Impor Granular (Format JSON)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Ekspor data ke file teks JSON, salin teks cadangan ke clipboard, atau impor tabel data tertentu secara selektif.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1015,7 +1092,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         ) {
                             Icon(Icons.Default.Save, contentDescription = "Simpan ke File", modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Simpan JSON", maxLines = 1)
+                            Text("Simpan JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         OutlinedButton(
@@ -1033,7 +1110,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = "Salin Clipboard", modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Salin Kode", maxLines = 1)
+                            Text("Salin Kode", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -1061,7 +1138,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     ) {
                         Icon(Icons.Default.FolderOpen, contentDescription = "Pilih File", modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Pilih File Cadangan (.json)")
+                        Text("Pilih File Cadangan (.json)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     Text("Atau tempel kode secara manual:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1146,8 +1223,8 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                 shape = RadiusLarge
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("3. Reset Database", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
-                    Text("PERINGATAN: Tindakan ini akan menghapus data terpilih secara permanen. Lakukan backup terlebih dahulu!", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("3. Reset Database", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("PERINGATAN: Tindakan ini akan menghapus data terpilih secara permanen. Lakukan backup terlebih dahulu!", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1190,7 +1267,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Reset", modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Reset Tabel Terpilih")
+                        Text("Reset Tabel Terpilih", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1213,12 +1290,14 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("4. Ekspor & Impor CSV", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                        Text("4. Ekspor & Impor CSV", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
                         text = "Kelola data pelanggan, sparepart, tiket servis, dan transaksi kasir secara modular menggunakan format standard CSV (Excel-compatible).",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Divider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -1243,7 +1322,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1254,7 +1333,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1270,7 +1349,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 ) {
                                     Icon(Icons.Default.Save, contentDescription = "Ekspor", modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Ekspor", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    Text("Ekspor", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
 
                                 // IMPORT BUTTON
@@ -1285,7 +1364,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                 ) {
                                     Icon(Icons.Default.Upload, contentDescription = "Impor", modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Impor", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    Text("Impor", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1407,7 +1486,15 @@ fun UserManagementSettings(viewModel: AppViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Daftar Pengguna & Hak Akses", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "Daftar Pengguna & Hak Akses",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
+            )
             BentoButton(
                 onClick = {
                     editUserId = 0
@@ -1464,7 +1551,10 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                     text = u.name,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = if (u.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.extendedColors.onErrorContainer
+                                    color = if (u.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.extendedColors.onErrorContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 if (AppViewModel.isOwnerEmail(u.username)) {
                                     Box(
@@ -1479,7 +1569,9 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                             text = "OWNER",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -1495,19 +1587,29 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                         text = if (u.isActive) "Aktif" else "Nonaktif",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (u.isActive) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.colorScheme.onError
+                                        color = if (u.isActive) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.colorScheme.onError,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                             val idLabel = if (u.username.contains("@")) "Gmail" else "Username"
                             val roleLabel = if (AppViewModel.isOwnerEmail(u.username)) "Owner (Admin)" else u.role
-                            Text("$idLabel: ${u.username} | Role: $roleLabel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "$idLabel: ${u.username} | Role: $roleLabel",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             if (!u.isActive) {
                                 Text(
                                     text = "Akses diblokir • Tidak dapat membuka aplikasi",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             } else {
                                 Text(
@@ -1517,7 +1619,9 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                         else -> "Gmail • Belum atur PIN 6-digit"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isCurrentSessionUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isCurrentSessionUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             
@@ -1535,7 +1639,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                             .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Laporan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                                        Text("Laporan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 if (u.permissionCashier) {
@@ -1544,7 +1648,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                             .background(MaterialTheme.extendedColors.infoContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Kasir", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onInfoContainer, fontWeight = FontWeight.Bold)
+                                        Text("Kasir", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onInfoContainer, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 if (u.permissionServices) {
@@ -1553,7 +1657,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                             .background(MaterialTheme.extendedColors.warningContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Servis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer, fontWeight = FontWeight.Bold)
+                                        Text("Servis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 if (u.permissionInventory) {
@@ -1562,7 +1666,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                             .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Stok", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Bold)
+                                        Text("Stok", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 if (u.permissionCustomers) {
@@ -1571,7 +1675,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                             .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Pelanggan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold)
+                                        Text("Pelanggan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 if (u.permissionUsers) {
@@ -1580,7 +1684,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                             .background(MaterialTheme.extendedColors.errorContainer, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("User", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onErrorContainer, fontWeight = FontWeight.Bold)
+                                        Text("User", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onErrorContainer, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 if (u.permissionSettings) {
@@ -1589,7 +1693,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                             .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("Setting", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                                        Text("Setting", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -1901,7 +2005,7 @@ fun UserManagementSettings(viewModel: AppViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { showAddUserDialog = false }) {
-                    Text("Batal")
+                    Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -1923,12 +2027,12 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Hapus", color = MaterialTheme.colorScheme.onError)
+                    Text("Hapus", color = MaterialTheme.colorScheme.onError, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteConfirmTypeUser = null }) {
-                    Text("Batal")
+                    Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -1993,17 +2097,23 @@ fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
                                     text = activeUser!!.name,
                                     fontWeight = FontWeight.SemiBold,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = activeUser!!.username,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Peran: ${activeUser!!.role}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 2.dp)
                                 )
                             }
@@ -2042,7 +2152,7 @@ fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f),
                         shape = RadiusMedium
                     ) {
-                        Text("Tutup")
+                        Text("Tutup", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = {
@@ -2057,7 +2167,7 @@ fun UserSwitchDialog(viewModel: AppViewModel, onDismiss: () -> Unit) {
                             contentColor = MaterialTheme.colorScheme.error
                         )
                     ) {
-                        Text("Keluar")
+                        Text("Keluar", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -2122,12 +2232,12 @@ fun RollbackAdminAuthDialog(viewModel: AppViewModel, onSuccess: () -> Unit, onDi
                             modifier = Modifier.fillMaxWidth(),
                             shape = RadiusMedium
                         ) {
-                            Text("Admin: ${selectedUser?.name ?: "Pilih"}", fontWeight = FontWeight.SemiBold)
+                            Text("Admin: ${selectedUser?.name ?: "Pilih"}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             adminUsers.forEach { u ->
                                 DropdownMenuItem(
-                                    text = { Text(u.name) },
+                                    text = { Text(u.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     onClick = {
                                         selectedUser = u
                                         expanded = false
@@ -2158,7 +2268,7 @@ fun RollbackAdminAuthDialog(viewModel: AppViewModel, onSuccess: () -> Unit, onDi
                         modifier = Modifier.weight(1f),
                         shape = RadiusMedium
                     ) {
-                        Text("Batal")
+                        Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     BentoButton(
@@ -2260,7 +2370,7 @@ fun CustomerSelectionDialog(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Buat Pelanggan Baru", fontWeight = FontWeight.SemiBold)
+                        Text("Buat Pelanggan Baru", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     if (onSelectGeneral != null) {
@@ -2271,7 +2381,7 @@ fun CustomerSelectionDialog(
                         ) {
                             Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Tanpa Data Pelanggan (Umum)", fontWeight = FontWeight.SemiBold)
+                            Text("Tanpa Data Pelanggan (Umum)", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     
@@ -2301,9 +2411,9 @@ fun CustomerSelectionDialog(
                                     ) {
                                         Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                                         Spacer(modifier = Modifier.width(12.dp))
-                                        Column {
-                                            Text(cust.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
-                                            Text(cust.phone.ifBlank { "Tanpa No. HP" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(cust.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(cust.phone.ifBlank { "Tanpa No. HP" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -2346,7 +2456,7 @@ fun CustomerSelectionDialog(
                             modifier = Modifier.weight(1f),
                             shape = RadiusMedium
                         ) {
-                            Text("Kembali")
+                            Text("Kembali", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         BentoButton(
@@ -2367,7 +2477,7 @@ fun CustomerSelectionDialog(
                             shape = RadiusMedium,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                         ) {
-                            Text("Tutup")
+                            Text("Tutup", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -2949,7 +3059,9 @@ fun PeriodicReportTab(
                                 text = type,
                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelSmall
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -3014,7 +3126,9 @@ fun PeriodicReportTab(
                                 Text(
                                     text = SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(selectedDayCal.value.time),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             
@@ -3047,13 +3161,13 @@ fun PeriodicReportTab(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RadiusSmall
                                 ) {
-                                    Text(indonesianMonths[selectedReportMonthIdx], style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    Text(indonesianMonths[selectedReportMonthIdx], style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                     Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                                 }
                                 DropdownMenu(expanded = expM, onDismissRequest = { expM = false }) {
                                     indonesianMonths.forEachIndexed { idx, name ->
                                         DropdownMenuItem(
-                                            text = { Text(name, style = MaterialTheme.typography.labelMedium) },
+                                            text = { Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                             onClick = {
                                                 selectedReportMonthIdx = idx
                                                 expM = false
@@ -3073,13 +3187,13 @@ fun PeriodicReportTab(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RadiusSmall
                                 ) {
-                                    Text(selectedReportYear.toString(), style = MaterialTheme.typography.labelMedium)
+                                    Text(selectedReportYear.toString(), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                                     Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                                 }
                                 DropdownMenu(expanded = expY, onDismissRequest = { expY = false }) {
                                     yrs.forEach { y ->
                                         DropdownMenuItem(
-                                            text = { Text(y.toString(), style = MaterialTheme.typography.labelMedium) },
+                                            text = { Text(y.toString(), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) },
                                             onClick = {
                                                 selectedReportYear = y
                                                 expY = false
@@ -3102,13 +3216,13 @@ fun PeriodicReportTab(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RadiusSmall
                             ) {
-                                Text("Tahun " + selectedReportYearTahunan.toString(), style = MaterialTheme.typography.labelMedium)
+                                Text("Tahun " + selectedReportYearTahunan.toString(), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                             }
                             DropdownMenu(expanded = expY, onDismissRequest = { expY = false }) {
                                 yrs.forEach { y ->
                                     DropdownMenuItem(
-                                        text = { Text("Tahun $y", style = MaterialTheme.typography.labelMedium) },
+                                        text = { Text("Tahun $y", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) },
                                         onClick = {
                                             selectedReportYearTahunan = y
                                             expY = false
@@ -3161,7 +3275,7 @@ fun PeriodicReportTab(
                                 ) {
                                     Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(12.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(SimpleDateFormat("dd/MM/yyyy", Locale("id", "ID")).format(customStartDateCal.value.time), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    Text(SimpleDateFormat("dd/MM/yyyy", Locale("id", "ID")).format(customStartDateCal.value.time), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                 }
                             }
                             
@@ -3175,7 +3289,7 @@ fun PeriodicReportTab(
                                 ) {
                                     Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(12.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(SimpleDateFormat("dd/MM/yyyy", Locale("id", "ID")).format(customEndDateCal.value.time), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    Text(SimpleDateFormat("dd/MM/yyyy", Locale("id", "ID")).format(customEndDateCal.value.time), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -3202,12 +3316,12 @@ fun PeriodicReportTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Omset (Pendapatan)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text(viewModel.formatCurrency(totalOmsetSum), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Omset (Pendapatan)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(viewModel.formatCurrency(totalOmsetSum), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Profit Bersih", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text(viewModel.formatCurrency(totalProfitSum), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                        Text("Profit Bersih", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(viewModel.formatCurrency(totalProfitSum), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                     }
                 }
                 
@@ -3218,13 +3332,13 @@ fun PeriodicReportTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Jumlah Servis Selesai", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text("$totalRepairsCompletedCount Unit", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Jumlah Servis Selesai", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("$totalRepairsCompletedCount Unit", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Margin Profit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                        Text("Margin Profit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val marginPercent = if (totalOmsetSum > 0) (totalProfitSum / totalOmsetSum) * 100.0 else 0.0
-                        Text("${String.format("%.1f", marginPercent)}%", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = if (marginPercent >= 15) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                        Text("${String.format("%.1f", marginPercent)}%", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = if (marginPercent >= 15) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -3241,7 +3355,7 @@ fun PeriodicReportTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Info Analisis Rata-Rata", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Info Analisis Rata-Rata", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 
                 val avgLabel = when (periodType) {
@@ -3256,12 +3370,12 @@ fun PeriodicReportTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rerata Omset $avgLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(viewModel.formatCurrency(averageOmset), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Rerata Omset $avgLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(viewModel.formatCurrency(averageOmset), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rerata Profit $avgLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(viewModel.formatCurrency(averageProfit), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Rerata Profit $avgLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(viewModel.formatCurrency(averageProfit), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                     }
                 }
                 
@@ -3272,13 +3386,13 @@ fun PeriodicReportTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rerata per Transaksi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(viewModel.formatCurrency(averageTxSize), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Rerata per Transaksi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(viewModel.formatCurrency(averageTxSize), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rerata Volume Servis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Rerata Volume Servis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val avgReps = totalRepairsCompletedCount.toDouble() / totalDaysInRange
-                        Text(String.format("%.1f Unit / Hari", avgReps), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(String.format("%.1f Unit / Hari", avgReps), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -3354,7 +3468,7 @@ fun PeriodicReportTab(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Berhasil: $successCount Unit (${String.format("%.1f", successPercent)}%)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text("Berhasil: $successCount Unit (${String.format("%.1f", successPercent)}%)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Row(
@@ -3365,7 +3479,7 @@ fun PeriodicReportTab(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Gagal (Tidak Bisa): $tidakBisaCount Unit (${String.format("%.1f", tidakBisaPercent)}%)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text("Gagal (Tidak Bisa): $tidakBisaCount Unit (${String.format("%.1f", tidakBisaPercent)}%)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Row(
@@ -3376,7 +3490,7 @@ fun PeriodicReportTab(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(modifier = Modifier.size(8.dp).background(MaterialTheme.extendedColors.warning, CircleShape))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Gagal (Dibatalkan Customer): $customerBatalCount Unit (${String.format("%.1f", cancelledPercent)}%)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text("Gagal (Dibatalkan Customer): $customerBatalCount Unit (${String.format("%.1f", cancelledPercent)}%)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -3419,8 +3533,8 @@ fun PeriodicReportTab(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(damage, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
-                                        Text("$count unit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(damage, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 6.dp))
+                                        Text("$count unit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     LinearProgressIndicator(
@@ -3447,7 +3561,9 @@ fun PeriodicReportTab(
                         text = "Top Model / Tipe HP",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     
                     if (topDevices.isEmpty()) {
@@ -3466,8 +3582,8 @@ fun PeriodicReportTab(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(model, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
-                                        Text("$count unit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(model, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 6.dp))
+                                        Text("$count unit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     LinearProgressIndicator(
@@ -3527,7 +3643,9 @@ fun PeriodicReportTab(
                                     text = if (view == "Keuangan") "Keuangan" else "Servisan",
                                     color = if (act) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelSmall
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -3685,21 +3803,21 @@ fun PeriodicReportTab(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text("Omset:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(viewModel.formatCurrency(pt.omset), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text(viewModel.formatCurrency(pt.omset), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text("Profit Bersih:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(viewModel.formatCurrency(pt.profit), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(viewModel.formatCurrency(pt.profit), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text("Jumlah Servis Selesai:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("${pt.servisanCount} Unit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text("${pt.servisanCount} Unit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -3774,10 +3892,10 @@ fun PeriodicReportTab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(tx.invoiceNumber, modifier = Modifier.weight(1.2f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(tx.customerName, modifier = Modifier.weight(1.2f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                                    Text(viewModel.formatCurrency(tx.grandTotal), modifier = Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                    Text(viewModel.formatCurrency(profit), modifier = Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    Text(tx.invoiceNumber, modifier = Modifier.weight(1.2f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(tx.customerName, modifier = Modifier.weight(1.2f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(viewModel.formatCurrency(tx.grandTotal), modifier = Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
+                                    Text(viewModel.formatCurrency(profit), modifier = Modifier.weight(1.1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -3817,10 +3935,10 @@ fun PeriodicReportTab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(pt.fullDateLabel.replace("Tanggal ", ""), modifier = Modifier.weight(1.2f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                                    Text(viewModel.formatCurrency(pt.omset), modifier = Modifier.weight(1.3f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                    Text(viewModel.formatCurrency(pt.profit), modifier = Modifier.weight(1.3f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                    Text("${pt.servisanCount} Unit", modifier = Modifier.weight(0.7f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    Text(pt.fullDateLabel.replace("Tanggal ", ""), modifier = Modifier.weight(1.2f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(viewModel.formatCurrency(pt.omset), modifier = Modifier.weight(1.3f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
+                                    Text(viewModel.formatCurrency(pt.profit), modifier = Modifier.weight(1.3f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
+                                    Text("${pt.servisanCount} Unit", modifier = Modifier.weight(0.7f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -3836,12 +3954,12 @@ fun PeriodicReportTab(
                     ) {
                         Text("TOTAL", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         if (periodType == "Harian") {
-                            Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
+                            Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.2f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
                         } else {
-                            Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            Text("$totalRepairsCompletedCount Unit", modifier = Modifier.weight(0.7f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text(viewModel.formatCurrency(totalOmsetSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
+                            Text(viewModel.formatCurrency(totalProfitSum), modifier = Modifier.weight(1.3f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
+                            Text("$totalRepairsCompletedCount Unit", modifier = Modifier.weight(0.7f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -4167,7 +4285,7 @@ fun PriceEstimationContent(
                                         ) {
                                             Text("Pilihan ${idx + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(modifier = Modifier.height(2.dp))
-                                            Text(viewModel.formatCurrency(price), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(viewModel.formatCurrency(price), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                                             
                                             val matchingNames = matchingLcdParts.filter { it.sellPrice == price }.map { it.name }
                                             if (matchingNames.isNotEmpty()) {
@@ -4217,11 +4335,11 @@ fun PriceEstimationContent(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Menggunakan Harga Jual dari Stok:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(matchingLcdParts.first().name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text("Menggunakan Harga Jual dari Stok:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(matchingLcdParts.first().name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Text(viewModel.formatCurrency(price), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(viewModel.formatCurrency(price), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -4271,27 +4389,27 @@ fun PriceEstimationContent(
                         
                         if (selectedSellPriceOption != null) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Harga Jual LCD (dari Stok):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                                Text(viewModel.formatCurrency(customSellingPriceCalculated), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("Harga Jual LCD (dari Stok):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(viewModel.formatCurrency(customSellingPriceCalculated), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                             }
                         } else {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Harga Pokok LCD (HPP):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                                Text(viewModel.formatCurrency(hpp), style = MaterialTheme.typography.labelSmall)
+                                Text("Harga Pokok LCD (HPP):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(viewModel.formatCurrency(hpp), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Markup Toko (80%):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                                Text(viewModel.formatCurrency(hpp * 0.8), style = MaterialTheme.typography.labelSmall)
+                                Text("Markup Toko (80%):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(viewModel.formatCurrency(hpp * 0.8), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Harga Jual LCD Terhitung:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                                Text(viewModel.formatCurrency(customSellingPriceCalculated), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("Harga Jual LCD Terhitung:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(viewModel.formatCurrency(customSellingPriceCalculated), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                             }
                         }
                         
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Jasa Pasang LCD Standard:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                            Text(viewModel.formatCurrency(jasaPasang), style = MaterialTheme.typography.labelSmall)
+                            Text("Jasa Pasang LCD Standard:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(viewModel.formatCurrency(jasaPasang), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         
@@ -4306,15 +4424,17 @@ fun PriceEstimationContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
-                                    Text("Total Estimasi Biaya Servis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
-                                    Text("Untuk HP ${finalBrand}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f))
+                                Column(modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+                                    Text("Total Estimasi Biaya Servis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Untuk HP ${finalBrand}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text(
                                     text = viewModel.formatCurrency(finalEstimatedPrice),
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -4377,16 +4497,16 @@ fun PriceEstimationContent(
                         Divider(color = MaterialTheme.extendedColors.onWarningContainer.copy(alpha = 0.2f), modifier = Modifier.padding(vertical = 4.dp))
                         
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kesulitan Rendah (Baterai/Charger):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer)
-                            Text("Rp 50.000 - Rp 150.000", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer)
+                            Text("Kesulitan Rendah (Baterai/Charger):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Rp 50.000 - Rp 150.000", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer, maxLines = 1, softWrap = false)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kesulitan Sedang (LCD/Backglass):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer)
-                            Text("Rp 150.000 - Rp 350.000", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer)
+                            Text("Kesulitan Sedang (LCD/Backglass):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Rp 150.000 - Rp 350.000", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer, maxLines = 1, softWrap = false)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kesulitan Tinggi (Mati Total/IC):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer)
-                            Text("Rp 350.000 - Rp 750.000+", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer)
+                            Text("Kesulitan Tinggi (Mati Total/IC):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Rp 350.000 - Rp 750.000+", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.extendedColors.onWarningContainer, maxLines = 1, softWrap = false)
                         }
                         
                         Text("* Belum termasuk biaya sparepart khusus jika dibutuhkan.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onWarningContainer.copy(alpha = 0.8f))
@@ -4409,19 +4529,19 @@ fun PriceEstimationContent(
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Total Kasus Ditangani:", style = MaterialTheme.typography.labelSmall)
-                                Text("${pastMatches.size} Kali", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text("${pastMatches.size} Kali", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Biaya Terendah:", style = MaterialTheme.typography.labelSmall)
-                                Text(viewModel.formatCurrency(minPrice), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text(viewModel.formatCurrency(minPrice), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Biaya Tertinggi:", style = MaterialTheme.typography.labelSmall)
-                                Text(viewModel.formatCurrency(maxPrice), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text(viewModel.formatCurrency(maxPrice), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Rata-rata Biaya:", style = MaterialTheme.typography.labelSmall)
-                                Text(viewModel.formatCurrency(avgPrice), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                Text(viewModel.formatCurrency(avgPrice), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -4440,12 +4560,12 @@ fun PriceEstimationContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(match.deviceModel, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
-                                    Text(viewModel.formatCurrency(match.totalPrice), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(match.deviceModel, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp))
+                                    Text(viewModel.formatCurrency(match.totalPrice), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                                 }
-                                Text("Kerusakan: ${match.damageDescription}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Kerusakan: ${match.damageDescription}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (match.notes.isNotBlank()) {
-                                    Text("Catatan Teknisi: ${match.notes}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Catatan Teknisi: ${match.notes}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.telegram.TelegramBotEngine
@@ -122,7 +123,9 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                                 Text(
                                     text = "Status Bot: ${botStatus.label}",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 val subtitle = when {
                                     !botUsername.isNullOrBlank() -> "Terhubung ke @${botUsername} (${botDisplayName ?: "Bot"})"
@@ -132,7 +135,9 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -185,7 +190,9 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isTokenConfigured) ext.onSuccessContainer else ext.onErrorContainer,
-                                lineHeight = 15.sp
+                                lineHeight = 15.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -209,12 +216,16 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                             Text(
                                 text = "Notifikasi Update Status Servis ke Telegram",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Kirim kabar otomatis ke pelanggan yang pernah mengecek tiketnya saat status servis berubah",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Switch(
@@ -236,12 +247,16 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                             Text(
                                 text = "Jawaban AI Cerdas untuk Pertanyaan Bebas",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Gunakan AI dengan katalog jasa & sparepart toko jika pertanyaan di luar perintah baku",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Switch(
@@ -287,11 +302,11 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Menghubungkan...", style = MaterialTheme.typography.labelMedium)
+                            Text("Menghubungkan...", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         } else {
                             Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Uji Koneksi & Sinkronkan Menu Bot", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Uji Koneksi & Sinkronkan Menu Bot", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -307,7 +322,7 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Salin Link Bot (t.me/$botUsername)", style = MaterialTheme.typography.labelMedium)
+                            Text("Salin Link Bot (t.me/$botUsername)", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -334,7 +349,9 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                     Text(
                         text = "Nama toko, alamat, & WhatsApp diambil otomatis dari tab Profil Toko. Harga jasa, sparepart, dan status tiket diambil langsung dari Database.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     OutlinedTextField(
@@ -400,7 +417,7 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                             },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Reset Default", style = MaterialTheme.typography.labelMedium)
+                            Text("Reset Default", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         Button(
@@ -422,7 +439,7 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                         ) {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Simpan Pengaturan", style = MaterialTheme.typography.labelMedium)
+                            Text("Simpan Pengaturan", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -449,7 +466,9 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                     Text(
                         text = "Uji bagaimana bot menjawab pertanyaan pelanggan berdasarkan data servisan, harga sparepart, & jam buka saat ini.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     val quickQueries = listOf(
@@ -469,7 +488,7 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                         quickQueries.forEach { sample ->
                             SuggestionChip(
                                 onClick = { simQueryInput = sample },
-                                label = { Text(sample, style = MaterialTheme.typography.labelSmall) }
+                                label = { Text(sample, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }
@@ -502,7 +521,7 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                             enabled = !isSimulating,
                             modifier = Modifier.testTag("btn_simulate_telegram_reply")
                         ) {
-                            Text(if (isSimulating) "..." else "Uji", style = MaterialTheme.typography.labelMedium)
+                            Text(if (isSimulating) "..." else "Uji", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -572,25 +591,34 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
                                 text = "${entry.sender} • ${entry.intentLabel}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
                             )
                             Text(
                                 text = timeFormat.format(Date(entry.timestamp)),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         Text(
                             text = "Pesan: ${entry.incomingText}",
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = entry.replyPreview.take(220) + if (entry.replyPreview.length > 220) "..." else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 15.sp
+                            lineHeight = 15.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
