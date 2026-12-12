@@ -213,6 +213,7 @@ fun RepairSection(
     var showDiagnosisDialog by remember { mutableStateOf(false) }
     var showStandardConfirmDialog by remember { mutableStateOf(false) }
     var showConfirmationStatusDialog by remember { mutableStateOf(false) }
+    var waPromptRepair by remember { mutableStateOf<RepairRecord?>(null) }
 
     var diagNotes by remember { mutableStateOf("") }
     var diagServiceFee by remember { mutableStateOf("") }
@@ -1867,6 +1868,17 @@ fun RepairSection(
                                         notes = diagNotes.trim()
                                     )
                                     
+                                    if (repair.customerPhone.isBlank()) {
+                                        Toast.makeText(context, "Pelanggan belum memiliki nomor HP/WhatsApp.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        waPromptRepair = repair.copy(
+                                            status = RepairStatus.KONFIRMASI,
+                                            serviceFee = serviceFeeVal,
+                                            usedPartsJson = partsArray.toString(),
+                                            totalPrice = totalCost,
+                                            notes = diagNotes.trim()
+                                        )
+                                    }
                                     showDiagnosisDialog = false
                                 }
                             )
@@ -2060,6 +2072,14 @@ fun RepairSection(
                         Text("Batal")
                     }
                 }
+            )
+        }
+
+        waPromptRepair?.let {
+            WhatsAppEditorDialog(
+                repair = it,
+                viewModel = viewModel,
+                onDismiss = { waPromptRepair = null }
             )
         }
     }
@@ -2843,7 +2863,7 @@ fun WhatsAppEditorDialog(
                 partsListStr = "\nSparepart yang perlu diganti:"
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
-                    partsListStr += "\n- ${obj.getString("name")} (${obj.getInt("qty")}x)"
+                    partsListStr += "\n- ${cleanPartName(obj.getString("name"))} (${obj.getInt("qty")}x)"
                 }
             }
         } catch (e: Exception) {}
@@ -3286,7 +3306,7 @@ fun generateRepairReceiptBitmap(
         
         // Spare parts if any
         parsedParts.forEach { part ->
-            val pName = part.optString("name", "Sparepart")
+            val pName = cleanPartName(part.optString("name", "Sparepart"))
             val pQty = part.optInt("qty", 1)
             val pPrice = part.optDouble("sellPrice", 0.0)
             val pTotal = pPrice * pQty
@@ -3529,7 +3549,7 @@ fun getFormattedRepairReceiptText(repair: RepairRecord, mode: String, viewModel:
         sb.append("*RINCIAN BIAYA:*\n")
         sb.append("- Jasa Servis: ${viewModel.formatCurrency(repair.serviceFee)}\n")
         parsedParts.forEach { part ->
-            val pName = part.optString("name", "Sparepart")
+            val pName = cleanPartName(part.optString("name", "Sparepart"))
             val pQty = part.optInt("qty", 1)
             val pPrice = part.optDouble("sellPrice", 0.0)
             sb.append("- $pName (${pQty}x): ${viewModel.formatCurrency(pPrice * pQty)}\n")

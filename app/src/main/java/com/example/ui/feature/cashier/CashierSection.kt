@@ -662,6 +662,17 @@ fun CashierSection(
                                     Text(viewModel.formatCurrency(calculatedTotalRepair), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                                 }
 
+                                if (downPayment > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Uang Muka (DP) terbayar", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("- ${viewModel.formatCurrency(downPayment)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Sisa Pembayaran", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                        Text(viewModel.formatCurrency(grandTotal), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 OutlinedButton(
@@ -1414,18 +1425,26 @@ fun CashierSection(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val hasRepairDp = pendingRepair != null && downPayment > 0
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "GRAND TOTAL:",
+                                text = if (hasRepairDp) "SISA BAYAR:" else "GRAND TOTAL:",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (hasRepairDp) {
+                                Text(
+                                    text = "DP ${viewModel.formatCurrency(downPayment)} sudah dipotong",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             Text(
                                 text = "[Detail Pembayaran ▾]",
                                 style = MaterialTheme.typography.bodySmall,
@@ -1446,10 +1465,10 @@ fun CashierSection(
                             }
                         }
                         Text(
-                            text = viewModel.formatCurrency(grandTotal),
-                            style = MaterialTheme.typography.headlineMedium,
+                            text = if (hasRepairDp && grandTotal == 0.0) "LUNAS (DP)" else viewModel.formatCurrency(grandTotal),
+                            style = if (hasRepairDp && grandTotal == 0.0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (hasRepairDp && grandTotal == 0.0) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.primary
                         )
                     }
 

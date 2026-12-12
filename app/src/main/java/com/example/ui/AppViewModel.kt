@@ -65,6 +65,8 @@ data class AutoBackupUiState(
     val lastError: String? = null
 )
 
+fun cleanPartName(name: String) = name.removeSuffix(" (Toko Lain)").trim()
+
 class AppViewModel @JvmOverloads constructor(
     application: Application,
     private val repository: AppRepository = RoomAppRepository(AppDatabase.getDatabase(application).appDao()),
@@ -938,7 +940,7 @@ class AppViewModel @JvmOverloads constructor(
                 partsListStr = "\nSparepart yang perlu diganti:"
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
-                    partsListStr += "\n- ${obj.getString("name")} (${obj.getInt("qty")}x)"
+                    partsListStr += "\n- ${cleanPartName(obj.getString("name"))} (${obj.getInt("qty")}x)"
                 }
             }
         } catch (e: Exception) {}
