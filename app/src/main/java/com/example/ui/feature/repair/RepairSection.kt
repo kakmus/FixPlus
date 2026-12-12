@@ -1666,7 +1666,7 @@ fun RepairSection(
                                                         diagSelectedParts.removeAt(idx)
                                                     }
                                                 }
-                                            }, modifier = Modifier.size(32.dp)) {
+                                            }, modifier = Modifier.size(48.dp)) {
                                                 Icon(Icons.Default.Remove, contentDescription = "Kurang", modifier = Modifier.size(18.dp))
                                             }
                                             Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
@@ -1678,12 +1678,12 @@ fun RepairSection(
                                                         diagSelectedParts[idx] = part to (curQty + 1)
                                                     }
                                                 }
-                                            }, modifier = Modifier.size(32.dp)) {
+                                            }, modifier = Modifier.size(48.dp)) {
                                                 Icon(Icons.Default.Add, contentDescription = "Tambah", modifier = Modifier.size(18.dp))
                                             }
                                             IconButton(onClick = {
                                                 diagSelectedParts.removeAll { it.first.id == part.id }
-                                            }, modifier = Modifier.size(32.dp)) {
+                                            }, modifier = Modifier.size(48.dp)) {
                                                 Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                             }
                                         }
@@ -4229,7 +4229,7 @@ fun SparePartSelectionDialog(
                                                     sortAscending = true
                                                     isSortExpanded = false
                                                 },
-                                                modifier = Modifier.size(28.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.ArrowUpward,
@@ -4245,7 +4245,7 @@ fun SparePartSelectionDialog(
                                                     sortAscending = false
                                                     isSortExpanded = false
                                                 },
-                                                modifier = Modifier.size(28.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.ArrowDownward,
@@ -4485,17 +4485,17 @@ fun ExternalPartRowCard(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onDecrement, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Default.Remove, contentDescription = "Kurangi jumlah", modifier = Modifier.size(16.dp))
             }
             Text("${extPart.qty}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 2.dp))
-            IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onIncrement, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Default.Add, contentDescription = "Tambah jumlah", modifier = Modifier.size(16.dp))
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Default.Edit, contentDescription = "Edit sparepart", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = "Hapus sparepart", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
             }
         }

@@ -4160,7 +4160,7 @@ fun PriceEstimationContent(
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodySmall,
                             trailingIcon = {
-                                IconButton(onClick = { brandExpanded = !brandExpanded }, modifier = Modifier.size(24.dp)) {
+                                IconButton(onClick = { brandExpanded = !brandExpanded }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                                 }
                             }
@@ -4210,7 +4210,7 @@ fun PriceEstimationContent(
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodySmall,
                             trailingIcon = {
-                                IconButton(onClick = { caseExpanded = !caseExpanded }, modifier = Modifier.size(24.dp)) {
+                                IconButton(onClick = { caseExpanded = !caseExpanded }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                                 }
                             }
@@ -4289,7 +4289,7 @@ fun PriceEstimationContent(
                                             
                                             val matchingNames = matchingLcdParts.filter { it.sellPrice == price }.map { it.name }
                                             if (matchingNames.isNotEmpty()) {
-                                                Text(matchingNames.first(), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(matchingNames.first(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -4318,7 +4318,7 @@ fun PriceEstimationContent(
                                         Text("Kustom HPP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text("Manual", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        Text("Ketik HPP", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Ketik HPP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }

@@ -406,7 +406,7 @@ fun NotesRemindersSection(
                                                 )
                                                 IconButton(
                                                     onClick = { notesViewModel.clearAiState() },
-                                                    modifier = Modifier.size(24.dp)
+                                                    modifier = Modifier.size(48.dp)
                                                 ) {
                                                     Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(14.dp))
                                                 }
@@ -456,7 +456,7 @@ fun NotesRemindersSection(
                                             )
                                             IconButton(
                                                 onClick = { notesViewModel.clearAiState() },
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(14.dp))
                                             }
@@ -715,7 +715,7 @@ private fun NoteReminderCard(
 
                 IconButton(
                     onClick = onTogglePinned,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
@@ -847,7 +847,7 @@ private fun NoteReminderCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onEdit,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -858,7 +858,7 @@ private fun NoteReminderCard(
                     }
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,

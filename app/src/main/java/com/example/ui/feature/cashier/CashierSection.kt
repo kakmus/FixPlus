@@ -447,7 +447,7 @@ fun CashierSection(
                         IconButton(
                             onClick = { showCartDialog = true },
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(48.dp)
                                 .testTag("cart_icon_button")
                         ) {
                             BadgedBox(
@@ -789,7 +789,7 @@ fun CashierSection(
                                         }
                                         IconButton(
                                             onClick = { externalParts.removeAt(index) },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                         }
@@ -1387,7 +1387,7 @@ fun CashierSection(
                                             IconButton(
                                                 onClick = { cartItems.removeAt(idx) },
                                                 modifier = Modifier
-                                                    .size(32.dp)
+                                                    .size(48.dp)
                                                     .testTag("delete_cart_item_$idx")
                                             ) {
                                                 Icon(
@@ -1434,7 +1434,7 @@ fun CashierSection(
                                                             cartItems.removeAt(idx)
                                                         }
                                                     },
-                                                    modifier = Modifier.size(32.dp)
+                                                    modifier = Modifier.size(48.dp)
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.Remove,
@@ -1460,7 +1460,7 @@ fun CashierSection(
                                                             Toast.makeText(context, "Stok maksimum tercapai (${part.stock})", Toast.LENGTH_SHORT).show()
                                                         }
                                                     },
-                                                    modifier = Modifier.size(32.dp)
+                                                    modifier = Modifier.size(48.dp)
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.Add,

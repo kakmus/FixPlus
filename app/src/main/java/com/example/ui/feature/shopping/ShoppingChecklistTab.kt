@@ -231,7 +231,7 @@ fun ShoppingChecklistTab(
                                 IconButton(
                                     onClick = { viewModel.toggleShoppingSelection(part) },
                                     modifier = Modifier
-                                        .size(24.dp)
+                                        .size(48.dp)
                                         .testTag("shopping_remove_from_list_${part.id}")
                                 ) {
                                     Icon(
