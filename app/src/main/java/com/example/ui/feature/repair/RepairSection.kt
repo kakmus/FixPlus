@@ -3628,36 +3628,36 @@ fun RepairReceiptDialog(
             ) {
                 // Shop Header
                 Text(shopName.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-                Text(shopAddress, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                Text("Telp/WA: $shopPhone", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(shopAddress, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text("Telp/WA: $shopPhone", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 RepairDashedDivider()
                 Spacer(modifier = Modifier.height(8.dp))
                 
                 // Receipt Title
-                Text("TANDA TERIMA SERVIS", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text("TANDA TERIMA SERVIS", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(6.dp))
                 
                 // No Servis, Kode Tracking & Tgl Masuk
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("No Servis:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text("#${repair.id}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                    Text("No Servis:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text("#${repair.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Kode Tracking:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text(repair.serviceId, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("Kode Tracking:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(repair.serviceId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
                 val dateStr = remember(repair.createdAt) {
                     java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.createdAt))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Tgl Masuk:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text(dateStr, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Tgl Masuk:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(dateStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Dibuat Oleh:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text(kasirName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Dibuat Oleh:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(kasirName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -3666,16 +3666,16 @@ fun RepairReceiptDialog(
                 
                 // Pelanggan Section
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("PELANGGAN", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("PELANGGAN", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Nama:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.customerName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                    Text("Nama:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.customerName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Telp/WA:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.customerPhone.ifBlank { "-" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Telp/WA:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.customerPhone.ifBlank { "-" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -3684,20 +3684,20 @@ fun RepairReceiptDialog(
                 
                 // Perangkat Section
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("PERANGKAT & KELUHAN", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("PERANGKAT & KELUHAN", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Model HP:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.deviceModel, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                    Text("Model HP:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.deviceModel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("S/N / IMEI:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.serialOrImei.ifEmpty { "-" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("S/N / IMEI:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.serialOrImei.ifEmpty { "-" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Kerusakan:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.damageDescription, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 16.dp))
+                    Text("Kerusakan:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(repair.damageDescription, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 16.dp))
                 }
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -3706,21 +3706,21 @@ fun RepairReceiptDialog(
                 
                 // Estimasi Biaya & DP Section
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("ESTIMASI BIAYA & DP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("ESTIMASI BIAYA & DP", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Est. Biaya:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(viewModel.formatCurrency(repair.estimatedCost ?: 0.0), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Est. Biaya:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(viewModel.formatCurrency(repair.estimatedCost ?: 0.0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Uang Muka (DP):", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(viewModel.formatCurrency(repair.downPayment ?: 0.0), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Uang Muka (DP):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(viewModel.formatCurrency(repair.downPayment ?: 0.0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 }
                 val balance = ((repair.estimatedCost ?: 0.0) - (repair.downPayment ?: 0.0)).coerceAtLeast(0.0)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Sisa Bayar:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                    Text(viewModel.formatCurrency(balance), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("Sisa Bayar:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                    Text(viewModel.formatCurrency(balance), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
                 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -3729,13 +3729,13 @@ fun RepairReceiptDialog(
                 
                 // Signatures / Tanda Tangan
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Pelanggan", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text("Teknisi", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("Pelanggan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("Teknisi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 }
                 Spacer(modifier = Modifier.height(40.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("(  Pelanggan  )", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text("(  $kasirName  )", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("(  Pelanggan  )", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text("(  $kasirName  )", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 }
                 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -3743,9 +3743,9 @@ fun RepairReceiptDialog(
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 // Shop Footer & Tip
-                Text("Harap bawa tanda terima ini saat mengambil HP.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text("Harap bawa tanda terima ini saat mengambil HP.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(shopFooter, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(shopFooter, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 
                 Spacer(modifier = Modifier.height(14.dp))
                 RepairDashedDivider()
@@ -3753,7 +3753,7 @@ fun RepairReceiptDialog(
 
                 Text(
                     text = "TRACKING STATUS SERVIS ONLINE",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center
@@ -3765,8 +3765,8 @@ fun RepairReceiptDialog(
                     contentDescription = "QR Tracking Struk ${repair.serviceId}",
                     modifier = Modifier
                         .size(140.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                        .clip(RadiusSmall)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RadiusSmall)
                         .background(Color.White) // Quiet zone wajib putih agar QR dapat dipindai
                         .padding(4.dp)
                         .testTag("receipt_tracking_qr"),
@@ -3779,7 +3779,7 @@ fun RepairReceiptDialog(
                     } else {
                         "Kode Tiket: ${repair.serviceId}"
                     },
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
@@ -3801,7 +3801,7 @@ fun RepairReceiptDialog(
                             }
                             Text(
                                 text = "$shortPrefix$url",
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 textAlign = TextAlign.Center,
                                 maxLines = 2,
@@ -3839,13 +3839,13 @@ fun RepairReceiptDialog(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         modifier = Modifier.weight(1.2f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
                     ) {
                         Icon(Icons.Default.Save, contentDescription = "Simpan Galeri", modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Simpan Galeri", fontSize = 11.sp, maxLines = 1)
+                        Text("Simpan Galeri", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                     
                     // Bagikan WA
@@ -3858,13 +3858,13 @@ fun RepairReceiptDialog(
                             containerColor = MaterialTheme.extendedColors.success,
                             contentColor = MaterialTheme.extendedColors.onSuccess
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
                     ) {
                         Icon(Icons.Default.Send, contentDescription = "Teks WA", modifier = Modifier.size(14.dp), tint = MaterialTheme.extendedColors.onSuccess)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Teks WA", fontSize = 11.sp, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1)
+                        Text("Teks WA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.onSuccess, maxLines = 1)
                     }
                     
                     // Cetak Struk
@@ -3881,13 +3881,13 @@ fun RepairReceiptDialog(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
                     ) {
                         Icon(Icons.Default.Print, contentDescription = "Cetak", modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Cetak", fontSize = 11.sp, maxLines = 1)
+                        Text("Cetak", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
                 
@@ -3896,7 +3896,7 @@ fun RepairReceiptDialog(
                 OutlinedButton(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RadiusMedium
                 ) {
                     Text("Selesai & Tutup")
                 }
@@ -3966,7 +3966,7 @@ fun FormSectionCard(
     var isExpanded by remember { mutableStateOf(initiallyExpanded) }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RadiusMedium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
         )
@@ -4092,7 +4092,7 @@ fun SparePartSelectionDialog(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Cari Sparepart atau SKU...", fontSize = 13.sp) },
+                            placeholder = { Text("Cari Sparepart atau SKU...", style = MaterialTheme.typography.bodyMedium) },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Cari", modifier = Modifier.size(18.dp)) },
                             trailingIcon = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4112,7 +4112,7 @@ fun SparePartSelectionDialog(
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RadiusMedium,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("dialog_search_parts_input")
@@ -4169,7 +4169,7 @@ fun SparePartSelectionDialog(
                                                 Spacer(modifier = Modifier.width(16.dp))
                                             }
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text(text = label, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                                            Text(text = label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                             
                                             IconButton(
                                                 onClick = {
@@ -4257,7 +4257,7 @@ fun SparePartSelectionDialog(
                                     1.dp,
                                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                 ),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RadiusMedium
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -4329,7 +4329,7 @@ fun SparePartSelectionDialog(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 modifier = Modifier
-                                                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer, RadiusMedium)
                                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                             ) {
                                                 Icon(
@@ -4370,7 +4370,7 @@ fun ExternalPartRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f), RadiusSmall)
             .clickable { onEdit() }
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -4381,7 +4381,7 @@ fun ExternalPartRowCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(extPart.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(extPart.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Box(
                     modifier = Modifier
                         .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(4.dp))
@@ -4389,7 +4389,7 @@ fun ExternalPartRowCard(
                 ) {
                     Text(
                         text = "Toko Lain",
-                        fontSize = 9.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onTertiaryContainer
                     )
@@ -4397,12 +4397,12 @@ fun ExternalPartRowCard(
             }
             Text(
                 text = "Beli: ${viewModel.formatCurrency(extPart.costPrice)} | Jual: ${viewModel.formatCurrency(extPart.sellPrice)}",
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = "Subtotal: ${viewModel.formatCurrency(extPart.sellPrice * extPart.qty)}",
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -4411,7 +4411,7 @@ fun ExternalPartRowCard(
             IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Remove, contentDescription = "Kurangi jumlah", modifier = Modifier.size(16.dp))
             }
-            Text("${extPart.qty}", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp))
+            Text("${extPart.qty}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 2.dp))
             IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Add, contentDescription = "Tambah jumlah", modifier = Modifier.size(16.dp))
             }
@@ -4473,7 +4473,7 @@ fun ExternalPartInputDialog(
                     placeholder = { Text("Contoh: LCD iPhone 11 Original") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("ext_part_name_input"),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RadiusMedium
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4484,7 +4484,7 @@ fun ExternalPartInputDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("ext_part_cost_input"),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RadiusMedium
                     )
                     OutlinedTextField(
                         value = sellPriceInput,
@@ -4493,7 +4493,7 @@ fun ExternalPartInputDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("ext_part_sell_input"),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RadiusMedium
                     )
                 }
 
@@ -4504,29 +4504,29 @@ fun ExternalPartInputDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("ext_part_qty_input"),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RadiusMedium
                 )
 
                 if (previewQty > 0 && (previewCost > 0 || previewSell > 0)) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RadiusMedium,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Total Harga Beli:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(viewModel.formatCurrency(totalBuy), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Total Harga Beli:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(viewModel.formatCurrency(totalBuy), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Total Harga Jual:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(viewModel.formatCurrency(totalSell), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Total Harga Jual:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(viewModel.formatCurrency(totalSell), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Estimasi Margin:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Estimasi Margin:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     text = viewModel.formatCurrency(estimatedProfit),
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (estimatedProfit >= 0) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error
                                 )
@@ -4537,7 +4537,8 @@ fun ExternalPartInputDialog(
             }
         },
         confirmButton = {
-            Button(
+            BentoButton(
+                text = "Simpan",
                 onClick = {
                     val trimmedName = partName.trim()
                     val cost = costPriceInput.toDoubleOrNull()
@@ -4568,11 +4569,8 @@ fun ExternalPartInputDialog(
                         }
                     }
                 },
-                modifier = Modifier.testTag("save_ext_part_btn"),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("Simpan")
-            }
+                modifier = Modifier.testTag("save_ext_part_btn")
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
