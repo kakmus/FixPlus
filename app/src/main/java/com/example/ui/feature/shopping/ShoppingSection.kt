@@ -1,5 +1,7 @@
 package com.example.ui.feature.shopping
 
+import com.example.ui.theme.*
+
 import com.example.ui.*
 import com.example.ui.components.EmptyState
 import com.example.ui.components.SearchBar
@@ -237,7 +239,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Recommend, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Saran", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text("Saran", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                         }
                     },
                     modifier = Modifier.testTag("shopping_tab_recommendation")
@@ -249,7 +251,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.PlaylistAddCheck, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ceklis (${shoppingChecklist.size})", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text("Ceklis (${shoppingChecklist.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                         }
                     },
                     modifier = Modifier.testTag("shopping_tab_checklist")
@@ -261,7 +263,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Assignment, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("PO (${preOrders.size})", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text("PO (${preOrders.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 )
@@ -272,7 +274,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ajuan (${requestedItems.size})", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text("Ajuan (${requestedItems.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 )

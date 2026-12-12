@@ -1,5 +1,7 @@
 package com.example.ui.feature.shopping
 
+import com.example.ui.theme.*
+
 import com.example.ui.theme.extendedColors
 
 import androidx.compose.foundation.BorderStroke
@@ -125,7 +127,7 @@ fun PreOrderTab(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .weight(1f)
@@ -170,7 +172,7 @@ fun PreOrderTab(
                             "DP" to "Uang Muka"
                         ).forEach { (key, label) ->
                             DropdownMenuItem(
-                                text = { Text(label, fontSize = 13.sp) },
+                                text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                 onClick = {
                                     selectedSortBy = key
                                     isSortExpanded = false
@@ -233,7 +235,7 @@ fun PreOrderTab(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "Tanggal: " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(order.createdAt)),
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -316,7 +318,7 @@ fun PreOrderTab(
                                         else -> ext.onErrorContainer
                                     },
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -346,12 +348,12 @@ fun PreOrderTab(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
                                 ),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RadiusSmall,
                                 modifier = Modifier.weight(1f).testTag("detail_delete_preorder_btn")
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Hapus", fontSize = 12.sp)
+                                Text("Hapus", style = MaterialTheme.typography.labelMedium)
                             }
                             
                             Spacer(modifier = Modifier.width(8.dp))
@@ -362,12 +364,12 @@ fun PreOrderTab(
                                     onEditPreOrder(order)
                                     selectedPreOrderDetail = null
                                 },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RadiusSmall,
                                 modifier = Modifier.weight(1.2f).testTag("detail_edit_preorder_btn")
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Edit Status", fontSize = 12.sp)
+                                Text("Edit Status", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                         
@@ -377,7 +379,7 @@ fun PreOrderTab(
                                 sharePreOrderReceiptText(context, order, viewModel)
                                 selectedPreOrderDetail = null
                             },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RadiusSmall,
                             modifier = Modifier.fillMaxWidth().testTag("detail_share_preorder_btn")
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))

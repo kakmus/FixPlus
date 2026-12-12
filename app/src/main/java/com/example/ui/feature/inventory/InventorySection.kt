@@ -212,7 +212,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .weight(1f)
@@ -256,7 +256,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                             SortKey.STOK to "Stok"
                         ).forEach { (key, label) ->
                             DropdownMenuItem(
-                                text = { Text(label, fontSize = 13.sp) },
+                                text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                 onClick = {
                                     sortKey = key
                                     isSortExpanded = false
@@ -312,8 +312,8 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Stok: ${part.stock}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(viewModel.formatCurrency(part.sellPrice), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text("Stok: ${part.stock}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(viewModel.formatCurrency(part.sellPrice), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     Icon(
                                         imageVector = if (part.stock <= part.minStock) Icons.Default.WarningAmber else Icons.Default.CheckCircle,
                                         contentDescription = if (part.stock <= part.minStock) "Stok Menipis" else "Stok Aman",
@@ -401,13 +401,13 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                                         filteredPartNames.forEach { partName ->
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(RadiusSmall)
                                                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RadiusSmall)
                                                     .clickable { inputName = partName }
                                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                             ) {
-                                                Text(partName, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                                                Text(partName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                                             }
                                         }
                                     }
@@ -434,7 +434,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                             }
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Metode Penentuan Harga Jual Retail", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
+                                    Text("Metode Penentuan Harga Jual Retail", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -444,7 +444,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(RadiusSmall)
                                                     .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                                                     .clickable { partPriceMode = mode }
                                                     .padding(vertical = 10.dp),
@@ -452,7 +452,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                                             ) {
                                                 Text(
                                                     text = if (mode == "Otomatis") "Otomatis (Markup %)" else "Ketik Manual",
-                                                    fontSize = 12.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
                                                 )
@@ -496,7 +496,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                                                     ) {
                                                         Text(
                                                             text = "$pct%",
-                                                            fontSize = 11.sp,
+                                                            style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
                                                             color = if (isPresetActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
@@ -643,8 +643,8 @@ fun SparePartDetailDialog(
             ) {
                 // Name
                 Column {
-                    Text("Nama Sparepart", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(part.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Nama Sparepart", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(part.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -652,12 +652,12 @@ fun SparePartDetailDialog(
                 // SKU & Location
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("SKU / Kode", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(part.sku.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("SKU / Kode", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(part.sku.ifEmpty { "-" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Lokasi Penyimpanan", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(part.location.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Lokasi Penyimpanan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(part.location.ifEmpty { "-" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 
@@ -666,12 +666,12 @@ fun SparePartDetailDialog(
                 // Prices
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Harga Beli (HPP)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(viewModel.formatCurrency(part.costPrice), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Harga Beli (HPP)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(viewModel.formatCurrency(part.costPrice), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Harga Jual Retail", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(viewModel.formatCurrency(part.sellPrice), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Harga Jual Retail", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(viewModel.formatCurrency(part.sellPrice), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 
@@ -680,18 +680,18 @@ fun SparePartDetailDialog(
                 // Stocks
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Stok Saat Ini", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Stok Saat Ini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val isLow = part.stock <= part.minStock
                         Text(
                             text = "${part.stock} unit",
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (isLow) MaterialTheme.colorScheme.error else MaterialTheme.extendedColors.success
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Minimum Stok", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${part.minStock} unit", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Minimum Stok", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${part.minStock} unit", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -709,12 +709,12 @@ fun SparePartDetailDialog(
                     },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RadiusSmall,
                     modifier = Modifier.weight(1f).testTag("detail_delete_part_btn")
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Hapus", fontSize = 12.sp)
+                    Text("Hapus", style = MaterialTheme.typography.labelMedium)
                 }
                 
                 // Edit button
@@ -724,12 +724,12 @@ fun SparePartDetailDialog(
                         onDismiss()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RadiusSmall,
                     modifier = Modifier.weight(1f).testTag("detail_edit_part_btn")
                 ) {
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Edit", fontSize = 12.sp)
+                    Text("Edit", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

@@ -1,5 +1,7 @@
 package com.example.ui.feature.shopping
 
+import com.example.ui.theme.*
+
 import com.example.ui.theme.extendedColors
 
 import androidx.compose.foundation.BorderStroke
@@ -115,7 +117,7 @@ fun ShoppingRecommendationTab(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RadiusMedium,
                     textStyle = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
                         .weight(1f)
@@ -160,7 +162,7 @@ fun ShoppingRecommendationTab(
                         "Name" to "Nama"
                     ).forEach { (key, label) ->
                         DropdownMenuItem(
-                            text = { Text(label, fontSize = 13.sp) },
+                            text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                             onClick = {
                                 onSelectedSortByChange(key)
                                 isSortExpanded = false
@@ -199,7 +201,7 @@ fun ShoppingRecommendationTab(
                 FilterChip(
                     selected = isSelected,
                     onClick = { onSelectedFilterPillChange(id) },
-                    label = { Text(label, fontSize = 12.sp) },
+                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                     leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     modifier = Modifier.testTag("shopping_filter_chip_$id")
                 )
@@ -257,9 +259,9 @@ fun ShoppingRecommendationTab(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("SKU: ${part.sku.ifBlank { "-" }} | Lokasi: ${part.location.ifBlank { "-" }}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("SKU: ${part.sku.ifBlank { "-" }} | Lokasi: ${part.location.ifBlank { "-" }}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    Text("Terjual: $totalSold unit", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                                    Text("Terjual: $totalSold unit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                                     if (isIgnored) {
                                         val remaining = getRemainingIgnoreDays(part.shoppingIgnoredUntil)
                                         Row(
@@ -275,7 +277,7 @@ fun ShoppingRecommendationTab(
                                             )
                                             Text(
                                                 text = "Diabaikan ($remaining)",
-                                                fontSize = 11.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontWeight = FontWeight.Medium
                                             )
@@ -287,7 +289,7 @@ fun ShoppingRecommendationTab(
                                     Text(
                                         text = "Stok: ${part.stock} / Min: ${part.minStock}",
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = if (isLowStock) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
                                     )
                                 }
@@ -308,13 +310,13 @@ fun ShoppingRecommendationTab(
                                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                         ),
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = RadiusSmall,
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                         modifier = Modifier
                                             .height(32.dp)
                                             .testTag("shopping_unignore_btn_${part.id}")
                                     ) {
-                                        Text("Batal Abaikan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Batal Abaikan", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                                     }
                                 } else {
                                     var showIgnoreMenu by remember { mutableStateOf(false) }
@@ -325,13 +327,13 @@ fun ShoppingRecommendationTab(
                                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                             ),
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = RadiusSmall,
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier
                                                 .height(32.dp)
                                                 .testTag("shopping_ignore_trigger_${part.id}")
                                         ) {
-                                            Text("Abaikan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("Abaikan", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                                         }
                                         
                                         DropdownMenu(
@@ -345,7 +347,7 @@ fun ShoppingRecommendationTab(
                                                 30 to "Abaikan 30 Hari"
                                             ).forEach { (days, label) ->
                                                 DropdownMenuItem(
-                                                    text = { Text(label, fontSize = 13.sp) },
+                                                    text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                                     onClick = {
                                                         viewModel.ignoreSparePartForDays(part, days)
                                                         showIgnoreMenu = false
@@ -366,7 +368,7 @@ fun ShoppingRecommendationTab(
                                         containerColor = if (selected) MaterialTheme.extendedColors.successContainer else MaterialTheme.colorScheme.primary,
                                         contentColor = if (selected) MaterialTheme.extendedColors.onSuccessContainer else MaterialTheme.colorScheme.onPrimary
                                     ),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RadiusSmall,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     modifier = Modifier
                                         .height(32.dp)
@@ -379,9 +381,9 @@ fun ShoppingRecommendationTab(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Terpilih", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("Terpilih", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                     } else {
-                                        Text("Pilih", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("Pilih", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

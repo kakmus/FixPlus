@@ -195,7 +195,7 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .weight(1f)
@@ -238,7 +238,7 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                             CustomerSortKey.POIN to "Poin"
                         ).forEach { (key, label) ->
                             DropdownMenuItem(
-                                text = { Text(label, fontSize = 13.sp) },
+                                text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                 onClick = {
                                     sortKey = key
                                     isSortExpanded = false
@@ -295,9 +295,9 @@ fun CustomerSection(viewModel: CustomerViewModel = viewModel(), isTablet: Boolea
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text("Telp: ${cust.phone.ifBlank { "-" }}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Telp: ${cust.phone.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (cust.address.isNotEmpty()) {
-                                            Text("Alamat: ${cust.address}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Alamat: ${cust.address}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                     Row(
@@ -543,8 +543,8 @@ fun CustomerDetailDialog(
             ) {
                 // Name
                 Column {
-                    Text("Nama Pelanggan", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(customer.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Nama Pelanggan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(customer.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -552,12 +552,12 @@ fun CustomerDetailDialog(
                 // Phone & Email
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("No. WhatsApp / HP", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(customer.phone.ifBlank { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("No. WhatsApp / HP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(customer.phone.ifBlank { "-" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Email", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(customer.email.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Email", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(customer.email.ifEmpty { "-" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 
@@ -566,12 +566,12 @@ fun CustomerDetailDialog(
                 // Address & Points
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Alamat", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(customer.address.ifEmpty { "-" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Alamat", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(customer.address.ifEmpty { "-" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Poin Loyalitas", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${customer.loyaltyPoints} Poin", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Poin Loyalitas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${customer.loyaltyPoints} Poin", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
 
@@ -584,12 +584,12 @@ fun CustomerDetailDialog(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RadiusSmall,
                     modifier = Modifier.fillMaxWidth().testTag("detail_wa_blast_btn")
                 ) {
                     Icon(Icons.Default.Campaign, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Blast WA Promosi", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Blast WA Promosi", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -606,12 +606,12 @@ fun CustomerDetailDialog(
                     },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RadiusSmall,
                     modifier = Modifier.weight(1f).testTag("detail_delete_customer_btn")
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Hapus", fontSize = 12.sp)
+                    Text("Hapus", style = MaterialTheme.typography.labelMedium)
                 }
                 
                 // Edit button
@@ -621,12 +621,12 @@ fun CustomerDetailDialog(
                         onDismiss()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RadiusSmall,
                     modifier = Modifier.weight(1f).testTag("detail_edit_customer_btn")
                 ) {
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Edit", fontSize = 12.sp)
+                    Text("Edit", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

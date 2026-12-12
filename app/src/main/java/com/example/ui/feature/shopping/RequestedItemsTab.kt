@@ -1,5 +1,7 @@
 package com.example.ui.feature.shopping
 
+import com.example.ui.theme.*
+
 import com.example.ui.theme.extendedColors
 
 import android.content.Intent
@@ -126,7 +128,7 @@ fun RequestedItemsTab(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RadiusMedium,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .weight(1f)
@@ -171,7 +173,7 @@ fun RequestedItemsTab(
                             "Status" to "Status"
                         ).forEach { (key, label) ->
                             DropdownMenuItem(
-                                text = { Text(label, fontSize = 13.sp) },
+                                text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                 onClick = {
                                     selectedSortBy = key
                                     isSortExpanded = false
@@ -234,7 +236,7 @@ fun RequestedItemsTab(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "Tanggal: " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(item.createdAt)),
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -314,7 +316,7 @@ fun RequestedItemsTab(
                                         else -> ext.onErrorContainer
                                     },
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -344,12 +346,12 @@ fun RequestedItemsTab(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
                                 ),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RadiusSmall,
                                 modifier = Modifier.weight(1f).testTag("detail_delete_requested_btn")
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Hapus", fontSize = 12.sp)
+                                Text("Hapus", style = MaterialTheme.typography.labelMedium)
                             }
                             
                             Spacer(modifier = Modifier.width(8.dp))
@@ -360,12 +362,12 @@ fun RequestedItemsTab(
                                     onEditRequest(item)
                                     selectedRequestDetail = null
                                 },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RadiusSmall,
                                 modifier = Modifier.weight(1.5f).testTag("detail_edit_requested_btn")
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Edit Status / Detail", fontSize = 11.sp)
+                                Text("Edit Status / Detail", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                         
@@ -384,7 +386,7 @@ fun RequestedItemsTab(
                                 }
                                 selectedRequestDetail = null
                             },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RadiusSmall,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.extendedColors.success,
                                 contentColor = MaterialTheme.extendedColors.onSuccess

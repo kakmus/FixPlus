@@ -1,5 +1,7 @@
 package com.example.ui.feature.shopping
 
+import com.example.ui.theme.*
+
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -61,7 +63,7 @@ fun ShoppingChecklistTab(
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier
                             .height(36.dp)
@@ -69,7 +71,7 @@ fun ShoppingChecklistTab(
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Reset", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
 
                     // Share Button
@@ -112,7 +114,7 @@ fun ShoppingChecklistTab(
                             containerColor = MaterialTheme.extendedColors.success,
                             contentColor = MaterialTheme.extendedColors.onSuccess
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RadiusSmall,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier
                             .height(36.dp)
@@ -120,7 +122,7 @@ fun ShoppingChecklistTab(
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Bagikan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Bagikan", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -173,18 +175,13 @@ fun ShoppingChecklistTab(
                                 Text(
                                     text = part.name,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
+                                     style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (isChecked) TextDecoration.LineThrough else null),
                                     color = if (isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                    style = if (isChecked) {
-                                        TextStyle(textDecoration = TextDecoration.LineThrough)
-                                    } else {
-                                        TextStyle.Default
-                                    }
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "Stok Sisa: ${part.stock} (Batas: ${part.minStock}) | SKU: ${part.sku.ifBlank { "-" }}",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
 
@@ -192,7 +189,7 @@ fun ShoppingChecklistTab(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = "Lokasi: ${part.location}",
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -205,13 +202,13 @@ fun ShoppingChecklistTab(
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = "Estimasi Beli",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "$suggestBuy pcs",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = if (isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                                 )
                                 
