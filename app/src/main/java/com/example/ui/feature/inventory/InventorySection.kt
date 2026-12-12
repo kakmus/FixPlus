@@ -213,9 +213,10 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
+                        textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 56.dp)
                             .testTag("search_parts_input")
                     )
                 }

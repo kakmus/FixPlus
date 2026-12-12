@@ -928,9 +928,10 @@ fun CashierSection(
                         },
                         singleLine = true,
                         shape = RadiusMedium,
+                        textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 56.dp)
                             .testTag("pos_part_search_input")
                     )
                 }
