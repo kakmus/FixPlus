@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,22 +47,40 @@ fun BentoRevenueCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = "PENDAPATAN (BULAN INI)",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = mutedColor,
-                        letterSpacing = 1.sp
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = viewModel.formatCurrency(totalRevenue),
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor,
-                        letterSpacing = (-0.5).sp
-                    )
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        if (maxWidth < 200.dp) {
+                            Text(
+                                text = viewModel.formatCurrency(totalRevenue),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = contentColor,
+                                letterSpacing = (-0.5).sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        } else {
+                            Text(
+                                text = viewModel.formatCurrency(totalRevenue),
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = contentColor,
+                                letterSpacing = (-0.5).sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
 
                 // Trending up icon with green background
@@ -101,7 +120,10 @@ fun BentoRevenueCard(
                             append(viewModel.formatCurrency(netProfit))
                         }
                     },
-                    style = MaterialTheme.typography.labelSmall
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(end = 8.dp)
                 )
 
                 Text(
@@ -113,7 +135,10 @@ fun BentoRevenueCard(
                             append(bestTech)
                         }
                     },
-                    style = MaterialTheme.typography.labelSmall
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
         }

@@ -155,6 +155,8 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -304,7 +306,9 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                             Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
                                 Text(
                                     text = part.name,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(
@@ -312,8 +316,21 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Stok: ${part.stock}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(viewModel.formatCurrency(part.sellPrice), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = "Stok: ${part.stock}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = viewModel.formatCurrency(part.sellPrice),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                     Icon(
                                         imageVector = if (part.stock <= part.minStock) Icons.Default.WarningAmber else Icons.Default.CheckCircle,
                                         contentDescription = if (part.stock <= part.minStock) "Stok Menipis" else "Stok Aman",
@@ -407,7 +424,7 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                                                     .clickable { inputName = partName }
                                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                             ) {
-                                                Text(partName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                                                Text(partName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }

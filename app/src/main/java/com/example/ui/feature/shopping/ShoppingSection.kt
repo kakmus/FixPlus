@@ -217,12 +217,16 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                 text = "Rekomendasi & Daftar Belanja",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "Kelola pengadaan stok sparepart dengan analisis cerdas",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -239,7 +243,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Recommend, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Saran", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                            Text("Saran", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     modifier = Modifier.testTag("shopping_tab_recommendation")
@@ -251,7 +255,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.PlaylistAddCheck, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ceklis (${shoppingChecklist.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                            Text("Ceklis (${shoppingChecklist.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     modifier = Modifier.testTag("shopping_tab_checklist")
@@ -263,7 +267,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Assignment, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("PO (${preOrders.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                            Text("PO (${preOrders.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 )
@@ -274,7 +278,7 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ajuan (${requestedItems.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                            Text("Ajuan (${requestedItems.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 )

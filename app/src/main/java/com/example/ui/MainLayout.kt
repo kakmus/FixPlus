@@ -306,18 +306,22 @@ fun MainLayout(
                                 modifier = Modifier.size(32.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
                                 val shopNameVal by viewModel.shopName.collectAsState()
                                 Text(
                                     text = shopNameVal,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Sistem POS & Servis",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -338,7 +342,14 @@ fun MainLayout(
                         sidebarTabs.filter { isTabAllowed(it, currentUser) }.forEach { tab ->
                             val isSelected = selectedTab == tab
                             NavigationDrawerItem(
-                                label = { Text(tab.label, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 selected = isSelected,
                                 onClick = {
                                     selectedTab = tab
@@ -346,7 +357,7 @@ fun MainLayout(
                                 },
                                 icon = { Icon(tab.icon, contentDescription = tab.label) },
                                 badge = if (tab == ShopTab.CATATAN && activeReminderCount > 0) {
-                                    { Badge { Text(activeReminderCount.toString()) } }
+                                    { Badge { Text(activeReminderCount.toString(), maxLines = 1, softWrap = false) } }
                                 } else null,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
@@ -386,6 +397,8 @@ fun MainLayout(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isBgRunning) extColors.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
@@ -434,7 +447,9 @@ fun MainLayout(
                                 Text(
                                     text = currentUser?.role ?: "",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconButton(
@@ -479,7 +494,10 @@ fun MainLayout(
                         Text(
                             text = shopNameVal,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                     }
                 },
@@ -496,7 +514,7 @@ fun MainLayout(
                     BadgedBox(
                         badge = {
                             if (activeReminderCount > 0) {
-                                Badge { Text(activeReminderCount.toString()) }
+                                Badge { Text(activeReminderCount.toString(), maxLines = 1, softWrap = false) }
                             }
                         },
                         modifier = Modifier.padding(end = 4.dp)
@@ -552,14 +570,19 @@ fun MainLayout(
                             text = currentUser?.name ?: "Pilih Pengguna",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "(${currentUser?.role ?: "Guest"})",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     
@@ -585,7 +608,14 @@ fun MainLayout(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
                     )
                 }
@@ -655,7 +685,9 @@ fun MainLayout(
                                     Text(
                                         text = "Berdering & bergetar (sisa %d:%02d) • Ketuk untuk hentikan".format(mins, secs),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -668,7 +700,13 @@ fun MainLayout(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("btn_stop_active_alarm")
                                 ) {
-                                    Text("Matikan", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "Matikan",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -760,7 +798,7 @@ fun MainLayout(
                                 contentColor = MaterialTheme.colorScheme.onError
                             )
                         ) {
-                            Text("Hapus")
+                            Text("Hapus", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     dismissButton = {
@@ -770,7 +808,7 @@ fun MainLayout(
                                 itemToDelete = null
                             }
                         ) {
-                            Text("Batal")
+                            Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 )
@@ -789,14 +827,14 @@ fun MainLayout(
                                 (context as? Activity)?.finish()
                             }
                         ) {
-                            Text("Keluar")
+                            Text("Keluar", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     dismissButton = {
                         TextButton(
                             onClick = { showExitDialog = false }
                         ) {
-                            Text("Batal")
+                            Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 )

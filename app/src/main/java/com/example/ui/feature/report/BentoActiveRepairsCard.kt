@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
@@ -53,6 +54,8 @@ fun BentoActiveRepairsCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
@@ -81,7 +84,9 @@ fun BentoActiveRepairsCard(
                         text = "Servis Aktif",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.tertiary
+                        color = MaterialTheme.colorScheme.tertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 
@@ -102,13 +107,17 @@ fun BentoActiveRepairsCard(
                     fontSize = 42.sp,
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    letterSpacing = (-1).sp
+                    letterSpacing = (-1).sp,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Text(
                     text = "Unit Sedang Dikerjakan",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -143,7 +152,9 @@ fun BentoActiveRepairsCard(
                                 text = initial,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = initialsColor
+                                color = initialsColor,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -156,6 +167,8 @@ fun BentoActiveRepairsCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.offset(x = (-maxAvatars * 6).dp)
                     )
                 }

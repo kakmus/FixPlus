@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.SparePart
@@ -67,6 +68,8 @@ fun ShoppingRecommendationTab(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
 
@@ -201,7 +204,7 @@ fun ShoppingRecommendationTab(
                 FilterChip(
                     selected = isSelected,
                     onClick = { onSelectedFilterPillChange(id) },
-                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                    label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     modifier = Modifier.testTag("shopping_filter_chip_$id")
                 )
@@ -250,7 +253,9 @@ fun ShoppingRecommendationTab(
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = if (isLowStock && !isIgnored) MaterialTheme.extendedColors.onErrorContainer else MaterialTheme.colorScheme.onSurface
-                                )
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(
@@ -258,10 +263,23 @@ fun ShoppingRecommendationTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("SKU: ${part.sku.ifBlank { "-" }} | Lokasi: ${part.location.ifBlank { "-" }}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = "SKU: ${part.sku.ifBlank { "-" }} | Lokasi: ${part.location.ifBlank { "-" }}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    Text("Terjual: $totalSold unit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = "Terjual: $totalSold unit",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                     if (isIgnored) {
                                         val remaining = getRemainingIgnoreDays(part.shoppingIgnoredUntil)
                                         Row(
@@ -279,7 +297,9 @@ fun ShoppingRecommendationTab(
                                                 text = "Diabaikan ($remaining)",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = FontWeight.Medium
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -290,7 +310,9 @@ fun ShoppingRecommendationTab(
                                         text = "Stok: ${part.stock} / Min: ${part.minStock}",
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (isLowStock) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                                        color = if (isLowStock) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -316,7 +338,7 @@ fun ShoppingRecommendationTab(
                                             .height(32.dp)
                                             .testTag("shopping_unignore_btn_${part.id}")
                                     ) {
-                                        Text("Batal Abaikan", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                        Text("Batal Abaikan", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 } else {
                                     var showIgnoreMenu by remember { mutableStateOf(false) }
@@ -333,7 +355,7 @@ fun ShoppingRecommendationTab(
                                                 .height(32.dp)
                                                 .testTag("shopping_ignore_trigger_${part.id}")
                                         ) {
-                                            Text("Abaikan", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                            Text("Abaikan", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                         
                                         DropdownMenu(
@@ -381,9 +403,9 @@ fun ShoppingRecommendationTab(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Terpilih", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text("Terpilih", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     } else {
-                                        Text("Pilih", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text("Pilih", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
