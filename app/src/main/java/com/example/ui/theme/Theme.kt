@@ -31,6 +31,14 @@ val RadiusLarge = RoundedCornerShape(16.dp)
 val RadiusXLarge = RoundedCornerShape(24.dp)
 val RadiusFull = RoundedCornerShape(50.dp)
 
+object Spacing {
+  val xs = 4.dp
+  val sm = 8.dp
+  val md = 12.dp
+  val lg = 16.dp
+  val xl = 24.dp
+}
+
 @Immutable
 data class ExtendedColors(
   val warning: Color,

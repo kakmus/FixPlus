@@ -12,8 +12,8 @@ val Typography =
     labelSmall = TextStyle(
       fontFamily = FontFamily.Default,
       fontWeight = FontWeight.Normal,
-      fontSize = 10.sp,
-      lineHeight = 14.sp,
+      fontSize = 11.sp,
+      lineHeight = 15.sp,
       letterSpacing = 0.5.sp
     ),
     labelMedium = TextStyle(
@@ -22,6 +22,13 @@ val Typography =
       fontSize = 12.sp,
       lineHeight = 16.sp,
       letterSpacing = 0.5.sp
+    ),
+    bodySmall = TextStyle(
+      fontFamily = FontFamily.Default,
+      fontWeight = FontWeight.Normal,
+      fontSize = 12.sp,
+      lineHeight = 16.sp,
+      letterSpacing = 0.4.sp
     ),
     bodyMedium = TextStyle(
       fontFamily = FontFamily.Default,
