@@ -7,6 +7,7 @@ import com.example.ui.components.SearchBar
 import com.example.ui.components.SectionCard
 import com.example.ui.components.BentoButton
 import com.example.ui.components.CloudSyncStatusBadge
+import com.example.ui.components.ReceiptTracking
 import com.example.ui.components.ReceiptLine
 import com.example.ui.components.ReceiptRow
 import com.example.ui.components.ReceiptChip
@@ -2497,6 +2498,22 @@ fun CustomerSelectionDialog(
 }
 
 fun generateTransactionReceiptBitmap(receipt: Transaction, viewModel: AppViewModel): Bitmap {
+    val repair = receipt.repairRecordId?.let { repairId ->
+        runBlocking {
+            AppDatabase.getDatabase(viewModel.getApplication()).appDao().getRepairById(repairId)
+        }
+    }
+    val tracking = if (repair != null) {
+        val trackingLink = viewModel.resolveTrackingLink(repair)
+        val qr = if (trackingLink.isOnlineUrl) viewModel.generateTrackingQrBitmap(repair, 440) else null
+        val hint = if (trackingLink.isOnlineUrl) "Scan QR untuk pantau progres online" else "Tunjukkan kode ini saat mengambil HP"
+        val links = trackingLink.displayLinkItems().map { it.second }.take(2)
+        val ticketCode = repair.serviceId
+        ReceiptTracking(qr = qr, hint = hint, links = links, ticketCode = ticketCode)
+    } else {
+        null
+    }
+
     val parsedItems = parseReceiptItems(receipt.itemsJson)
     val receiptLines = parsedItems.map { item ->
         ReceiptLine(
@@ -2551,7 +2568,8 @@ fun generateTransactionReceiptBitmap(receipt: Transaction, viewModel: AppViewMod
         totalLabel = "Total Bayar",
         totalValue = viewModel.formatCurrency(receipt.grandTotal),
         footerRows = footerRows,
-        footer = viewModel.shopFooter.value
+        footer = viewModel.shopFooter.value,
+        tracking = tracking
     )
 
     return renderReceiptBitmap(receiptModel)

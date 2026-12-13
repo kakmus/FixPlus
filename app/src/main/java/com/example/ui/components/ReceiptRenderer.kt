@@ -16,6 +16,13 @@ data class ReceiptLine(val name: String, val sub: String = "", val amount: Strin
 data class ReceiptRow(val label: String, val value: String, val bold: Boolean = false)
 enum class ReceiptChip { LUNAS, DP, BON, INFO }
 
+data class ReceiptTracking(
+    val qr: Bitmap?,
+    val hint: String,
+    val links: List<String>,
+    val ticketCode: String
+)
+
 data class ReceiptModel(
     val shopName: String,
     val shopAddress: String,
@@ -32,7 +39,8 @@ data class ReceiptModel(
     val totalLabel: String,
     val totalValue: String,
     val footerRows: List<ReceiptRow> = emptyList(),
-    val footer: String
+    val footer: String,
+    val tracking: ReceiptTracking? = null
 )
 
 fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
@@ -232,14 +240,14 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
 
     estY += 20f
 
-    val amountColWidth = 180f
-    val itemNameWidth = contentWidth - amountColWidth - 16f
     model.lines.forEach { line ->
-        val nameLayout = StaticLayout.Builder.obtain(line.name, 0, line.name.length, itemNamePaint, itemNameWidth.toInt())
+        val amtColW = if (line.amount.isNotBlank()) 180f else 0f
+        val itNameWidth = contentWidth - amtColW - if (line.amount.isNotBlank()) 16f else 0f
+        val nameLayout = StaticLayout.Builder.obtain(line.name, 0, line.name.length, itemNamePaint, itNameWidth.toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
         var itemH = nameLayout.height.toFloat()
         if (line.sub.isNotBlank()) {
-            val subLayout = StaticLayout.Builder.obtain(line.sub, 0, line.sub.length, itemSubPaint, itemNameWidth.toInt())
+            val subLayout = StaticLayout.Builder.obtain(line.sub, 0, line.sub.length, itemSubPaint, itNameWidth.toInt())
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
             itemH += 4f + subLayout.height
         }
@@ -261,7 +269,24 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
 
     estY += 20f
 
-    estY += 28f + 32f
+    if (model.footer.isNotBlank()) {
+        estY += 28f
+    }
+
+    if (model.tracking != null) {
+        estY += 20f // divider spacing
+        estY += 30f // title
+        if (model.tracking.qr != null) {
+            estY += 252f + 20f // qr box
+        } else {
+            estY += 60f + 20f // ticket box
+        }
+        estY += 24f // hint
+        val linkCount = model.tracking.links.take(2).size
+        estY += linkCount * 24f
+    }
+
+    estY += 32f // bottom padding
 
     val totalHeight = (estY + outerMargin * 2f).toInt()
     val bitmap = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
@@ -353,7 +378,9 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
     bodyY += 30f
 
     model.lines.forEach { line ->
-        val nameLayout = StaticLayout.Builder.obtain(line.name, 0, line.name.length, itemNamePaint, itemNameWidth.toInt())
+        val amtColW = if (line.amount.isNotBlank()) 180f else 0f
+        val itNameWidth = contentWidth - amtColW - if (line.amount.isNotBlank()) 16f else 0f
+        val nameLayout = StaticLayout.Builder.obtain(line.name, 0, line.name.length, itemNamePaint, itNameWidth.toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
         canvas.save()
         canvas.translate(cardLeft + cardPaddingX, bodyY)
@@ -362,7 +389,7 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
 
         var consumedH = nameLayout.height.toFloat()
         if (line.sub.isNotBlank()) {
-            val subLayout = StaticLayout.Builder.obtain(line.sub, 0, line.sub.length, itemSubPaint, itemNameWidth.toInt())
+            val subLayout = StaticLayout.Builder.obtain(line.sub, 0, line.sub.length, itemSubPaint, itNameWidth.toInt())
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
             canvas.save()
             canvas.translate(cardLeft + cardPaddingX, bodyY + consumedH + 4f)
@@ -371,7 +398,9 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
             consumedH += 4f + subLayout.height
         }
 
-        canvas.drawText(line.amount, cardRight - cardPaddingX, bodyY + 22f, itemAmountPaint)
+        if (line.amount.isNotBlank()) {
+            canvas.drawText(line.amount, cardRight - cardPaddingX, bodyY + 22f, itemAmountPaint)
+        }
 
         bodyY += max(consumedH, 30f) + 16f
     }
@@ -412,6 +441,86 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
 
     if (model.footer.isNotBlank()) {
         canvas.drawText(model.footer, cardLeft + (cardWidth / 2f), bodyY + 20f, footerTextPaint)
+        bodyY += 36f
+    }
+
+    val tracking = model.tracking
+    if (tracking != null) {
+        bodyY += 10f
+        canvas.drawLine(cardLeft + cardPaddingX, bodyY, cardRight - cardPaddingX, bodyY, dividerPaint)
+        bodyY += 30f
+
+        val trackTitlePaint = TextPaint().apply {
+            color = Color.parseColor("#1A211D")
+            isAntiAlias = true
+            textSize = 24f
+            typeface = paintSansBold
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("Pantau servis online", cardLeft + (cardWidth / 2f), bodyY + 20f, trackTitlePaint)
+        bodyY += 36f
+
+        if (tracking.qr != null) {
+            val qrSize = 220f
+            val quietZone = 16f
+            val boxSize = qrSize + (quietZone * 2f)
+            val qrBoxLeft = cardLeft + (cardWidth - boxSize) / 2f
+
+            val qrBoxPaint = Paint().apply {
+                color = Color.parseColor("#F4F7F2")
+                isAntiAlias = true
+            }
+            canvas.drawRoundRect(RectF(qrBoxLeft, bodyY, qrBoxLeft + boxSize, bodyY + boxSize), 20f, 20f, qrBoxPaint)
+
+            val scaledQr = Bitmap.createScaledBitmap(tracking.qr, qrSize.toInt(), qrSize.toInt(), true)
+            canvas.drawBitmap(scaledQr, qrBoxLeft + quietZone, bodyY + quietZone, null)
+            bodyY += boxSize + 20f
+        } else {
+            val ticketText = "Kode Tiket: ${tracking.ticketCode}"
+            val ticketPaint = TextPaint().apply {
+                color = Color.parseColor("#1A211D")
+                isAntiAlias = true
+                textSize = 30f
+                typeface = paintSansBold
+                textAlign = Paint.Align.CENTER
+            }
+            val tWidth = ticketPaint.measureText(ticketText) + 40f
+            val tHeight = 60f
+            val tLeft = cardLeft + (cardWidth - tWidth) / 2f
+            val ticketBoxPaint = Paint().apply {
+                color = Color.parseColor("#F4F7F2")
+                isAntiAlias = true
+            }
+            canvas.drawRoundRect(RectF(tLeft, bodyY, tLeft + tWidth, bodyY + tHeight), 16f, 16f, ticketBoxPaint)
+
+            val fontMetrics = ticketPaint.fontMetrics
+            val textY = bodyY + (tHeight - (fontMetrics.ascent + fontMetrics.descent)) / 2f
+            canvas.drawText(ticketText, cardLeft + (cardWidth / 2f), textY, ticketPaint)
+            bodyY += tHeight + 20f
+        }
+
+        val trackHintPaint = TextPaint().apply {
+            color = Color.parseColor("#5B6458")
+            isAntiAlias = true
+            textSize = 20f
+            typeface = paintSans
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(tracking.hint, cardLeft + (cardWidth / 2f), bodyY + 18f, trackHintPaint)
+        bodyY += 28f
+
+        val linkPaint = TextPaint().apply {
+            color = Color.parseColor("#5B6458")
+            isAntiAlias = true
+            textSize = 18f
+            typeface = paintSans
+            textAlign = Paint.Align.CENTER
+        }
+        tracking.links.take(2).forEach { link ->
+            val displayLink = if (link.length > 48) link.take(45) + "..." else link
+            canvas.drawText(displayLink, cardLeft + (cardWidth / 2f), bodyY + 16f, linkPaint)
+            bodyY += 24f
+        }
     }
 
     return bitmap

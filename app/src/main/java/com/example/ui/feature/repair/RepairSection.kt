@@ -7,6 +7,12 @@ import com.example.ui.components.BentoButton
 import com.example.ui.components.DatePeriodFilter
 import com.example.ui.components.DatePeriodFilterBar
 import com.example.ui.components.EmptyState
+import com.example.ui.components.ReceiptChip
+import com.example.ui.components.ReceiptLine
+import com.example.ui.components.ReceiptModel
+import com.example.ui.components.ReceiptRow
+import com.example.ui.components.ReceiptTracking
+import com.example.ui.components.renderReceiptBitmap
 import com.example.ui.feature.settings.PriceEstimationDialog
 import com.example.ui.feature.settings.RollbackAdminAuthDialog
 import com.example.ui.feature.settings.CustomerSelectionDialog
@@ -3458,6 +3464,160 @@ fun generateRepairReceiptBitmap(
     }
 }
 
+fun generateRepairDigitalReceiptBitmap(
+    context: android.content.Context,
+    repair: RepairRecord,
+    mode: String, // "tanda_terima" or "nota_pengambilan"
+    viewModel: AppViewModel,
+    warrantyDays: Int
+): android.graphics.Bitmap {
+    val parsedParts = parseUsedParts(repair.usedPartsJson)
+    val partsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
+    val calculatedTotalPrice = repair.serviceFee + partsTotal
+    val baseTotal = if (mode == "tanda_terima") {
+        repair.estimatedCost ?: calculatedTotalPrice
+    } else {
+        calculatedTotalPrice
+    }
+    val dp = repair.downPayment ?: 0.0
+    val finalTotal = (baseTotal - dp).coerceAtLeast(0.0)
+
+    val title = if (mode == "tanda_terima") "TANDA TERIMA" else "NOTA SERVIS"
+    val (chip, chipText) = when {
+        repair.status == RepairStatus.DIAMBIL || mode != "tanda_terima" -> Pair(ReceiptChip.LUNAS, "LUNAS")
+        dp > 0.0 -> Pair(ReceiptChip.DP, "DP")
+        else -> Pair(ReceiptChip.INFO, repair.status.label.uppercase())
+    }
+
+    val deviceSub = listOfNotNull(
+        repair.deviceModel.takeIf { it.isNotBlank() },
+        repair.damageDescription.takeIf { it.isNotBlank() }
+    ).joinToString(" • ")
+
+    val receiptLines = mutableListOf<ReceiptLine>()
+    if (repair.serviceFee > 0.0 || mode != "tanda_terima" || parsedParts.isEmpty()) {
+        val serviceAmount = when {
+            repair.serviceFee > 0.0 || mode != "tanda_terima" -> viewModel.formatCurrency(repair.serviceFee)
+            (repair.estimatedCost ?: 0.0) > 0.0 -> viewModel.formatCurrency(repair.estimatedCost ?: 0.0)
+            else -> ""
+        }
+        val serviceTitle = if (repair.serviceFee > 0.0 || mode != "tanda_terima") {
+            "Jasa Servis"
+        } else {
+            "Estimasi Biaya Servis"
+        }
+        receiptLines.add(
+            ReceiptLine(
+                name = serviceTitle,
+                sub = deviceSub,
+                amount = serviceAmount
+            )
+        )
+    }
+    parsedParts.forEach { part ->
+        val pName = cleanPartName(part.optString("name", "Sparepart"))
+        val pQty = part.optInt("qty", 1)
+        val pPrice = part.optDouble("sellPrice", 0.0)
+        receiptLines.add(
+            ReceiptLine(
+                name = pName,
+                sub = "$pQty x ${viewModel.formatCurrency(pPrice)}",
+                amount = viewModel.formatCurrency(pPrice * pQty)
+            )
+        )
+    }
+
+    val summaryRows = mutableListOf<ReceiptRow>()
+    if (mode == "tanda_terima") {
+        summaryRows.add(ReceiptRow("Estimasi Biaya", viewModel.formatCurrency(baseTotal)))
+    } else {
+        summaryRows.add(ReceiptRow("Subtotal", viewModel.formatCurrency(baseTotal)))
+    }
+    if (dp > 0.0) {
+        summaryRows.add(ReceiptRow("Uang Muka (DP)", "- ${viewModel.formatCurrency(dp)}"))
+    }
+
+    val totalLabel = if (mode == "tanda_terima") "Sisa Bayar" else "Total Pelunasan"
+    val totalValue = viewModel.formatCurrency(finalTotal)
+
+    val warrantyText = if (warrantyDays == 0) {
+        "Tanpa Garansi."
+    } else {
+        "Garansi servis berlaku selama $warrantyDays hari."
+    }
+    val footerRows = mutableListOf(
+        ReceiptRow("Garansi", warrantyText)
+    )
+    if (repair.notes.isNotBlank()) {
+        val words = repair.notes.trim().split(Regex("\\s+"))
+        var current = StringBuilder()
+        val wrapped = mutableListOf<String>()
+        words.forEach { w ->
+            if (current.isEmpty()) {
+                if (w.length <= 34) {
+                    current.append(w)
+                } else {
+                    w.chunked(34).forEach { wrapped.add(it) }
+                }
+            } else if (current.length + 1 + w.length <= 34) {
+                current.append(" ").append(w)
+            } else {
+                wrapped.add(current.toString())
+                current = StringBuilder()
+                if (w.length <= 34) {
+                    current.append(w)
+                } else {
+                    w.chunked(34).forEach { wrapped.add(it) }
+                }
+            }
+        }
+        if (current.isNotEmpty()) wrapped.add(current.toString())
+        wrapped.forEachIndexed { idx, line ->
+            footerRows.add(ReceiptRow(if (idx == 0) "Catatan" else "", line))
+        }
+    }
+
+    val trackingLink = viewModel.resolveTrackingLink(repair)
+    val qr = if (trackingLink.isOnlineUrl) viewModel.generateTrackingQrBitmap(repair, 440) else null
+    val hint = if (trackingLink.isOnlineUrl) {
+        "Scan QR untuk pantau progres online"
+    } else {
+        "Tunjukkan kode ini saat mengambil HP"
+    }
+    val links = trackingLink.displayLinkItems().map { it.second }.take(2)
+    val tracking = ReceiptTracking(
+        qr = qr,
+        hint = hint,
+        links = links,
+        ticketCode = repair.serviceId
+    )
+
+    val dateMillis = if (mode == "tanda_terima") repair.createdAt else repair.updatedAt
+    val dateText = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(dateMillis))
+
+    val model = ReceiptModel(
+        shopName = viewModel.shopName.value,
+        shopAddress = viewModel.shopAddress.value,
+        shopPhone = viewModel.shopPhone.value,
+        title = title,
+        chipText = chipText,
+        chip = chip,
+        number = repair.serviceId,
+        dateText = dateText,
+        partyLabel = "Pelanggan",
+        partyName = repair.customerName.ifBlank { "-" },
+        lines = receiptLines,
+        summary = summaryRows,
+        totalLabel = totalLabel,
+        totalValue = totalValue,
+        footerRows = footerRows,
+        footer = viewModel.shopFooter.value,
+        tracking = tracking
+    )
+
+    return renderReceiptBitmap(model)
+}
+
 fun shareReceiptAsImage(
     context: android.content.Context,
     repair: RepairRecord,
@@ -3637,23 +3797,12 @@ fun RepairReceiptDialog(
     val shopPhone by viewModel.shopPhone.collectAsState()
     val shopFooter by viewModel.shopFooter.collectAsState()
     val trackingConfig by viewModel.onlineTrackingConfig.collectAsState()
-    val kasirName = viewModel.currentUser.value?.name ?: "System"
 
-    val trackingLink = remember(repair.id, repair.serviceId, repair.updatedAt, trackingConfig) {
-        viewModel.resolveTrackingLink(repair)
-    }
-    val qrBitmap = remember(trackingLink.qrPayload) {
-        viewModel.generateTrackingQrBitmap(repair, sizePx = 280)
-    }
-    val barcodeBitmap = remember(repair.serviceId) {
-        viewModel.generateTrackingBarcodeBitmap(repair, widthPx = 460, heightPx = 90)
-    }
-    
     var receiptBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    
-    // Generate bitmap preview dynamically when inputs or mode changes
+
+    // Generate digital bitmap preview dynamically when inputs or mode changes
     LaunchedEffect(repair, shopName, shopAddress, shopPhone, shopFooter, trackingConfig) {
-        receiptBitmap = generateRepairReceiptBitmap(context, repair, selectedMode, viewModel, selectedWarrantyDays)
+        receiptBitmap = generateRepairDigitalReceiptBitmap(context, repair, selectedMode, viewModel, selectedWarrantyDays)
     }
 
     Dialog(
@@ -3671,203 +3820,22 @@ fun RepairReceiptDialog(
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Shop Header
-                Text(shopName.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-                Text(shopAddress, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                Text("Telp/WA: $shopPhone", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                
-                Spacer(modifier = Modifier.height(12.dp))
-                RepairDashedDivider()
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                // Receipt Title
-                Text("TANDA TERIMA SERVIS", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(modifier = Modifier.height(6.dp))
-                
-                // No Servis, Kode Tracking & Tgl Masuk
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("No Servis:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text("#${repair.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Kode Tracking:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(repair.serviceId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                }
-                val dateStr = remember(repair.createdAt) {
-                    java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(repair.createdAt))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Tgl Masuk:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(dateStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Dibuat Oleh:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(kasirName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                }
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                RepairDashedDivider()
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                // Pelanggan Section
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("PELANGGAN", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Nama:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.customerName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Telp/WA:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.customerPhone.ifBlank { "-" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                }
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                RepairDashedDivider()
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                // Perangkat Section
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("PERANGKAT & KELUHAN", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Model HP:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.deviceModel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("S/N / IMEI:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.serialOrImei.ifEmpty { "-" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Kerusakan:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(repair.damageDescription, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 16.dp))
-                }
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                RepairDashedDivider()
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                // Estimasi Biaya & DP Section
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("ESTIMASI BIAYA & DP", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Est. Biaya:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(viewModel.formatCurrency(repair.estimatedCost ?: 0.0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Uang Muka (DP):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(viewModel.formatCurrency(repair.downPayment ?: 0.0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                }
-                val balance = ((repair.estimatedCost ?: 0.0) - (repair.downPayment ?: 0.0)).coerceAtLeast(0.0)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Sisa Bayar:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                    Text(viewModel.formatCurrency(balance), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                }
-                
-                Spacer(modifier = Modifier.height(12.dp))
-                RepairDashedDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                // Signatures / Tanda Tangan
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Pelanggan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text("Teknisi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                }
-                Spacer(modifier = Modifier.height(40.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("(  Pelanggan  )", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text("(  $kasirName  )", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                }
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                RepairDashedDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                // Shop Footer & Tip
-                Text("Harap bawa tanda terima ini saat mengambil HP.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(shopFooter, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-
-                Spacer(modifier = Modifier.height(14.dp))
-                RepairDashedDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "TRACKING STATUS SERVIS ONLINE",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Image(
-                    bitmap = qrBitmap.asImageBitmap(),
-                    contentDescription = "QR Tracking Struk ${repair.serviceId}",
-                    modifier = Modifier
-                        .size(140.dp)
-                        .clip(RadiusSmall)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RadiusSmall)
-                        .background(Color.White) // Quiet zone wajib putih agar QR dapat dipindai
-                        .padding(4.dp)
-                        .testTag("receipt_tracking_qr"),
-                    contentScale = ContentScale.Fit
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = if (trackingLink.isOnlineUrl) {
-                        "Scan QR untuk cek progres servis online"
-                    } else {
-                        "Kode Tiket: ${repair.serviceId}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                val receiptLinks = trackingLink.displayLinkItems()
-                if (receiptLinks.isNotEmpty()) {
-                    Column(
+                val previewBmp = receiptBitmap
+                if (previewBmp != null) {
+                    Image(
+                        bitmap = previewBmp.asImageBitmap(),
+                        contentDescription = "Pratinjau Struk ${repair.serviceId}",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .testTag("receipt_tracking_url"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        receiptLinks.forEach { (label, url) ->
-                            val shortPrefix = when {
-                                label.contains("GitHub", ignoreCase = true) -> "Portal Web: "
-                                label.contains("Telegram", ignoreCase = true) -> "Telegram: "
-                                else -> ""
-                            }
-                            Text(
-                                text = "$shortPrefix$url",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                            .widthIn(max = 520.dp)
+                            .aspectRatio(previewBmp.width.toFloat() / previewBmp.height.toFloat())
+                            .clip(RadiusMedium)
+                            .testTag("receipt_digital_preview"),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    CircularProgressIndicator(modifier = Modifier.padding(32.dp))
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Image(
-                    bitmap = barcodeBitmap.asImageBitmap(),
-                    contentDescription = "Barcode Struk ${repair.serviceId}",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.White) // Quiet zone wajib putih agar barcode dapat dipindai
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                        .testTag("receipt_tracking_barcode"),
-                    contentScale = ContentScale.Fit
-                )
 
                 Spacer(modifier = Modifier.height(16.dp))
                 
@@ -3942,14 +3910,13 @@ fun RepairReceiptDialog(
                         
                         Button(
                             onClick = {
-                                receiptBitmap?.let { bmp ->
-                                    try {
-                                        val printHelper = androidx.print.PrintHelper(context)
-                                        printHelper.scaleMode = androidx.print.PrintHelper.SCALE_MODE_FIT
-                                        printHelper.printBitmap("FixPlus_Servis_#${repair.id}", bmp)
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, "Gagal mencetak: ${e.message}", Toast.LENGTH_LONG).show()
-                                    }
+                                try {
+                                    val thermalBmp = generateRepairReceiptBitmap(context, repair, selectedMode, viewModel, selectedWarrantyDays)
+                                    val printHelper = androidx.print.PrintHelper(context)
+                                    printHelper.scaleMode = androidx.print.PrintHelper.SCALE_MODE_FIT
+                                    printHelper.printBitmap("FixPlus_Servis_#${repair.id}", thermalBmp)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Gagal mencetak: ${e.message}", Toast.LENGTH_LONG).show()
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),

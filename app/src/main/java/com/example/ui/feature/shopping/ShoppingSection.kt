@@ -3,10 +3,11 @@ package com.example.ui.feature.shopping
 import com.example.ui.theme.*
 
 import com.example.ui.*
-import com.example.ui.components.EmptyState
-import com.example.ui.components.SearchBar
-import com.example.ui.components.SectionCard
-import com.example.ui.components.BentoButton
+import com.example.ui.components.ReceiptLine
+import com.example.ui.components.ReceiptRow
+import com.example.ui.components.ReceiptChip
+import com.example.ui.components.ReceiptModel
+import com.example.ui.components.renderReceiptBitmap
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.pager.HorizontalPager
@@ -357,194 +358,49 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
 }
 }
 
-private fun wrapReceiptLines(
-    text: String,
-    paint: android.graphics.Paint,
-    maxWidth: Float
-): List<String> {
-    if (text.isBlank()) return listOf("-")
-    val lines = mutableListOf<String>()
-    text.split('\n').forEach { paragraph ->
-        val trimmed = paragraph.trim()
-        if (trimmed.isEmpty()) {
-            lines.add("")
-        } else {
-            var currentLine = StringBuilder()
-            trimmed.split(Regex("\\s+")).forEach { word ->
-                val candidate = if (currentLine.isEmpty()) word else "$currentLine $word"
-                if (paint.measureText(candidate) <= maxWidth) {
-                    currentLine = StringBuilder(candidate)
-                } else {
-                    if (currentLine.isNotEmpty()) {
-                        lines.add(currentLine.toString())
-                        currentLine = StringBuilder()
-                    }
-                    if (paint.measureText(word) <= maxWidth) {
-                        currentLine.append(word)
-                    } else {
-                        var chunk = StringBuilder()
-                        for (ch in word) {
-                            val next = chunk.toString() + ch
-                            if (paint.measureText(next) <= maxWidth) {
-                                chunk.append(ch)
-                            } else {
-                                if (chunk.isNotEmpty()) lines.add(chunk.toString())
-                                chunk = StringBuilder(ch.toString())
-                            }
-                        }
-                        currentLine = chunk
-                    }
-                }
-            }
-            if (currentLine.isNotEmpty()) {
-                lines.add(currentLine.toString())
-            }
-        }
-    }
-    return if (lines.isEmpty()) listOf("-") else lines
-}
-
 fun generatePreOrderReceiptBitmap(order: PreOrder, viewModel: ShoppingViewModel): Bitmap {
-    val width = 600
-    val margin = 40f
-    val contentWidth = width - (margin * 2)
-
-    val paint = android.graphics.Paint().apply {
-        color = android.graphics.Color.BLACK
-        isAntiAlias = true
-        textSize = 22f
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL)
+    val (chip, chipText) = when (order.status) {
+        "Diambil" -> Pair(ReceiptChip.LUNAS, "DIAMBIL")
+        "Batal" -> Pair(ReceiptChip.BON, "BATAL")
+        else -> Pair(ReceiptChip.INFO, order.status.ifBlank { "PENDING" }.uppercase())
     }
 
-    val boldPaint = android.graphics.Paint().apply {
-        color = android.graphics.Color.BLACK
-        isAntiAlias = true
-        textSize = 24f
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+    val receiptLines = listOf(
+        ReceiptLine(name = order.itemName, sub = "${order.qty} pcs", amount = "")
+    )
+
+    val summaryRows = listOf(
+        ReceiptRow("No WhatsApp", order.customerPhone.ifBlank { "-" }),
+        ReceiptRow("Jumlah", "${order.qty} pcs")
+    )
+
+    val footerRows = if (order.notes.isNotBlank()) {
+        listOf(ReceiptRow("Catatan", order.notes))
+    } else {
+        emptyList()
     }
 
-    val titlePaint = android.graphics.Paint().apply {
-        color = android.graphics.Color.BLACK
-        isAntiAlias = true
-        textSize = 30f
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-    }
+    val receiptModel = ReceiptModel(
+        shopName = viewModel.shopName.value,
+        shopAddress = viewModel.shopAddress.value,
+        shopPhone = viewModel.shopPhone.value,
+        title = "TANDA TERIMA PRE-ORDER",
+        chipText = chipText,
+        chip = chip,
+        number = "PO-${order.id}",
+        dateText = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(order.createdAt)),
+        partyLabel = "Pelanggan",
+        partyName = order.customerName.ifBlank { "-" },
+        lines = receiptLines,
+        summary = summaryRows,
+        totalLabel = "Uang Muka (DP)",
+        totalValue = viewModel.formatCurrency(order.dp),
+        footerRows = footerRows,
+        footer = viewModel.shopFooter.value,
+        tracking = null
+    )
 
-    val sName = viewModel.shopName.value.uppercase()
-    val sAddress = viewModel.shopAddress.value
-    val sPhone = viewModel.shopPhone.value
-    val sFooter = viewModel.shopFooter.value
-    val dateStr = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(order.createdAt))
-    val dash = "--------------------------------------"
-
-    val labelColumnWidth = 225f
-    val valueStartX = margin + labelColumnWidth
-    val valueMaxWidth = contentWidth - labelColumnWidth
-
-    val shopNameLines = wrapReceiptLines(sName, titlePaint, contentWidth)
-    val shopAddressLines = wrapReceiptLines(sAddress, paint, contentWidth)
-    val shopPhoneLines = wrapReceiptLines("Telp/WA: $sPhone", paint, contentWidth)
-    val customerLines = wrapReceiptLines(order.customerName.ifBlank { "-" }, paint, valueMaxWidth)
-    val phoneLines = wrapReceiptLines(order.customerPhone.ifBlank { "-" }, paint, valueMaxWidth)
-    val itemLines = wrapReceiptLines(order.itemName.ifBlank { "-" }, boldPaint, contentWidth)
-    val statusLines = wrapReceiptLines(order.status.ifBlank { "-" }, paint, valueMaxWidth)
-    val noteLines = wrapReceiptLines(order.notes.ifBlank { "-" }, paint, contentWidth)
-    val footerLines = wrapReceiptLines(sFooter, paint, contentWidth)
-
-    val detailRowCount = 1 + customerLines.size + phoneLines.size + 1 + 1 + statusLines.size + 1
-    val headerLinesHeight = (shopNameLines.size * 40f) + (shopAddressLines.size * 35f) + (shopPhoneLines.size * 35f)
-    val calculatedHeight = (
-        60f +
-        headerLinesHeight +
-        10f + 40f + // dash
-        45f +       // title
-        40f +       // dash
-        (detailRowCount * 35f) +
-        10f +
-        35f +       // "Nama Pesanan:"
-        (itemLines.size * 35f) +
-        15f +
-        40f +       // dash
-        35f +       // "Catatan:"
-        (noteLines.size * 35f) +
-        15f +
-        40f +       // dash
-        (footerLines.size * 35f) +
-        50f         // bottom padding
-    ).toInt().coerceAtLeast(650)
-
-    val bitmap = Bitmap.createBitmap(width, calculatedHeight, Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bitmap)
-    canvas.drawColor(android.graphics.Color.WHITE)
-
-    var y = 60f
-
-    fun drawCenteredLines(lines: List<String>, linePaint: android.graphics.Paint, step: Float) {
-        lines.forEach { line ->
-            canvas.drawText(line, (width - linePaint.measureText(line)) / 2f, y, linePaint)
-            y += step
-        }
-    }
-
-    fun drawLabeledLines(label: String, valueLines: List<String>) {
-        canvas.drawText(label, margin, y, paint)
-        valueLines.forEachIndexed { idx, line ->
-            canvas.drawText(line, valueStartX, y, paint)
-            y += 35f
-            if (idx < valueLines.lastIndex && y > calculatedHeight - 20f) return@forEachIndexed
-        }
-    }
-
-    drawCenteredLines(shopNameLines, titlePaint, 40f)
-    drawCenteredLines(shopAddressLines, paint, 35f)
-    drawCenteredLines(shopPhoneLines, paint, 35f)
-    y += 10f
-
-    canvas.drawText(dash, (width - paint.measureText(dash)) / 2f, y, paint)
-    y += 40f
-
-    val receiptTitle = "TANDA TERIMA PRE-ORDER"
-    canvas.drawText(receiptTitle, (width - boldPaint.measureText(receiptTitle)) / 2f, y, boldPaint)
-    y += 45f
-
-    canvas.drawText(dash, (width - paint.measureText(dash)) / 2f, y, paint)
-    y += 40f
-
-    drawLabeledLines("No:", listOf("PO-${order.id}"))
-    drawLabeledLines("Nama Pelanggan:", customerLines)
-    drawLabeledLines("No WhatsApp:", phoneLines)
-
-    canvas.drawText("Nama Pesanan:", margin, y, paint)
-    y += 35f
-    itemLines.forEach { line ->
-        canvas.drawText(line, margin, y, boldPaint)
-        y += 35f
-    }
-    y += 5f
-
-    drawLabeledLines("Jumlah:", listOf("${order.qty} pcs"))
-    drawLabeledLines("Uang Muka (DP):", listOf(viewModel.formatCurrency(order.dp)))
-    drawLabeledLines("Status:", statusLines)
-    drawLabeledLines("Tanggal:", listOf(dateStr))
-    y += 10f
-
-    canvas.drawText(dash, (width - paint.measureText(dash)) / 2f, y, paint)
-    y += 40f
-
-    canvas.drawText("Catatan:", margin, y, paint)
-    y += 35f
-    noteLines.forEach { line ->
-        canvas.drawText(line, margin, y, paint)
-        y += 35f
-    }
-    y += 15f
-
-    canvas.drawText(dash, (width - paint.measureText(dash)) / 2f, y, paint)
-    y += 40f
-
-    drawCenteredLines(footerLines, paint, 35f)
-
-    return bitmap
+    return renderReceiptBitmap(receiptModel)
 }
 
 fun sharePreOrderReceiptAsPng(context: Context, order: PreOrder, viewModel: ShoppingViewModel) {
