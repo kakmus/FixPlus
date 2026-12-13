@@ -3471,149 +3471,123 @@ fun generateRepairDigitalReceiptBitmap(
     viewModel: AppViewModel,
     warrantyDays: Int
 ): android.graphics.Bitmap {
+    val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+    val kasirName = viewModel.currentUser.value?.name ?: "System"
     val parsedParts = parseUsedParts(repair.usedPartsJson)
-    val partsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
-    val calculatedTotalPrice = repair.serviceFee + partsTotal
-    val baseTotal = if (mode == "tanda_terima") {
-        repair.estimatedCost ?: calculatedTotalPrice
-    } else {
-        calculatedTotalPrice
-    }
     val dp = repair.downPayment ?: 0.0
-    val finalTotal = (baseTotal - dp).coerceAtLeast(0.0)
 
-    val title = if (mode == "tanda_terima") "TANDA TERIMA" else "NOTA SERVIS"
-    val (chip, chipText) = when {
-        repair.status == RepairStatus.DIAMBIL || mode != "tanda_terima" -> Pair(ReceiptChip.LUNAS, "LUNAS")
-        dp > 0.0 -> Pair(ReceiptChip.DP, "DP")
-        else -> Pair(ReceiptChip.INFO, repair.status.label.uppercase())
-    }
-
-    val deviceSub = listOfNotNull(
-        repair.deviceModel.takeIf { it.isNotBlank() },
-        repair.damageDescription.takeIf { it.isNotBlank() }
-    ).joinToString(" • ")
-
-    val receiptLines = mutableListOf<ReceiptLine>()
-    if (repair.serviceFee > 0.0 || mode != "tanda_terima" || parsedParts.isEmpty()) {
-        val serviceAmount = when {
-            repair.serviceFee > 0.0 || mode != "tanda_terima" -> viewModel.formatCurrency(repair.serviceFee)
-            (repair.estimatedCost ?: 0.0) > 0.0 -> viewModel.formatCurrency(repair.estimatedCost ?: 0.0)
-            else -> ""
-        }
-        val serviceTitle = if (repair.serviceFee > 0.0 || mode != "tanda_terima") {
-            "Jasa Servis"
-        } else {
-            "Estimasi Biaya Servis"
-        }
-        receiptLines.add(
-            ReceiptLine(
-                name = serviceTitle,
-                sub = deviceSub,
-                amount = serviceAmount
-            )
-        )
-    }
-    parsedParts.forEach { part ->
-        val pName = cleanPartName(part.optString("name", "Sparepart"))
-        val pQty = part.optInt("qty", 1)
-        val pPrice = part.optDouble("sellPrice", 0.0)
-        receiptLines.add(
-            ReceiptLine(
-                name = pName,
-                sub = "$pQty x ${viewModel.formatCurrency(pPrice)}",
-                amount = viewModel.formatCurrency(pPrice * pQty)
-            )
-        )
-    }
-
-    val summaryRows = mutableListOf<ReceiptRow>()
-    if (mode == "tanda_terima") {
-        summaryRows.add(ReceiptRow("Estimasi Biaya", viewModel.formatCurrency(baseTotal)))
-    } else {
-        summaryRows.add(ReceiptRow("Subtotal", viewModel.formatCurrency(baseTotal)))
-    }
-    if (dp > 0.0) {
-        summaryRows.add(ReceiptRow("Uang Muka (DP)", "- ${viewModel.formatCurrency(dp)}"))
-    }
-
-    val totalLabel = if (mode == "tanda_terima") "Sisa Bayar" else "Total Pelunasan"
-    val totalValue = viewModel.formatCurrency(finalTotal)
-
-    val warrantyText = if (warrantyDays == 0) {
-        "Tanpa Garansi."
-    } else {
-        "Garansi servis berlaku selama $warrantyDays hari."
-    }
-    val footerRows = mutableListOf(
-        ReceiptRow("Garansi", warrantyText)
-    )
-    if (repair.notes.isNotBlank()) {
-        val words = repair.notes.trim().split(Regex("\\s+"))
-        var current = StringBuilder()
-        val wrapped = mutableListOf<String>()
-        words.forEach { w ->
-            if (current.isEmpty()) {
-                if (w.length <= 34) {
-                    current.append(w)
-                } else {
-                    w.chunked(34).forEach { wrapped.add(it) }
-                }
-            } else if (current.length + 1 + w.length <= 34) {
-                current.append(" ").append(w)
-            } else {
-                wrapped.add(current.toString())
-                current = StringBuilder()
-                if (w.length <= 34) {
-                    current.append(w)
-                } else {
-                    w.chunked(34).forEach { wrapped.add(it) }
-                }
-            }
-        }
-        if (current.isNotEmpty()) wrapped.add(current.toString())
-        wrapped.forEachIndexed { idx, line ->
-            footerRows.add(ReceiptRow(if (idx == 0) "Catatan" else "", line))
-        }
-    }
-
-    val trackingLink = viewModel.resolveTrackingLink(repair)
-    val qr = if (trackingLink.isOnlineUrl) viewModel.generateTrackingQrBitmap(repair, 440) else null
-    val hint = if (trackingLink.isOnlineUrl) {
-        "Scan QR untuk pantau progres online"
-    } else {
-        "Tunjukkan kode ini saat mengambil HP"
-    }
-    val links = trackingLink.displayLinkItems().map { it.second }.take(2)
+    val link = viewModel.resolveTrackingLink(repair)
     val tracking = ReceiptTracking(
-        qr = qr,
-        hint = hint,
-        links = links,
+        qr = if (link.isOnlineUrl) viewModel.generateTrackingQrBitmap(repair, 440) else null,
+        hint = if (link.isOnlineUrl) "Scan QR untuk pantau progres online" else "Tunjukkan kode ini saat mengambil HP",
+        links = link.displayLinkItems().map { it.second }.take(2),
         ticketCode = repair.serviceId
     )
 
-    val dateMillis = if (mode == "tanda_terima") repair.createdAt else repair.updatedAt
-    val dateText = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(dateMillis))
+    val model = if (mode == "tanda_terima") {
+        val estCost = repair.estimatedCost ?: 0.0
+        val balance = (estCost - dp).coerceAtLeast(0.0)
+        val summaryRows = mutableListOf(
+            ReceiptRow("Telp/WA", repair.customerPhone.ifBlank { "-" })
+        )
+        if (repair.serialOrImei.isNotBlank()) {
+            summaryRows.add(ReceiptRow("S/N / IMEI", repair.serialOrImei))
+        }
+        if (dp > 0.0) {
+            summaryRows.add(ReceiptRow("Uang Muka (DP)", viewModel.formatCurrency(dp)))
+        }
+        summaryRows.add(ReceiptRow("Sisa Bayar", viewModel.formatCurrency(balance), bold = true))
 
-    val model = ReceiptModel(
-        shopName = viewModel.shopName.value,
-        shopAddress = viewModel.shopAddress.value,
-        shopPhone = viewModel.shopPhone.value,
-        title = title,
-        chipText = chipText,
-        chip = chip,
-        number = repair.serviceId,
-        dateText = dateText,
-        partyLabel = "Pelanggan",
-        partyName = repair.customerName.ifBlank { "-" },
-        lines = receiptLines,
-        summary = summaryRows,
-        totalLabel = totalLabel,
-        totalValue = totalValue,
-        footerRows = footerRows,
-        footer = viewModel.shopFooter.value,
-        tracking = tracking
-    )
+        ReceiptModel(
+            shopName = viewModel.shopName.value,
+            shopAddress = viewModel.shopAddress.value,
+            shopPhone = viewModel.shopPhone.value,
+            title = "TANDA TERIMA SERVIS",
+            chipText = "DITERIMA",
+            chip = ReceiptChip.INFO,
+            number = repair.serviceId,
+            dateText = dateFormat.format(Date(repair.createdAt)),
+            partyLabel = "Pelanggan",
+            partyName = repair.customerName.ifBlank { "-" },
+            lines = listOf(
+                ReceiptLine(
+                    name = repair.deviceModel.ifBlank { "-" },
+                    sub = "Keluhan: ${repair.damageDescription}",
+                    amount = viewModel.formatCurrency(estCost)
+                )
+            ),
+            summary = summaryRows,
+            totalLabel = "Estimasi biaya",
+            totalValue = viewModel.formatCurrency(estCost),
+            footerRows = listOf(
+                ReceiptRow("Kode Tiket", repair.serviceId),
+                ReceiptRow("Penerima", kasirName)
+            ),
+            footer = "Harap bawa tanda terima ini saat mengambil HP.",
+            tracking = tracking
+        )
+    } else {
+        val receiptLines = mutableListOf(
+            ReceiptLine(
+                name = "Jasa Servis",
+                amount = viewModel.formatCurrency(repair.serviceFee)
+            )
+        )
+        parsedParts.forEach { part ->
+            val pName = cleanPartName(part.optString("name", "Sparepart"))
+            val pQty = part.optInt("qty", 1)
+            val pPrice = part.optDouble("sellPrice", 0.0)
+            receiptLines.add(
+                ReceiptLine(
+                    name = pName,
+                    sub = "$pQty x ${viewModel.formatCurrency(pPrice)}",
+                    amount = viewModel.formatCurrency(pPrice * pQty)
+                )
+            )
+        }
+
+        val calculatedTotalPrice = repair.serviceFee + parsedParts.sumOf {
+            it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1)
+        }
+        val totalPayment = (calculatedTotalPrice - dp).coerceAtLeast(0.0)
+
+        val summaryRows = mutableListOf(
+            ReceiptRow("Subtotal", viewModel.formatCurrency(calculatedTotalPrice))
+        )
+        if (dp > 0.0) {
+            summaryRows.add(ReceiptRow("Uang Muka (DP)", "- " + viewModel.formatCurrency(dp)))
+        }
+
+        val footerRows = mutableListOf(
+            ReceiptRow("Model HP", repair.deviceModel.ifBlank { "-" })
+        )
+        if (repair.serialOrImei.isNotBlank()) {
+            footerRows.add(ReceiptRow("S/N / IMEI", repair.serialOrImei))
+        }
+        footerRows.add(ReceiptRow("Tgl Masuk", dateFormat.format(Date(repair.createdAt))))
+        footerRows.add(ReceiptRow("Garansi", if (warrantyDays == 0) "Tanpa Garansi" else "$warrantyDays hari"))
+        footerRows.add(ReceiptRow("Kasir", kasirName))
+
+        ReceiptModel(
+            shopName = viewModel.shopName.value,
+            shopAddress = viewModel.shopAddress.value,
+            shopPhone = viewModel.shopPhone.value,
+            title = "NOTA PELUNASAN SERVIS",
+            chipText = "LUNAS",
+            chip = ReceiptChip.LUNAS,
+            number = repair.serviceId,
+            dateText = dateFormat.format(Date(repair.updatedAt)),
+            partyLabel = "Pelanggan",
+            partyName = repair.customerName.ifBlank { "-" },
+            lines = receiptLines,
+            summary = summaryRows,
+            totalLabel = "Total Bayar",
+            totalValue = viewModel.formatCurrency(totalPayment),
+            footerRows = footerRows,
+            footer = viewModel.shopFooter.value,
+            tracking = tracking
+        )
+    }
 
     return renderReceiptBitmap(model)
 }
