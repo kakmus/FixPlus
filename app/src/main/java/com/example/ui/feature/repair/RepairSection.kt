@@ -739,578 +739,574 @@ fun RepairSection(
                             }
                         }
 
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             // Section 1: Data Pelanggan
-                            item {
-                                FormSectionCard(
-                                    title = "Data Pelanggan",
-                                    icon = Icons.Default.Person,
-                                    collapsible = false
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Pilih / Cari Pelanggan (Opsional)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                                        
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            OutlinedTextField(
-                                                value = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) "Umum (Tanpa Data Pelanggan)" else customerSearchQuery,
-                                                onValueChange = { },
-                                                readOnly = true,
-                                                placeholder = { Text("Umum (Tanpa Data Pelanggan)") },
-                                                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                                                trailingIcon = {
-                                                    if (inputCustomerId > 0 || customerSearchQuery.isNotBlank()) {
-                                                        IconButton(
-                                                            onClick = {
-                                                                inputCustomerId = 0
-                                                                customerSearchQuery = ""
-                                                                isNewCustomer = false
-                                                                newCustomerPhone = ""
-                                                            },
-                                                            modifier = Modifier.testTag("clear_customer_btn")
-                                                        ) {
-                                                            Icon(Icons.Default.Clear, contentDescription = "Jadikan Pelanggan Umum")
-                                                        }
+                            FormSectionCard(
+                                title = "Data Pelanggan",
+                                icon = Icons.Default.Person,
+                                collapsible = false
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Pilih / Cari Pelanggan (Opsional)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                    
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) "Umum (Tanpa Data Pelanggan)" else customerSearchQuery,
+                                            onValueChange = { },
+                                            readOnly = true,
+                                            placeholder = { Text("Umum (Tanpa Data Pelanggan)") },
+                                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                            trailingIcon = {
+                                                if (inputCustomerId > 0 || customerSearchQuery.isNotBlank()) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            inputCustomerId = 0
+                                                            customerSearchQuery = ""
+                                                            isNewCustomer = false
+                                                            newCustomerPhone = ""
+                                                        },
+                                                        modifier = Modifier.testTag("clear_customer_btn")
+                                                    ) {
+                                                        Icon(Icons.Default.Clear, contentDescription = "Jadikan Pelanggan Umum")
                                                     }
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RadiusMedium,
-                                                textStyle = LocalTextStyle.current.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                                                )
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RadiusMedium,
+                                            textStyle = LocalTextStyle.current.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (inputCustomerId <= 0 && customerSearchQuery.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                                             )
-                                            
-                                            BentoButton(
-                                                onClick = { showCustomerSelectDialog = true },
-                                                text = "Pilih/Cari",
-                                                modifier = Modifier.testTag("choose_customer_btn")
-                                            )
-                                        }
+                                        )
                                         
-                                        if (inputCustomerId > 0) {
-                                            val matched = customers.find { it.id == inputCustomerId }
-                                            if (matched != null) {
-                                                Text(
-                                                    text = if (matched.phone.isNotBlank()) {
-                                                        "Pelanggan Terdaftar: ${matched.phone}"
-                                                    } else {
-                                                        "Pelanggan Terdaftar (Tanpa No. HP)"
-                                                    },
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                                                )
-                                            }
-                                        } else {
+                                        BentoButton(
+                                            onClick = { showCustomerSelectDialog = true },
+                                            text = "Pilih/Cari",
+                                            modifier = Modifier.testTag("choose_customer_btn")
+                                        )
+                                    }
+                                    
+                                    if (inputCustomerId > 0) {
+                                        val matched = customers.find { it.id == inputCustomerId }
+                                        if (matched != null) {
                                             Text(
-                                                text = "Transaksi ini akan dicatat sebagai pelanggan Umum.",
+                                                text = if (matched.phone.isNotBlank()) {
+                                                    "Pelanggan Terdaftar: ${matched.phone}"
+                                                } else {
+                                                    "Pelanggan Terdaftar (Tanpa No. HP)"
+                                                },
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                                             )
                                         }
+                                    } else {
+                                        Text(
+                                            text = "Transaksi ini akan dicatat sebagai pelanggan Umum.",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                        )
                                     }
                                 }
                             }
 
                             // Section 2: Data Perangkat
-                            item {
-                                FormSectionCard(
-                                    title = "Data Perangkat",
-                                    icon = Icons.Default.Build,
-                                    collapsible = false
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        // Device Model
-                                        OutlinedTextField(
-                                            value = inputDeviceModel,
-                                            onValueChange = { inputDeviceModel = it },
-                                            label = { Text("Model HP (Contoh: iPhone 11 Pro)") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RadiusMedium
-                                        )
-                                        
-                                        val filteredDevices = remember(inputDeviceModel, repairs) {
-                                            val suggestions = repairs.map { it.deviceModel }.distinct().filter { it.isNotBlank() }
-                                            val finalSuggestions = if (suggestions.isEmpty()) {
-                                                listOf(
-                                                    "iPhone 11", "iPhone 12", "iPhone 13", "iPhone 14 Pro", "iPhone 15 Pro",
-                                                    "Samsung Galaxy S22", "Samsung Galaxy S23", "Samsung Galaxy A54",
-                                                    "Oppo Reno 8", "Oppo Reno 10", "Oppo A57", "Oppo A17",
-                                                    "Xiaomi Redmi Note 12", "Xiaomi Redmi Note 11", "Xiaomi Poco X5",
-                                                    "Vivo Y22", "Vivo Y35", "Vivo V27", "Infinix Hot 30"
-                                                )
-                                            } else suggestions
-                                            if (inputDeviceModel.isNotEmpty()) {
-                                                finalSuggestions.filter { 
-                                                    it.contains(inputDeviceModel, ignoreCase = true) && 
-                                                    !it.equals(inputDeviceModel, ignoreCase = true)
-                                                }.take(5)
-                                            } else {
-                                                finalSuggestions.take(4)
-                                            }
+                            FormSectionCard(
+                                title = "Data Perangkat",
+                                icon = Icons.Default.Build,
+                                collapsible = false
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    // Device Model
+                                    OutlinedTextField(
+                                        value = inputDeviceModel,
+                                        onValueChange = { inputDeviceModel = it },
+                                        label = { Text("Model HP (Contoh: iPhone 11 Pro)") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RadiusMedium
+                                    )
+                                    
+                                    val filteredDevices = remember(inputDeviceModel, repairs) {
+                                        val suggestions = repairs.map { it.deviceModel }.distinct().filter { it.isNotBlank() }
+                                        val finalSuggestions = if (suggestions.isEmpty()) {
+                                            listOf(
+                                                "iPhone 11", "iPhone 12", "iPhone 13", "iPhone 14 Pro", "iPhone 15 Pro",
+                                                "Samsung Galaxy S22", "Samsung Galaxy S23", "Samsung Galaxy A54",
+                                                "Oppo Reno 8", "Oppo Reno 10", "Oppo A57", "Oppo A17",
+                                                "Xiaomi Redmi Note 12", "Xiaomi Redmi Note 11", "Xiaomi Poco X5",
+                                                "Vivo Y22", "Vivo Y35", "Vivo V27", "Infinix Hot 30"
+                                            )
+                                        } else suggestions
+                                        if (inputDeviceModel.isNotEmpty()) {
+                                            finalSuggestions.filter { 
+                                                it.contains(inputDeviceModel, ignoreCase = true) && 
+                                                !it.equals(inputDeviceModel, ignoreCase = true)
+                                            }.take(5)
+                                        } else {
+                                            finalSuggestions.take(4)
                                         }
-                                        
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState())
-                                                .padding(vertical = 4.dp)
-                                        ) {
-                                            filteredDevices.forEach { dev ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RadiusSmall)
-                                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RadiusSmall)
-                                                        .clickable { inputDeviceModel = dev }
-                                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                                ) {
-                                                    Text(dev, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                }
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(4.dp))
-
-                                        // Damage Description
-                                        OutlinedTextField(
-                                            value = inputDamage,
-                                            onValueChange = { inputDamage = it },
-                                            label = { Text("Deskripsi Kerusakan") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            maxLines = 3,
-                                            shape = RadiusMedium
-                                        )
-                                        
-                                        val filteredDamages = remember(inputDamage, repairs) {
-                                            val suggestions = repairs.map { it.damageDescription }.distinct().filter { it.isNotBlank() }
-                                            val finalSuggestions = if (suggestions.isEmpty()) {
-                                                listOf(
-                                                    "Layar Pecah / LCD Blank",
-                                                    "Baterai Drop / Kembung",
-                                                    "Konektor Charger Rusak",
-                                                    "Mati Total (Matot)",
-                                                    "Kena Air / Korosi",
-                                                    "Kamera Blur / Mati",
-                                                    "Speaker Sember / Mati",
-                                                    "Mic Tidak Berfungsi",
-                                                    "Tombol Power Keras",
-                                                    "Stuck Logo / Bootloop"
-                                                )
-                                            } else suggestions
-                                            if (inputDamage.isNotEmpty()) {
-                                                finalSuggestions.filter { 
-                                                    it.contains(inputDamage, ignoreCase = true) && 
-                                                    !it.equals(inputDamage, ignoreCase = true)
-                                                }.take(5)
-                                            } else {
-                                                finalSuggestions.take(4)
-                                            }
-                                        }
-                                        
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState())
-                                                .padding(vertical = 4.dp)
-                                        ) {
-                                            filteredDamages.forEach { dmg ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RadiusSmall)
-                                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RadiusSmall)
-                                                        .clickable { inputDamage = dmg }
-                                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                                ) {
-                                                    Text(dmg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                }
+                                    }
+                                    
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        filteredDevices.forEach { dev ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RadiusSmall)
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RadiusSmall)
+                                                    .clickable { inputDeviceModel = dev }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(dev, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
 
-                                    // Pilihan Teknisi / Dikerjakan oleh
-                                    var showWorkerDropdown by remember { mutableStateOf(false) }
-                                    val workerSuggestions = remember(technicians, appUsers) {
-                                        val seen = linkedMapOf<String, Pair<Int?, String>>()
-                                        technicians.forEach { t ->
-                                            val clean = t.name.trim()
-                                            if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), t.id to clean)
+                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    // Damage Description
+                                    OutlinedTextField(
+                                        value = inputDamage,
+                                        onValueChange = { inputDamage = it },
+                                        label = { Text("Deskripsi Kerusakan") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        maxLines = 3,
+                                        shape = RadiusMedium
+                                    )
+                                    
+                                    val filteredDamages = remember(inputDamage, repairs) {
+                                        val suggestions = repairs.map { it.damageDescription }.distinct().filter { it.isNotBlank() }
+                                        val finalSuggestions = if (suggestions.isEmpty()) {
+                                            listOf(
+                                                "Layar Pecah / LCD Blank",
+                                                "Baterai Drop / Kembung",
+                                                "Konektor Charger Rusak",
+                                                "Mati Total (Matot)",
+                                                "Kena Air / Korosi",
+                                                "Kamera Blur / Mati",
+                                                "Speaker Sember / Mati",
+                                                "Mic Tidak Berfungsi",
+                                                "Tombol Power Keras",
+                                                "Stuck Logo / Bootloop"
+                                            )
+                                        } else suggestions
+                                        if (inputDamage.isNotEmpty()) {
+                                            finalSuggestions.filter { 
+                                                it.contains(inputDamage, ignoreCase = true) && 
+                                                !it.equals(inputDamage, ignoreCase = true)
+                                            }.take(5)
+                                        } else {
+                                            finalSuggestions.take(4)
                                         }
-                                        appUsers.filter { it.isActive }.forEach { u ->
-                                            val clean = u.name.trim()
-                                            if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), null to clean)
-                                        }
-                                        seen.values.toList()
                                     }
-                                    Box(modifier = Modifier.fillMaxWidth()) {
-                                        OutlinedTextField(
-                                            value = inputTechnicianName,
-                                            onValueChange = { typed ->
-                                                inputTechnicianName = typed
-                                                inputTechnicianId = technicians.firstOrNull {
-                                                    it.name.equals(typed.trim(), ignoreCase = true)
-                                                }?.id
-                                            },
-                                            label = { Text("Dikerjakan oleh (Opsional)") },
-                                            placeholder = { Text("Pilih atau ketik nama teknisi") },
-                                            leadingIcon = { Icon(Icons.Default.Engineering, contentDescription = null) },
-                                            trailingIcon = {
-                                                if (workerSuggestions.isNotEmpty() || inputTechnicianName.isNotEmpty()) {
-                                                    IconButton(
-                                                        onClick = { showWorkerDropdown = !showWorkerDropdown },
-                                                        modifier = Modifier.testTag("btn_form_pick_worker")
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.ArrowDropDown,
-                                                            contentDescription = "Pilih pengerja servis"
-                                                        )
-                                                    }
+                                    
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        filteredDamages.forEach { dmg ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RadiusSmall)
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RadiusSmall)
+                                                    .clickable { inputDamage = dmg }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(dmg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Pilihan Teknisi / Dikerjakan oleh
+                                var showWorkerDropdown by remember { mutableStateOf(false) }
+                                val workerSuggestions = remember(technicians, appUsers) {
+                                    val seen = linkedMapOf<String, Pair<Int?, String>>()
+                                    technicians.forEach { t ->
+                                        val clean = t.name.trim()
+                                        if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), t.id to clean)
+                                    }
+                                    appUsers.filter { it.isActive }.forEach { u ->
+                                        val clean = u.name.trim()
+                                        if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), null to clean)
+                                    }
+                                    seen.values.toList()
+                                }
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedTextField(
+                                        value = inputTechnicianName,
+                                        onValueChange = { typed ->
+                                            inputTechnicianName = typed
+                                            inputTechnicianId = technicians.firstOrNull {
+                                                it.name.equals(typed.trim(), ignoreCase = true)
+                                            }?.id
+                                        },
+                                        label = { Text("Dikerjakan oleh (Opsional)") },
+                                        placeholder = { Text("Pilih atau ketik nama teknisi") },
+                                        leadingIcon = { Icon(Icons.Default.Engineering, contentDescription = null) },
+                                        trailingIcon = {
+                                            if (workerSuggestions.isNotEmpty() || inputTechnicianName.isNotEmpty()) {
+                                                IconButton(
+                                                    onClick = { showWorkerDropdown = !showWorkerDropdown },
+                                                    modifier = Modifier.testTag("btn_form_pick_worker")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.ArrowDropDown,
+                                                        contentDescription = "Pilih pengerja servis"
+                                                    )
                                                 }
-                                            },
-                                            singleLine = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("input_repair_worker"),
-                                            shape = RadiusMedium
-                                        )
-                                        DropdownMenu(
-                                            expanded = showWorkerDropdown,
-                                            onDismissRequest = { showWorkerDropdown = false }
-                                        ) {
-                                            if (inputTechnicianName.isNotEmpty()) {
-                                                DropdownMenuItem(
-                                                    text = { Text("Kosongkan (Belum ditentukan)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                                    onClick = {
-                                                        inputTechnicianId = null
-                                                        inputTechnicianName = ""
-                                                        showWorkerDropdown = false
-                                                    }
-                                                )
                                             }
-                                            workerSuggestions.forEach { (techId, workerName) ->
-                                                DropdownMenuItem(
-                                                    text = { Text(workerName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                                    onClick = {
-                                                        inputTechnicianId = techId
-                                                        inputTechnicianName = workerName
-                                                        showWorkerDropdown = false
-                                                    }
-                                                )
-                                            }
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("input_repair_worker"),
+                                        shape = RadiusMedium
+                                    )
+                                    DropdownMenu(
+                                        expanded = showWorkerDropdown,
+                                        onDismissRequest = { showWorkerDropdown = false }
+                                    ) {
+                                        if (inputTechnicianName.isNotEmpty()) {
+                                            DropdownMenuItem(
+                                                text = { Text("Kosongkan (Belum ditentukan)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                                onClick = {
+                                                    inputTechnicianId = null
+                                                    inputTechnicianName = ""
+                                                    showWorkerDropdown = false
+                                                }
+                                            )
+                                        }
+                                        workerSuggestions.forEach { (techId, workerName) ->
+                                            DropdownMenuItem(
+                                                text = { Text(workerName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                                onClick = {
+                                                    inputTechnicianId = techId
+                                                    inputTechnicianName = workerName
+                                                    showWorkerDropdown = false
+                                                }
+                                            )
                                         }
                                     }
                                 }
                             }
 
                             // Section 3: Biaya & Sparepart
-                            item {
-                                FormSectionCard(
-                                    title = "Biaya & Sparepart",
-                                    icon = Icons.Default.Calculate,
-                                    collapsible = false
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        // Estimasi Biaya Total (only shown when NOT Quick Service)
-                                        if (!isQuickService) {
-                                            OutlinedTextField(
-                                                value = inputEstimatedCost,
-                                                onValueChange = { inputEstimatedCost = it },
-                                                label = { Text("Estimasi Biaya Total (Rp)") },
-                                                leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RadiusMedium
-                                            )
-                                        }
-
-                                        // Biaya Jasa Servis
+                            FormSectionCard(
+                                title = "Biaya & Sparepart",
+                                icon = Icons.Default.Calculate,
+                                collapsible = false
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    // Estimasi Biaya Total (only shown when NOT Quick Service)
+                                    if (!isQuickService) {
                                         OutlinedTextField(
-                                            value = inputServiceFee,
-                                            onValueChange = { inputServiceFee = it },
-                                            label = { Text("Biaya Jasa Servis (Rp)") },
-                                            leadingIcon = { Icon(Icons.Default.Build, contentDescription = null) },
+                                            value = inputEstimatedCost,
+                                            onValueChange = { inputEstimatedCost = it },
+                                            label = { Text("Estimasi Biaya Total (Rp)") },
+                                            leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RadiusMedium
                                         )
+                                    }
 
-                                        // DP (only shown when NOT Quick Service)
-                                        if (!isQuickService) {
-                                            OutlinedTextField(
-                                                value = inputDownPayment,
-                                                onValueChange = { inputDownPayment = it },
-                                                label = { Text("DP / Down Payment jika ada (Rp)") },
-                                                leadingIcon = { Icon(Icons.Default.Star, contentDescription = null) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RadiusMedium
-                                            )
-                                        }
+                                    // Biaya Jasa Servis
+                                    OutlinedTextField(
+                                        value = inputServiceFee,
+                                        onValueChange = { inputServiceFee = it },
+                                        label = { Text("Biaya Jasa Servis (Rp)") },
+                                        leadingIcon = { Icon(Icons.Default.Build, contentDescription = null) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RadiusMedium
+                                    )
 
-                                        Divider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+                                    // DP (only shown when NOT Quick Service)
+                                    if (!isQuickService) {
+                                        OutlinedTextField(
+                                            value = inputDownPayment,
+                                            onValueChange = { inputDownPayment = it },
+                                            label = { Text("DP / Down Payment jika ada (Rp)") },
+                                            leadingIcon = { Icon(Icons.Default.Star, contentDescription = null) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RadiusMedium
+                                        )
+                                    }
 
-                                        // Spare parts checklist
-                                        Text("Sparepart Terpakai", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                                        
-                                        // Display currently selected parts
-                                        if (selectedPartsList.isEmpty() && selectedExternalPartsList.isEmpty()) {
-                                            Text("Belum ada sparepart yang ditambahkan.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 4.dp))
-                                        } else {
-                                            selectedPartsList.forEach { (part, qty) ->
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(vertical = 4.dp)
-                                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RadiusSmall)
-                                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                                        Text(part.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                        Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Divider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+
+                                    // Spare parts checklist
+                                    Text("Sparepart Terpakai", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                    
+                                    // Display currently selected parts
+                                    if (selectedPartsList.isEmpty() && selectedExternalPartsList.isEmpty()) {
+                                        Text("Belum ada sparepart yang ditambahkan.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 4.dp))
+                                    } else {
+                                        selectedPartsList.forEach { (part, qty) ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 4.dp)
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RadiusSmall)
+                                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                    Text(part.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text("Stok: ${part.stock} | ${viewModel.formatCurrency(part.sellPrice)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(onClick = {
+                                                        val idx = selectedPartsList.indexOfFirst { it.first.id == part.id }
+                                                        if (idx != -1) {
+                                                            val curQty = selectedPartsList[idx].second
+                                                            if (curQty > 1) {
+                                                                selectedPartsList[idx] = part to (curQty - 1)
+                                                            } else {
+                                                                selectedPartsList.removeAt(idx)
+                                                            }
+                                                        }
+                                                    }) {
+                                                        Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     }
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        IconButton(onClick = {
-                                                            val idx = selectedPartsList.indexOfFirst { it.first.id == part.id }
-                                                            if (idx != -1) {
-                                                                val curQty = selectedPartsList[idx].second
-                                                                if (curQty > 1) {
-                                                                    selectedPartsList[idx] = part to (curQty - 1)
-                                                                } else {
-                                                                    selectedPartsList.removeAt(idx)
-                                                                }
+                                                    Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
+                                                    IconButton(onClick = {
+                                                        val idx = selectedPartsList.indexOfFirst { it.first.id == part.id }
+                                                        if (idx != -1) {
+                                                            val curQty = selectedPartsList[idx].second
+                                                            if (curQty < part.stock) {
+                                                                selectedPartsList[idx] = part to (curQty + 1)
                                                             }
-                                                        }) {
-                                                            Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                                                         }
-                                                        Text("$qty", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
-                                                        IconButton(onClick = {
-                                                            val idx = selectedPartsList.indexOfFirst { it.first.id == part.id }
-                                                            if (idx != -1) {
-                                                                val curQty = selectedPartsList[idx].second
-                                                                if (curQty < part.stock) {
-                                                                    selectedPartsList[idx] = part to (curQty + 1)
-                                                                }
-                                                            }
-                                                        }) {
-                                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                        }
-                                                        IconButton(onClick = {
-                                                            selectedPartsList.removeAll { it.first.id == part.id }
-                                                        }) {
-                                                            Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                                                        }
+                                                    }) {
+                                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    }
+                                                    IconButton(onClick = {
+                                                        selectedPartsList.removeAll { it.first.id == part.id }
+                                                    }) {
+                                                        Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                                                     }
                                                 }
                                             }
+                                        }
 
-                                            selectedExternalPartsList.forEachIndexed { idx, extPart ->
-                                                ExternalPartRowCard(
-                                                    extPart = extPart,
-                                                    viewModel = viewModel,
-                                                    onEdit = {
-                                                        editingExternalPartIndex = idx
-                                                        showExternalPartDialog = true
-                                                    },
-                                                    onDecrement = {
-                                                        if (extPart.qty > 1) {
-                                                            selectedExternalPartsList[idx] = extPart.copy(qty = extPart.qty - 1)
-                                                        } else {
-                                                            selectedExternalPartsList.removeAt(idx)
-                                                        }
-                                                    },
-                                                    onIncrement = {
-                                                        selectedExternalPartsList[idx] = extPart.copy(qty = extPart.qty + 1)
-                                                    },
-                                                    onDelete = {
+                                        selectedExternalPartsList.forEachIndexed { idx, extPart ->
+                                            ExternalPartRowCard(
+                                                extPart = extPart,
+                                                viewModel = viewModel,
+                                                onEdit = {
+                                                    editingExternalPartIndex = idx
+                                                    showExternalPartDialog = true
+                                                },
+                                                onDecrement = {
+                                                    if (extPart.qty > 1) {
+                                                        selectedExternalPartsList[idx] = extPart.copy(qty = extPart.qty - 1)
+                                                    } else {
                                                         selectedExternalPartsList.removeAt(idx)
                                                     }
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-
-                                        Button(
-                                            onClick = { showSparePartSelectorDialog = true },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("add_part_from_list_btn"),
-                                            shape = RadiusMedium,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                },
+                                                onIncrement = {
+                                                    selectedExternalPartsList[idx] = extPart.copy(qty = extPart.qty + 1)
+                                                },
+                                                onDelete = {
+                                                    selectedExternalPartsList.removeAt(idx)
+                                                }
                                             )
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.List,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Text("Pilih Sparepart dari List (Kasir)", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
                                         }
+                                    }
 
-                                        OutlinedButton(
-                                            onClick = {
-                                                editingExternalPartIndex = null
-                                                showExternalPartDialog = true
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("add_external_part_btn"),
-                                            shape = RadiusMedium
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    Button(
+                                        onClick = { showSparePartSelectorDialog = true },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("add_part_from_list_btn"),
+                                        shape = RadiusMedium,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.AddShoppingCart,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Text("Tambah Sparepart dari Toko Lain", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
+                                            Icon(
+                                                imageVector = Icons.Default.List,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text("Pilih Sparepart dari List (Kasir)", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            editingExternalPartIndex = null
+                                            showExternalPartDialog = true
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("add_external_part_btn"),
+                                        shape = RadiusMedium
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AddShoppingCart,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text("Tambah Sparepart dari Toko Lain", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
                             }
 
                             // Section 4: Info Tambahan (collapsible, initiallyExpanded = false)
-                            item {
-                                FormSectionCard(
-                                    title = "Info Tambahan",
-                                    icon = Icons.Default.Info,
-                                    collapsible = true,
-                                    initiallyExpanded = false
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        // Status Selector (only if editing existing)
-                                        if (editRepairId != 0) {
-                                            Text("Status Perbaikan", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                                            var expandedStatus by remember { mutableStateOf(false) }
-                                            Box {
-                                                BentoButton(
-                                                    onClick = { expandedStatus = true },
-                                                    text = inputStatus.label,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                DropdownMenu(expanded = expandedStatus, onDismissRequest = { expandedStatus = false }) {
-                                                    statuses.forEach { s ->
-                                                        DropdownMenuItem(
-                                                            text = { Text(s.label) },
-                                                            onClick = {
-                                                                val originalIdx = statuses.indexOf(originalStatus)
-                                                                val newIdx = statuses.indexOf(s)
-                                                                val isRollback = newIdx < originalIdx && originalIdx >= 0
-                                                                val adminLogged = viewModel.currentUser.value?.role == "Admin"
-                                                                
-                                                                if (isRollback && !adminLogged) {
-                                                                    pendingRollbackStatus = s
-                                                                    showRollbackAuthDialog = true
-                                                                } else {
-                                                                    inputStatus = s
-                                                                }
-                                                                expandedStatus = false
+                            FormSectionCard(
+                                title = "Info Tambahan",
+                                icon = Icons.Default.Info,
+                                collapsible = true,
+                                initiallyExpanded = false
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    // Status Selector (only if editing existing)
+                                    if (editRepairId != 0) {
+                                        Text("Status Perbaikan", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                        var expandedStatus by remember { mutableStateOf(false) }
+                                        Box {
+                                            BentoButton(
+                                                onClick = { expandedStatus = true },
+                                                text = inputStatus.label,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            DropdownMenu(expanded = expandedStatus, onDismissRequest = { expandedStatus = false }) {
+                                                statuses.forEach { s ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(s.label) },
+                                                        onClick = {
+                                                            val originalIdx = statuses.indexOf(originalStatus)
+                                                            val newIdx = statuses.indexOf(s)
+                                                            val isRollback = newIdx < originalIdx && originalIdx >= 0
+                                                            val adminLogged = viewModel.currentUser.value?.role == "Admin"
+                                                            
+                                                            if (isRollback && !adminLogged) {
+                                                                pendingRollbackStatus = s
+                                                                showRollbackAuthDialog = true
+                                                            } else {
+                                                                inputStatus = s
                                                             }
-                                                        )
-                                                    }
+                                                            expandedStatus = false
+                                                        }
+                                                    )
                                                 }
                                             }
                                         }
+                                    }
 
-                                        // Estimasi Tanggal & Jam Selesai (only shown when NOT Quick Service)
-                                        if (!isQuickService) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                OutlinedTextField(
-                                                    value = inputEstimatedCompletionTime,
-                                                    onValueChange = { inputEstimatedCompletionTime = it },
-                                                    label = { Text("Estimasi Tanggal & Jam Selesai") },
-                                                    leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
-                                                    placeholder = { Text("Contoh: Besok Jam 17:00 atau dd/MM/yyyy HH:mm") },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    shape = RadiusMedium,
-                                                    trailingIcon = {
-                                                        if (inputEstimatedCompletionTime.isNotEmpty()) {
-                                                            IconButton(onClick = { inputEstimatedCompletionTime = "" }) {
-                                                                Icon(Icons.Default.Clear, contentDescription = "Bersihkan")
-                                                            }
+                                    // Estimasi Tanggal & Jam Selesai (only shown when NOT Quick Service)
+                                    if (!isQuickService) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OutlinedTextField(
+                                                value = inputEstimatedCompletionTime,
+                                                onValueChange = { inputEstimatedCompletionTime = it },
+                                                label = { Text("Estimasi Tanggal & Jam Selesai") },
+                                                leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) },
+                                                placeholder = { Text("Contoh: Besok Jam 17:00 atau dd/MM/yyyy HH:mm") },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RadiusMedium,
+                                                trailingIcon = {
+                                                    if (inputEstimatedCompletionTime.isNotEmpty()) {
+                                                        IconButton(onClick = { inputEstimatedCompletionTime = "" }) {
+                                                            Icon(Icons.Default.Clear, contentDescription = "Bersihkan")
                                                         }
                                                     }
-                                                )
-                                                
-                                                // Preset chips for quick setup
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    val sdf = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID")) }
-                                                    
-                                                    // "+3 Jam" chip
-                                                    val threeHoursVal = remember {
-                                                        val c = Calendar.getInstance()
-                                                        c.add(Calendar.HOUR_OF_DAY, 3)
-                                                        sdf.format(c.time)
-                                                    }
-                                                    AssistChip(
-                                                        onClick = { inputEstimatedCompletionTime = "+3 Jam ($threeHoursVal)" },
-                                                        label = { Text("+3 Jam", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                                    )
-
-                                                    // "Besok Sore" chip
-                                                    val tomorrowVal = remember {
-                                                        val c = Calendar.getInstance()
-                                                        c.add(Calendar.DAY_OF_YEAR, 1)
-                                                        c.set(Calendar.HOUR_OF_DAY, 17)
-                                                        c.set(Calendar.MINUTE, 0)
-                                                        sdf.format(c.time)
-                                                    }
-                                                    AssistChip(
-                                                        onClick = { inputEstimatedCompletionTime = "Besok Sore ($tomorrowVal)" },
-                                                        label = { Text("Besok", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                                    )
-
-                                                    // "3 Hari" chip
-                                                    val threeDaysVal = remember {
-                                                        val c = Calendar.getInstance()
-                                                        c.add(Calendar.DAY_OF_YEAR, 3)
-                                                        c.set(Calendar.HOUR_OF_DAY, 17)
-                                                        c.set(Calendar.MINUTE, 0)
-                                                        sdf.format(c.time)
-                                                    }
-                                                    AssistChip(
-                                                        onClick = { inputEstimatedCompletionTime = "3 Hari ($threeDaysVal)" },
-                                                        label = { Text("3 Hari", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                                    )
                                                 }
+                                            )
+                                            
+                                            // Preset chips for quick setup
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                val sdf = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID")) }
+                                                
+                                                // "+3 Jam" chip
+                                                val threeHoursVal = remember {
+                                                    val c = Calendar.getInstance()
+                                                    c.add(Calendar.HOUR_OF_DAY, 3)
+                                                    sdf.format(c.time)
+                                                }
+                                                AssistChip(
+                                                    onClick = { inputEstimatedCompletionTime = "+3 Jam ($threeHoursVal)" },
+                                                    label = { Text("+3 Jam", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                                )
+
+                                                // "Besok Sore" chip
+                                                val tomorrowVal = remember {
+                                                    val c = Calendar.getInstance()
+                                                    c.add(Calendar.DAY_OF_YEAR, 1)
+                                                    c.set(Calendar.HOUR_OF_DAY, 17)
+                                                    c.set(Calendar.MINUTE, 0)
+                                                    sdf.format(c.time)
+                                                }
+                                                AssistChip(
+                                                    onClick = { inputEstimatedCompletionTime = "Besok Sore ($tomorrowVal)" },
+                                                    label = { Text("Besok", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                                )
+
+                                                // "3 Hari" chip
+                                                val threeDaysVal = remember {
+                                                    val c = Calendar.getInstance()
+                                                    c.add(Calendar.DAY_OF_YEAR, 3)
+                                                    c.set(Calendar.HOUR_OF_DAY, 17)
+                                                    c.set(Calendar.MINUTE, 0)
+                                                    sdf.format(c.time)
+                                                }
+                                                AssistChip(
+                                                    onClick = { inputEstimatedCompletionTime = "3 Hari ($threeDaysVal)" },
+                                                    label = { Text("3 Hari", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                                )
                                             }
                                         }
-
-                                        // Additional Notes
-                                        OutlinedTextField(
-                                            value = inputNotes,
-                                            onValueChange = { inputNotes = it },
-                                            label = { Text("Catatan Tambahan (Kondisi Fisik, dsb)") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RadiusMedium
-                                        )
                                     }
+
+                                    // Additional Notes
+                                    OutlinedTextField(
+                                        value = inputNotes,
+                                        onValueChange = { inputNotes = it },
+                                        label = { Text("Catatan Tambahan (Kondisi Fisik, dsb)") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RadiusMedium
+                                    )
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -2140,27 +2136,22 @@ fun RepairItemCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = repair.deviceModel,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Text(
-                            text = "· ${repair.damageDescription}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = repair.deviceModel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = repair.damageDescription,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Card(
