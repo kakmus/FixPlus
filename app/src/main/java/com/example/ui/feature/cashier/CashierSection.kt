@@ -2419,13 +2419,13 @@ fun CashierSection(
                             // Marked as itemType = "sparepart" so CheckoutUseCase does not double-count them in otherItemsTotal.
                             val parsedParts = parseUsedParts(pendingRepair.usedPartsJson)
                             parsedParts.forEach { partObj ->
-                                val isExt = partObj.optBoolean("isExternal", false) || partObj.optInt("partId", 0) <= 0
                                 val rawPartName = partObj.optString("name")
+                                val cleanPartName = rawPartName
+                                    .removePrefix("Sparepart Toko Lain:")
+                                    .removeSuffix(" (Toko Lain)")
+                                    .trim()
                                 val pObj = JSONObject()
-                                pObj.put(
-                                    "name",
-                                    if (isExt) "Sparepart Toko Lain: ${rawPartName.removeSuffix(" (Toko Lain)").trim()}" else "Sparepart: $rawPartName"
-                                )
+                                pObj.put("name", "Sparepart: $cleanPartName")
                                 pObj.put("qty", partObj.optInt("qty", 1))
                                 pObj.put("price", partObj.optDouble("sellPrice", 0.0))
                                 val pCost = partObj.optDouble("costPrice", 0.0)
@@ -2436,8 +2436,9 @@ fun CashierSection(
                             
                             // 3. External Spareparts newly added in Kasir
                             externalParts.forEach { extPart ->
+                                val cleanExtName = extPart.name.removeSuffix(" (Toko Lain)").trim()
                                 val pObj = JSONObject()
-                                pObj.put("name", "Sparepart Toko Lain: ${extPart.name}")
+                                pObj.put("name", "Sparepart: $cleanExtName")
                                 pObj.put("qty", extPart.qty)
                                 pObj.put("price", extPart.sellPrice)
                                 pObj.put("costPrice", extPart.costPrice)

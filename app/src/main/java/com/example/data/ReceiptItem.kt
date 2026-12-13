@@ -12,7 +12,12 @@ fun parseReceiptItems(jsonStr: String): List<ReceiptItem> {
         for (i in 0 until arr.length()) {
             val item = arr.getJSONObject(i)
             val sellPrice = item.getDouble("price")
-            val name = item.getString("name")
+            val rawName = item.getString("name")
+            val name = if (rawName.startsWith("Sparepart Toko Lain:")) {
+                "Sparepart: ${rawName.removePrefix("Sparepart Toko Lain:").removeSuffix(" (Toko Lain)").trim()}"
+            } else {
+                rawName.removeSuffix(" (Toko Lain)").trim()
+            }
             val itemType = item.optString("itemType", "")
             val fallbackCost = 0.0
             list.add(
