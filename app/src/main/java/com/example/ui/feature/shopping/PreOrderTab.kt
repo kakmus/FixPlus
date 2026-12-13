@@ -380,18 +380,38 @@ fun PreOrderTab(
                             }
                         }
                         
-                        // Share WA Button
-                        Button(
-                            onClick = {
-                                sharePreOrderReceiptText(context, order, viewModel)
-                                selectedPreOrderDetail = null
-                            },
-                            shape = RadiusSmall,
-                            modifier = Modifier.fillMaxWidth().testTag("detail_share_preorder_btn")
+                        // Share Pre-Order Receipt Buttons
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Struk WA")
+                            Button(
+                                onClick = {
+                                    sharePreOrderReceiptAsPng(context, order, viewModel)
+                                    selectedPreOrderDetail = null
+                                },
+                                shape = RadiusSmall,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("detail_share_preorder_btn")
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Bagikan Struk", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    sharePreOrderReceiptText(context, order, viewModel)
+                                    selectedPreOrderDetail = null
+                                },
+                                shape = RadiusSmall,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("detail_share_preorder_text_btn")
+                            ) {
+                                Text("Teks", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                         
                         // Close / Dismiss Button

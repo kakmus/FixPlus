@@ -17,7 +17,10 @@ import java.util.Locale
 import java.util.Date
 import androidx.activity.compose.BackHandler
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -352,6 +355,221 @@ fun ShoppingSection(viewModel: ShoppingViewModel = viewModel(), isTablet: Boolea
         }
     }
 }
+}
+
+private fun wrapReceiptLines(
+    text: String,
+    paint: android.graphics.Paint,
+    maxWidth: Float
+): List<String> {
+    if (text.isBlank()) return listOf("-")
+    val lines = mutableListOf<String>()
+    text.split('\n').forEach { paragraph ->
+        val trimmed = paragraph.trim()
+        if (trimmed.isEmpty()) {
+            lines.add("")
+        } else {
+            var currentLine = StringBuilder()
+            trimmed.split(Regex("\\s+")).forEach { word ->
+                val candidate = if (currentLine.isEmpty()) word else "$currentLine $word"
+                if (paint.measureText(candidate) <= maxWidth) {
+                    currentLine = StringBuilder(candidate)
+                } else {
+                    if (currentLine.isNotEmpty()) {
+                        lines.add(currentLine.toString())
+                        currentLine = StringBuilder()
+                    }
+                    if (paint.measureText(word) <= maxWidth) {
+                        currentLine.append(word)
+                    } else {
+                        var chunk = StringBuilder()
+                        for (ch in word) {
+                            val next = chunk.toString() + ch
+                            if (paint.measureText(next) <= maxWidth) {
+                                chunk.append(ch)
+                            } else {
+                                if (chunk.isNotEmpty()) lines.add(chunk.toString())
+                                chunk = StringBuilder(ch.toString())
+                            }
+                        }
+                        currentLine = chunk
+                    }
+                }
+            }
+            if (currentLine.isNotEmpty()) {
+                lines.add(currentLine.toString())
+            }
+        }
+    }
+    return if (lines.isEmpty()) listOf("-") else lines
+}
+
+fun generatePreOrderReceiptBitmap(order: PreOrder, viewModel: ShoppingViewModel): Bitmap {
+    val width = 600
+    val margin = 40f
+    val contentWidth = width - (margin * 2)
+
+    val paint = android.graphics.Paint().apply {
+        color = android.graphics.Color.BLACK
+        isAntiAlias = true
+        textSize = 22f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL)
+    }
+
+    val boldPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.BLACK
+        isAntiAlias = true
+        textSize = 24f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+    }
+
+    val titlePaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.BLACK
+        isAntiAlias = true
+        textSize = 30f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+    }
+
+    val sName = viewModel.shopName.value.uppercase()
+    val sAddress = viewModel.shopAddress.value
+    val sPhone = viewModel.shopPhone.value
+    val sFooter = viewModel.shopFooter.value
+    val dateStr = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(order.createdAt))
+    val dash = "--------------------------------------"
+
+    val labelColumnWidth = 225f
+    val valueStartX = margin + labelColumnWidth
+    val valueMaxWidth = contentWidth - labelColumnWidth
+
+    val shopNameLines = wrapReceiptLines(sName, titlePaint, contentWidth)
+    val shopAddressLines = wrapReceiptLines(sAddress, paint, contentWidth)
+    val shopPhoneLines = wrapReceiptLines("Telp/WA: $sPhone", paint, contentWidth)
+    val customerLines = wrapReceiptLines(order.customerName.ifBlank { "-" }, paint, valueMaxWidth)
+    val phoneLines = wrapReceiptLines(order.customerPhone.ifBlank { "-" }, paint, valueMaxWidth)
+    val itemLines = wrapReceiptLines(order.itemName.ifBlank { "-" }, boldPaint, contentWidth)
+    val statusLines = wrapReceiptLines(order.status.ifBlank { "-" }, paint, valueMaxWidth)
+    val noteLines = wrapReceiptLines(order.notes.ifBlank { "-" }, paint, contentWidth)
+    val footerLines = wrapReceiptLines(sFooter, paint, contentWidth)
+
+    val detailRowCount = 1 + customerLines.size + phoneLines.size + 1 + 1 + statusLines.size + 1
+    val headerLinesHeight = (shopNameLines.size * 40f) + (shopAddressLines.size * 35f) + (shopPhoneLines.size * 35f)
+    val calculatedHeight = (
+        60f +
+        headerLinesHeight +
+        10f + 40f + // dash
+        45f +       // title
+        40f +       // dash
+        (detailRowCount * 35f) +
+        10f +
+        35f +       // "Nama Pesanan:"
+        (itemLines.size * 35f) +
+        15f +
+        40f +       // dash
+        35f +       // "Catatan:"
+        (noteLines.size * 35f) +
+        15f +
+        40f +       // dash
+        (footerLines.size * 35f) +
+        50f         // bottom padding
+    ).toInt().coerceAtLeast(650)
+
+    val bitmap = Bitmap.createBitmap(width, calculatedHeight, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.drawColor(android.graphics.Color.WHITE)
+
+    var y = 60f
+
+    fun drawCenteredLines(lines: List<String>, linePaint: android.graphics.Paint, step: Float) {
+        lines.forEach { line ->
+            canvas.drawText(line, (width - linePaint.measureText(line)) / 2f, y, linePaint)
+            y += step
+        }
+    }
+
+    fun drawLabeledLines(label: String, valueLines: List<String>) {
+        canvas.drawText(label, margin, y, paint)
+        valueLines.forEachIndexed { idx, line ->
+            canvas.drawText(line, valueStartX, y, paint)
+            y += 35f
+            if (idx < valueLines.lastIndex && y > calculatedHeight - 20f) return@forEachIndexed
+        }
+    }
+
+    drawCenteredLines(shopNameLines, titlePaint, 40f)
+    drawCenteredLines(shopAddressLines, paint, 35f)
+    drawCenteredLines(shopPhoneLines, paint, 35f)
+    y += 10f
+
+    canvas.drawText(dash, (width - paint.measureText(dash)) / 2f, y, paint)
+    y += 40f
+
+    val receiptTitle = "TANDA TERIMA PRE-ORDER"
+    canvas.drawText(receiptTitle, (width - boldPaint.measureText(receiptTitle)) / 2f, y, boldPaint)
+    y += 45f
+
+    canvas.drawText(dash, (width - paint.measureText(dash)) / 2f, y, paint)
+    y += 40f
+
+    drawLabeledLines("No:", listOf("PO-${order.id}"))
+    drawLabeledLines("Nama Pelanggan:", customerLines)
+    drawLabeledLines("No WhatsApp:", phoneLines)
+
+    canvas.drawText("Nama Pesanan:", margin, y, paint)
+    y += 35f
+    itemLines.forEach { line ->
+        canvas.drawText(line, margin, y, boldPaint)
+        y += 35f
+    }
+    y += 5f
+
+    drawLabeledLines("Jumlah:", listOf("${order.qty} pcs"))
+    drawLabeledLines("Uang Muka (DP):", listOf(viewModel.formatCurrency(order.dp)))
+    drawLabeledLines("Status:", statusLines)
+    drawLabeledLines("Tanggal:", listOf(dateStr))
+    y += 10f
+
+    canvas.drawText(dash, (width - paint.measureText(dash)) / 2f, y, paint)
+    y += 40f
+
+    canvas.drawText("Catatan:", margin, y, paint)
+    y += 35f
+    noteLines.forEach { line ->
+        canvas.drawText(line, margin, y, paint)
+        y += 35f
+    }
+    y += 15f
+
+    canvas.drawText(dash, (width - paint.measureText(dash)) / 2f, y, paint)
+    y += 40f
+
+    drawCenteredLines(footerLines, paint, 35f)
+
+    return bitmap
+}
+
+fun sharePreOrderReceiptAsPng(context: Context, order: PreOrder, viewModel: ShoppingViewModel) {
+    try {
+        val bitmap = generatePreOrderReceiptBitmap(order, viewModel)
+        val file = File(context.cacheDir, "receipts/FixPlus_PO_${order.id}.png")
+        file.parentFile?.mkdirs()
+        file.outputStream().use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shopName = viewModel.shopName.value
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, "Tanda terima pre-order dari $shopName")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val shareIntent = Intent.createChooser(sendIntent, "Bagikan Struk Pre-Order").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(shareIntent)
+    } catch (e: Exception) {
+        Toast.makeText(context, "Gagal membagikan struk pre-order: ${e.message}", Toast.LENGTH_SHORT).show()
+    }
 }
 
 fun sharePreOrderReceiptText(context: android.content.Context, order: PreOrder, viewModel: ShoppingViewModel) {
