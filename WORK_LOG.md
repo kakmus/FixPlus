@@ -6,6 +6,20 @@ Catatan kronologis setiap pekerjaan yang telah selesai dikerjakan pada proyek **
 
 ## 2026-12-13
 
+### [WL-045] Pengecualian Backup SharedPreferences & Penyelarasan Rumus Keuangan Laporan Web
+- **Permintaan**:
+  1. Mengecualikan SharedPreferences `report_publisher_config` dari Auto Backup Android (`backup_rules.xml` dan `data_extraction_rules.xml`).
+  2. Memperbarui `byMethod` di `ReportPublisher.buildAggregatedPayloadJson` agar mencatat uang yang benar-benar diterima (Lunas = `grandTotal`, DP Sebagian & Bon Piutang = `(paidAmount - changeAmount).coerceAtLeast(0.0)`).
+  3. Memastikan rumus Omzet, HPP, dan Laba Kotor di `laporan.html` sama persis dengan tab Laporan Keuangan di aplikasi untuk periode yang sama.
+- **Ringkasan Perubahan**:
+  - Menambahkan `<exclude domain="sharedpref" path="report_publisher_config.xml"/>` pada `backup_rules.xml` serta pada seksi `<cloud-backup>` dan `<device-transfer>` di `data_extraction_rules.xml` sehingga kredensial/password lokal laporan web tidak pernah tercadangkan ke cloud backup Google Drive maupun transfer antar perangkat.
+  - Menambahkan fungsi helper bersama `calculateEffectiveCashReceived(t: Transaction)` di `ReceiptItem.kt` untuk menghitung uang masuk riil (`LUNAS`: `grandTotal`, `DP_SEBAGIAN` & `BON_PIUTANG`: `(paidAmount - changeAmount).coerceAtLeast(0.0)`).
+  - Memperbarui `ReportPublisher.buildAggregatedPayloadJson` agar `byMethod` menghitung akumulasi uang yang benar-benar diterima, serta mencatat `netRevenue` (omzet penjualan) per hari.
+  - Menyatukan rumus akuntansi keuangan SAK EMKM ke dalam fungsi bersama `calculateTransactionsFinancialSummary` di `ReceiptItem.kt`, memakainya di `ReportSection.kt` (tab Laporan Keuangan) dan menyelaraskan perhitungan di `laporan.html` (`computeDayFinancials`) sehingga Omzet, HPP, dan Laba Kotor 100% konsisten antar web dan aplikasi, sementara tab Kas mencatat arus kas masuk sebenarnya.
+  - Memperbarui pengujian di `ReportPublisherTest.kt` untuk memverifikasi `byMethod` kas riil untuk `BON_PIUTANG` dan `DP_SEBAGIAN`, serta konsistensi rumus keuangan bersama.
+- **Area Terdampak**: `backup_rules.xml`, `data_extraction_rules.xml`, `ReceiptItem.kt`, `ReportPublisher.kt`, `ReportSection.kt`, `ReportPublisherTest.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`), validasi sintaks JS `node` lolos (`JS_SYNTAX_OK`), dan seluruh pengujian `ReportPublisherTest` lulus (`BUILD SUCCESSFUL`).
+
 ### [WL-044] Halaman Web Laporan Terenkripsi Mandiri (`laporan.html`)
 - **Permintaan**: Menambahkan `laporan.html` (satu berkas tanpa CDN/library luar) yang dibangun dari konstanta di `ReportPublisher.kt` dan ikut diunggah bersama `laporan.json`.
 - **Ringkasan Perubahan**:

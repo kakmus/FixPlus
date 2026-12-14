@@ -147,24 +147,19 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
         else -> Triple("MELEMAH", MaterialTheme.colorScheme.error, "Melemah. Margin keuntungan rendah atau rugi. Disarankan untuk meninjau kembali strategi harga sparepart dan efisiensi biaya operasional.")
     }
 
-    // Detailed accounting variables
-    val totalServiceRevenue = activeTransactions.sumOf { t ->
-        parseReceiptItems(t.itemsJson).filter(::isServiceReceiptItem).sumOf { it.price * it.qty }
+    // Detailed accounting variables (shared formula with ReportPublisher & laporan.html)
+    val accountingSummary = remember(activeTransactions) {
+        calculateTransactionsFinancialSummary(activeTransactions)
     }
-    val totalPartsRevenue = activeTransactions.sumOf { t ->
-        parseReceiptItems(t.itemsJson).filter(::isPartsReceiptItem).sumOf { it.price * it.qty }
-    }
-    val totalOtherRevenue = activeTransactions.sumOf { t ->
-        parseReceiptItems(t.itemsJson).filter(::isOtherReceiptItem).sumOf { it.price * it.qty }
-    }
-    val totalDiscounts = activeTransactions.sumOf { it.discount }
-    val netRevenueCalculated = totalRevenue
-    val grossRevenueCalculated = netRevenueCalculated + totalDiscounts
+    val totalServiceRevenue = accountingSummary.serviceRevenue
+    val totalPartsRevenue = accountingSummary.partsRevenue
+    val totalOtherRevenue = accountingSummary.otherRevenue
+    val totalDiscounts = accountingSummary.discount
+    val netRevenueCalculated = accountingSummary.netRevenue
+    val grossRevenueCalculated = accountingSummary.grossRevenue
 
-    val costOfGoodsSold = activeTransactions.sumOf { t ->
-        parseReceiptItems(t.itemsJson).filter(::isPartsReceiptItem).sumOf { it.costPrice * it.qty }
-    }
-    val grossProfit = netRevenueCalculated - costOfGoodsSold
+    val costOfGoodsSold = accountingSummary.cogs
+    val grossProfit = accountingSummary.grossProfit
 
     val totalTechCommission = 0.0
     val overheadExpense = 0.0

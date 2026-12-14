@@ -91,6 +91,80 @@ fun calculateReceiptBreakdown(items: List<ReceiptItem>): TransactionAccountingBr
     )
 }
 
+data class FinancialSummary(
+    val serviceRevenue: Double,
+    val partsRevenue: Double,
+    val otherRevenue: Double,
+    val grossRevenue: Double,
+    val discount: Double,
+    val netRevenue: Double,
+    val cogs: Double,
+    val grossProfit: Double
+)
+
+fun calculateFinancialSummary(
+    serviceRevenue: Double,
+    partsRevenue: Double,
+    otherRevenue: Double,
+    discount: Double,
+    cogs: Double
+): FinancialSummary {
+    val gross = serviceRevenue + partsRevenue + otherRevenue
+    val net = gross - discount
+    val grossProfit = net - cogs
+    return FinancialSummary(
+        serviceRevenue = serviceRevenue,
+        partsRevenue = partsRevenue,
+        otherRevenue = otherRevenue,
+        grossRevenue = gross,
+        discount = discount,
+        netRevenue = net,
+        cogs = cogs,
+        grossProfit = grossProfit
+    )
+}
+
+fun calculateTransactionsFinancialSummary(transactions: List<Transaction>): FinancialSummary {
+    var serviceRev = 0.0
+    var partsRev = 0.0
+    var otherRev = 0.0
+    var discount = 0.0
+    var cogs = 0.0
+    var netRev = 0.0
+    for (t in transactions) {
+        if (t.isVoided) continue
+        val breakdown = calculateReceiptBreakdown(parseReceiptItems(t.itemsJson))
+        serviceRev += breakdown.serviceRevenue
+        partsRev += breakdown.partsRevenue
+        otherRev += breakdown.otherRevenue
+        discount += t.discount
+        cogs += breakdown.cogs
+        netRev += t.grandTotal
+    }
+    val itemGross = serviceRev + partsRev + otherRev
+    val gross = if (itemGross > 0.0) itemGross else (netRev + discount)
+    val finalNet = if (netRev > 0.0 || transactions.isNotEmpty()) netRev else (gross - discount)
+    val grossProfit = finalNet - cogs
+    return FinancialSummary(
+        serviceRevenue = serviceRev,
+        partsRevenue = partsRev,
+        otherRevenue = otherRev,
+        grossRevenue = gross,
+        discount = discount,
+        netRevenue = finalNet,
+        cogs = cogs,
+        grossProfit = grossProfit
+    )
+}
+
+fun calculateEffectiveCashReceived(t: Transaction): Double {
+    return when (t.paymentStatus) {
+        PaymentStatus.LUNAS -> t.grandTotal
+        PaymentStatus.DP_SEBAGIAN, PaymentStatus.BON_PIUTANG ->
+            (t.paidAmount - t.changeAmount).coerceAtLeast(0.0)
+    }
+}
+
 fun parseUsedParts(jsonStr: String?): List<JSONObject> {
     val list = mutableListOf<JSONObject>()
     if (jsonStr.isNullOrEmpty()) return list

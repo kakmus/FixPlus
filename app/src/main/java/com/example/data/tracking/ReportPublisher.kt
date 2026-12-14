@@ -7,6 +7,7 @@ import com.example.data.PaymentStatus
 import com.example.data.RepairRecord
 import com.example.data.SparePart
 import com.example.data.Transaction
+import com.example.data.calculateEffectiveCashReceived
 import com.example.data.calculateReceiptBreakdown
 import com.example.data.parseReceiptItems
 import com.example.data.parseUsedParts
@@ -1147,6 +1148,28 @@ class ReportPublisher(
         };
       }
 
+      function computeDayFinancials(d) {
+        var revService = Number(d.revService) || 0;
+        var revParts = Number(d.revParts) || 0;
+        var revOther = Number(d.revOther) || 0;
+        var discount = Number(d.discount) || 0;
+        var grossRev = revService + revParts + revOther;
+        var omzet = Number(d.netRevenue !== undefined ? d.netRevenue : (grossRev - discount));
+        var cogs = Number(d.cogs) || 0;
+        var grossProfit = omzet - cogs;
+        var expense = Number(d.expense) || 0;
+        var netProfit = grossProfit - expense;
+        return {
+          grossRev: grossRev,
+          discount: discount,
+          omzet: omzet,
+          cogs: cogs,
+          grossProfit: grossProfit,
+          expense: expense,
+          netProfit: netProfit
+        };
+      }
+
       function aggregateRange(startKey, endKey) {
         var sum = {
           trxCount: 0,
@@ -1160,6 +1183,7 @@ class ReportPublisher(
           grossProfit: 0,
           expense: 0,
           netProfit: 0,
+          cashReceived: 0,
           grossMarginPct: 0,
           marginPct: 0,
           byMethod: {
@@ -1183,20 +1207,21 @@ class ReportPublisher(
           var mTransfer = Number(bm.Transfer) || 0;
           var mEwallet = Number(bm["E-Wallet"]) || 0;
           var mKartu = Number(bm.Kartu) || 0;
-          var dayOmzet = mTunai + mTransfer + mEwallet + mKartu;
-          var dayCogs = Number(d.cogs) || 0;
-          var dayExpense = Number(d.expense) || 0;
-          var dayGross = dayOmzet - dayCogs;
-          var dayNet = dayGross - dayExpense;
+          var dayCash = mTunai + mTransfer + mEwallet + mKartu;
+
+          var fin = computeDayFinancials(d);
 
           sum.trxCount += Number(d.trxCount) || 0;
           sum.revService += Number(d.revService) || 0;
           sum.revParts += Number(d.revParts) || 0;
           sum.revOther += Number(d.revOther) || 0;
           sum.discount += Number(d.discount) || 0;
-          sum.omzet += dayOmzet;
-          sum.cogs += dayCogs;
-          sum.expense += dayExpense;
+          sum.omzet += fin.omzet;
+          sum.cogs += fin.cogs;
+          sum.expense += fin.expense;
+          sum.grossProfit += fin.grossProfit;
+          sum.netProfit += fin.netProfit;
+          sum.cashReceived += dayCash;
           sum.byMethod.Tunai += mTunai;
           sum.byMethod.Transfer += mTransfer;
           sum.byMethod["E-Wallet"] += mEwallet;
@@ -1212,11 +1237,12 @@ class ReportPublisher(
             revParts: Number(d.revParts) || 0,
             revOther: Number(d.revOther) || 0,
             discount: Number(d.discount) || 0,
-            omzet: dayOmzet,
-            cogs: dayCogs,
-            expense: dayExpense,
-            grossProfit: dayGross,
-            netProfit: dayNet,
+            omzet: fin.omzet,
+            cogs: fin.cogs,
+            expense: fin.expense,
+            grossProfit: fin.grossProfit,
+            netProfit: fin.netProfit,
+            cashReceived: dayCash,
             byMethod: {
               Tunai: mTunai,
               Transfer: mTransfer,
@@ -1274,14 +1300,11 @@ class ReportPublisher(
         while (cur <= end && guard < 420) {
           var key = fmtDateKey(cur);
           var raw = state.dayMap[key];
-          var bm = (raw && raw.byMethod) || {};
-          var omzet = raw ? ((Number(bm.Tunai) || 0) + (Number(bm.Transfer) || 0) + (Number(bm["E-Wallet"]) || 0) + (Number(bm.Kartu) || 0)) : 0;
-          var cogs = raw ? (Number(raw.cogs) || 0) : 0;
-          var exp = raw ? (Number(raw.expense) || 0) : 0;
+          var fin = raw ? computeDayFinancials(raw) : { omzet: 0, netProfit: 0 };
           out.push({
             date: key,
-            omzet: omzet,
-            netProfit: omzet - cogs - exp,
+            omzet: fin.omzet,
+            netProfit: fin.netProfit,
             trxCount: raw ? (Number(raw.trxCount) || 0) : 0
           });
           cur.setDate(cur.getDate() + 1);
@@ -1584,8 +1607,8 @@ class ReportPublisher(
 
         var topCard = el("div", "card");
         var title = el("div", "card-title");
-        title.appendChild(el("span", null, "Pemasukan per Metode Bayar"));
-        title.appendChild(el("span", "muted-note", "Total: " + fmtRp(totalCash)));
+        title.appendChild(el("span", null, "Pemasukan Kas per Metode Bayar"));
+        title.appendChild(el("span", "muted-note", "Total Kas Masuk: " + fmtRp(totalCash)));
         topCard.appendChild(title);
 
         var methods = ["Tunai", "Transfer", "E-Wallet", "Kartu"];
@@ -1622,7 +1645,7 @@ class ReportPublisher(
           var table = el("table");
           var thead = el("thead");
           var hr = el("tr");
-          ["Tanggal", "Tunai", "Transfer", "E-Wallet", "Kartu", "Total"].forEach(function (h, idx) {
+          ["Tanggal", "Tunai", "Transfer", "E-Wallet", "Kartu", "Total Kas Masuk"].forEach(function (h, idx) {
             hr.appendChild(el("th", idx > 0 ? "num" : null, h));
           });
           thead.appendChild(hr);
@@ -1638,7 +1661,7 @@ class ReportPublisher(
             tr.appendChild(el("td", "num", fmtRp(bm.Transfer)));
             tr.appendChild(el("td", "num", fmtRp(bm["E-Wallet"])));
             tr.appendChild(el("td", "num", fmtRp(bm.Kartu)));
-            tr.appendChild(el("td", "num", fmtRp(d.omzet)));
+            tr.appendChild(el("td", "num", fmtRp(d.cashReceived !== undefined ? d.cashReceived : (bm.Tunai + bm.Transfer + bm["E-Wallet"] + bm.Kartu))));
             tbody.appendChild(tr);
           }
           table.appendChild(tbody);
@@ -1871,6 +1894,7 @@ class ReportPublisher(
             var revParts: Double = 0.0,
             var revOther: Double = 0.0,
             var discount: Double = 0.0,
+            var netRevenue: Double = 0.0,
             var cogs: Double = 0.0,
             var methodTunai: Double = 0.0,
             var methodTransfer: Double = 0.0,
@@ -1917,14 +1941,16 @@ class ReportPublisher(
                 bucket.revParts += breakdown.partsRevenue
                 bucket.revOther += breakdown.otherRevenue
                 bucket.discount += t.discount
+                bucket.netRevenue += t.grandTotal
                 bucket.cogs += breakdown.cogs
 
+                val cashReceived = calculateEffectiveCashReceived(t)
                 val method = normalizePaymentMethod(t.paymentMethod)
                 when (method) {
-                    "Transfer" -> bucket.methodTransfer += t.grandTotal
-                    "E-Wallet" -> bucket.methodEWallet += t.grandTotal
-                    "Kartu" -> bucket.methodKartu += t.grandTotal
-                    else -> bucket.methodTunai += t.grandTotal
+                    "Transfer" -> bucket.methodTransfer += cashReceived
+                    "E-Wallet" -> bucket.methodEWallet += cashReceived
+                    "Kartu" -> bucket.methodKartu += cashReceived
+                    else -> bucket.methodTunai += cashReceived
                 }
             }
 
@@ -1955,6 +1981,7 @@ class ReportPublisher(
                         put("revParts", acc.revParts)
                         put("revOther", acc.revOther)
                         put("discount", acc.discount)
+                        put("netRevenue", acc.netRevenue)
                         put("cogs", acc.cogs)
                         put("byMethod", byMethodObj)
                         put("repairsIn", acc.repairsIn)

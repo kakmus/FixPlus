@@ -150,6 +150,26 @@ class ReportPublisherTest {
             updatedAt = todayTs
         )
 
+        val txDp = Transaction(
+            id = 5,
+            invoiceNumber = "INV-DP-888",
+            customerName = "Pelanggan DP Sebagian",
+            subtotal = 100_000.0,
+            discount = 10_000.0,
+            grandTotal = 90_000.0,
+            paymentMethod = "Kartu",
+            paidAmount = 45_000.0,
+            changeAmount = 5_000.0,
+            itemsJson = """
+                [
+                  {"name":"Jasa Servis Port Charger","qty":1,"price":100000,"costPrice":0,"itemType":"service"}
+                ]
+            """.trimIndent(),
+            timestamp = todayTs,
+            paymentStatus = PaymentStatus.DP_SEBAGIAN,
+            isVoided = false
+        )
+
         val spareParts = listOf(
             SparePart(id = 1, name = "LCD OLED iPhone 13 Rahasia", stock = 5, minStock = 2, costPrice = 120_000.0),
             SparePart(id = 2, name = "Baterai Original Samsung", stock = 1, minStock = 3, costPrice = 90_000.0),
@@ -158,7 +178,7 @@ class ReportPublisherTest {
 
         val jsonText = ReportPublisher.buildAggregatedPayloadJson(
             storeName = "FixPlus Test Store",
-            transactions = listOf(txValid, txBon, txVoided, txTooOld),
+            transactions = listOf(txValid, txBon, txDp, txVoided, txTooOld),
             repairs = listOf(repairActiveWithDp, repairDone, repairCanceled),
             spareParts = spareParts,
             nowMillis = nowMillis,
@@ -168,10 +188,12 @@ class ReportPublisherTest {
         // Ensure zero PII or raw item names appear anywhere
         assertFalse(jsonText.contains("Budi Santoso Rahasia"))
         assertFalse(jsonText.contains("Siti Piutang Rahasia"))
+        assertFalse(jsonText.contains("Pelanggan DP Sebagian"))
         assertFalse(jsonText.contains("081234567899"))
         assertFalse(jsonText.contains("089999888777"))
         assertFalse(jsonText.contains("INV-SECRET-999"))
         assertFalse(jsonText.contains("INV-BON-777"))
+        assertFalse(jsonText.contains("INV-DP-888"))
         assertFalse(jsonText.contains("LCD OLED iPhone 13 Rahasia"))
         assertFalse(jsonText.contains("IC Power Mati Stok Rahasia"))
 
@@ -184,19 +206,23 @@ class ReportPublisherTest {
         assertEquals(1, days.length())
         val day = days.getJSONObject(0)
         assertEquals("2026-12-13", day.getString("date"))
-        assertEquals(2, day.getInt("trxCount"))
-        assertEquals(50_000.0, day.getDouble("revService"), 0.01)
+        assertEquals(3, day.getInt("trxCount"))
+        assertEquals(150_000.0, day.getDouble("revService"), 0.01)
         assertEquals(350_000.0, day.getDouble("revParts"), 0.01)
         assertEquals(30_000.0, day.getDouble("revOther"), 0.01)
-        assertEquals(20_000.0, day.getDouble("discount"), 0.01)
+        assertEquals(30_000.0, day.getDouble("discount"), 0.01)
+        assertEquals(500_000.0, day.getDouble("netRevenue"), 0.01)
         assertEquals(210_000.0, day.getDouble("cogs"), 0.01)
         assertEquals(0.0, day.getDouble("expense"), 0.01)
 
         val byMethod = day.getJSONObject("byMethod")
         assertEquals(0.0, byMethod.getDouble("Tunai"), 0.01)
-        assertEquals(150_000.0, byMethod.getDouble("Transfer"), 0.01)
+        // BON_PIUTANG: paidAmount (50k) - changeAmount (0) = 50k
+        assertEquals(50_000.0, byMethod.getDouble("Transfer"), 0.01)
+        // LUNAS: grandTotal (260k)
         assertEquals(260_000.0, byMethod.getDouble("E-Wallet"), 0.01)
-        assertEquals(0.0, byMethod.getDouble("Kartu"), 0.01)
+        // DP_SEBAGIAN: paidAmount (45k) - changeAmount (5k) = 40k
+        assertEquals(40_000.0, byMethod.getDouble("Kartu"), 0.01)
 
         assertEquals(3, day.getInt("repairsIn"))
         assertEquals(1, day.getInt("repairsDone"))
@@ -209,6 +235,48 @@ class ReportPublisherTest {
         assertEquals(100_000.0, snap.getDouble("receivablesTotal"), 0.01)
         assertEquals(1, snap.getInt("receivablesCount"))
         assertEquals(100_000.0, snap.getDouble("deferredDP"), 0.01)
+    }
+
+    @Test
+    fun effectiveCashReceived_and_financialSummary_matchSharedAccountingFormulas() {
+        val txLunas = Transaction(
+            customerName = "Pelanggan Lunas",
+            grandTotal = 200_000.0,
+            paidAmount = 250_000.0,
+            changeAmount = 50_000.0,
+            paymentStatus = PaymentStatus.LUNAS
+        )
+        val txBon = Transaction(
+            customerName = "Pelanggan Bon",
+            grandTotal = 300_000.0,
+            paidAmount = 100_000.0,
+            changeAmount = 0.0,
+            paymentStatus = PaymentStatus.BON_PIUTANG
+        )
+        val txDp = Transaction(
+            customerName = "Pelanggan DP",
+            grandTotal = 500_000.0,
+            paidAmount = 200_000.0,
+            changeAmount = 20_000.0,
+            paymentStatus = PaymentStatus.DP_SEBAGIAN
+        )
+        val txUnderflow = Transaction(
+            customerName = "Pelanggan Underflow",
+            grandTotal = 100_000.0,
+            paidAmount = 10_000.0,
+            changeAmount = 20_000.0,
+            paymentStatus = PaymentStatus.BON_PIUTANG
+        )
+
+        assertEquals(200_000.0, com.example.data.calculateEffectiveCashReceived(txLunas), 0.01)
+        assertEquals(100_000.0, com.example.data.calculateEffectiveCashReceived(txBon), 0.01)
+        assertEquals(180_000.0, com.example.data.calculateEffectiveCashReceived(txDp), 0.01)
+        assertEquals(0.0, com.example.data.calculateEffectiveCashReceived(txUnderflow), 0.01)
+
+        val summary = com.example.data.calculateTransactionsFinancialSummary(listOf(txLunas, txBon, txDp))
+        // Net revenue equals sum of grandTotal across transactions
+        assertEquals(1_000_000.0, summary.netRevenue, 0.01)
+        assertEquals(summary.netRevenue - summary.cogs, summary.grossProfit, 0.01)
     }
 
     @Test
