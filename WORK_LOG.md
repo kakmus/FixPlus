@@ -4,6 +4,108 @@ Catatan kronologis setiap pekerjaan yang telah selesai dikerjakan pada proyek **
 
 ---
 
+## 2026-12-13
+
+### [WL-044] Halaman Web Laporan Terenkripsi Mandiri (`laporan.html`)
+- **Permintaan**: Menambahkan `laporan.html` (satu berkas tanpa CDN/library luar) yang dibangun dari konstanta di `ReportPublisher.kt` dan ikut diunggah bersama `laporan.json`.
+- **Ringkasan Perubahan**:
+  - Menambahkan konstanta `REPORT_ACCENT_COLOR`, `MIN_KDF_ITERATIONS`, `REPORT_LOCK_ERROR_MESSAGE`, `REPORT_HTML_TEMPLATE`, serta `buildReportHtml()` di `ReportPublisher.kt` dan mengunggah `laporan.html` secara otomatis bersama `laporan.json` ke folder publikasi GitHub Pages yang sama (tanpa menyentuh `tickets.json`, `index.html`, atau alur tracking pelanggan).
+  - Menyertakan meta `noindex`, tata letak responsif (HP & laptop), mode gelap otomatis (`prefers-color-scheme: dark`), dan aksen hijau `#006D32`.
+  - Membangun layar kunci di browser (input password + toggle lihat/tutup + tombol **Buka**, ambil `laporan.json` via `fetch` `cache: "no-store"`, derivasi kunci PBKDF2 Web Crypto & dekripsi AES-GCM, pesan `"Password salah atau data rusak"` bila gagal, password hanya di memori tanpa penyimpanan, dan tombol **Kunci** kembali) serta menampilkan waktu terbit `generatedAt`.
+  - Menambahkan filter periode (**Hari ini**, **7 hari**, **Bulan ini**, **Bulan lalu**, **Kustom**) dengan seluruh perhitungan dilakukan dari `days[]` di browser, serta 5 tab laporan: **Ringkasan** (omzet, laba kotor, margin %, laba bersih, jumlah transaksi, perbandingan periode sebelumnya dalam selisih %, dan grafik batang harian SVG), **Laba Rugi** (pendapatan per kategori, diskon, HPP, laba kotor, beban operasional dengan fallback `"Belum dicatat"`, laba bersih), **Kas** (pemasukan per metode bayar + persentase), **Servis** (masuk, selesai, batal), dan **Stok & Piutang** (snapshot nilai stok, stok menipis, barang mati, total bon + jumlah, DP belum jadi pendapatan).
+  - Menyediakan format Rupiah (`id-ID`), tabel lebar yang dapat di-scroll horizontal, serta `@media print` yang rapi (hanya konten laporan tanpa tombol/panel kontrol).
+  - Menambahkan verifikasi unit test `buildReportHtml_containsRequiredOfflineSelfContainedFeatures` di `ReportPublisherTest.kt`.
+- **Area Terdampak**: `ReportPublisher.kt`, `ReportPublisherTest.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`), validasi sintaks JS `node` lolos (`JS_SYNTAX_OK`), dan seluruh pengujian `ReportPublisherTest` lulus.
+
+### [WL-043] Laporan Web Terenkripsi di GitHub Pages (`laporan.json` & `laporan.html`)
+- **Permintaan**: Menambahkan fitur penerbitan **Laporan Web** terenkripsi ke GitHub Pages menggunakan ulang kredensial & folder publikasi `OnlineTrackingConfig` tanpa menyentuh `tickets.json`, `index.html`, atau alur tracking yang ada.
+- **Ringkasan Perubahan**:
+  - Mengekstrak helper kategori pendapatan & HPP bersama (`TransactionAccountingBreakdown`, `isServiceReceiptItem`, `isPartsReceiptItem`, `isOtherReceiptItem`, `calculateReceiptBreakdown`) ke `ReceiptItem.kt` agar dipakai bersama oleh `ReportSection.kt` dan `ReportPublisher.kt` tanpa duplikasi.
+  - Membuka akses `internal` pada helper GitHub API & upload (`fetchRepoMetadata`, `getGitHubPagesInfo`, `ensureGitHubPagesEnabled`, `uploadRepoFile`, `putContent`, `fetchExistingFileSha`, `encodeSegment`, `checkPublicUrlHttpCode`) di `OnlineTrackingManager.kt` tanpa mengubah perilaku tracking.
+  - Membuat `ReportPublisher.kt` (`com.example.data.tracking`) yang menyusun payload agregat `v=1` bebas PII (tanpa nama pelanggan, nomor HP, `invoiceNumber`, `itemsJson` mentah, maupun nama barang), mengecualikan transaksi `isVoided`, merangkum harian (zona waktu lokal, maksimal 400 hari terakhir), snapshot stok/dead-stock/piutang/DP, mengenkripsi via **PBKDF2-HMAC-SHA256** (`210.000` iterasi, salt acak 16 byte) + **AES-256-GCM** (IV acak 12 byte) menjadi `laporan.json` berformat `{v, kdf:"PBKDF2", iter, salt, iv, ct}` base64, serta mengunggah `laporan.json` (dan `laporan.html` bila tersedia di aset) ke folder `docs` GitHub Pages secara manual (tanpa auto-sync dan tanpa mencatat/mengirim password).
+  - Menambahkan `ReportPublishUiState`, pengelola password lokal, serta fungsi manual khusus Admin `publishWebReport()` di `AppViewModel.kt`.
+  - Membuat komponen `WebReportPublishCard.kt` dan menampilkannya hanya untuk **Admin** di **Pengaturan > Tracking Online** (`OnlineTrackingSettings.kt`) berisi field password minimal 10 karakter (tampil/sembunyi, tersimpan lokal saja tanpa sync Firestore/backup GitHub), tombol **Terbitkan Laporan**, status terbit terakhir, tombol salin link `laporan.html`, keterangan publik/terenkripsi, serta penanganan error token/repo/jaringan/password.
+  - Menambahkan unit test `ReportPublisherTest.kt` yang memverifikasi agregasi bebas PII, pengecualian transaksi void, snapshot, enkripsi-dekripsi AES-GCM/PBKDF2, penolakan password pendek, dan penyimpanan password lokal.
+- **Area Terdampak**: `ReceiptItem.kt`, `ReportSection.kt`, `OnlineTrackingManager.kt`, `ReportPublisher.kt`, `AppViewModel.kt`, `WebReportPublishCard.kt`, `OnlineTrackingSettings.kt`, `ReportPublisherTest.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`) dan seluruh pengujian `ReportPublisherTest` lulus (`./gradlew :app:testDebugUnitTest --tests "com.example.ReportPublisherTest"` dengan cache offline Robolectric).
+
+### [WL-042] Penambahan Role "Teknisi" & Izin Awal pada Kelola Pengguna
+- **Permintaan**: Menambahkan pilihan peran **Teknisi** di form tambah/edit pengguna dengan pengaturan hak akses awal khusus pengguna baru serta tetap mempertahankan label **Teknisi** di daftar pengguna.
+- **Ringkasan Perubahan**:
+  - Memperbarui pemilih peran di `UserManagementSettings` (`SettingsSection.kt`) menggunakan `FlowRow` dengan urutan **Kasir, Teknisi, Admin**.
+  - Mengatur izin awal otomatis hanya saat membuat pengguna baru (`editUserId == 0`) untuk **Kasir** (`cashier`, `services`, `customers`) dan **Teknisi** (`services`, `inventory`), tanpa menimpa izin saat mengedit pengguna yang sudah ada serta menjaga role bawaan form tambah user tetap **Kasir**.
+  - Menjaga tampilan label `Role: Teknisi` pada daftar pengguna.
+- **Area Terdampak**: `SettingsSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-041] Penyaringan Dropdown "Dikerjakan oleh" Khusus Akun Teknisi Aktif
+- **Permintaan**: Membatasi saran dropdown **Dikerjakan oleh** di form servis agar hanya menampilkan pengguna aktif ber-role **Teknisi**.
+- **Ringkasan Perubahan**:
+  - Memperbarui `workerSuggestions` di `RepairSection.kt` agar memfilter `appUsers` yang berstatus aktif (`isActive`) dengan `role` `"Teknisi"` (tidak peka huruf besar/kecil) serta mencocokkan `technicianId` dari tabel `technicians` berdasarkan nama.
+- **Area Terdampak**: `RepairSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-040] Pembaruan Kartu Pendapatan & Laba Dashboard ke Periode Bulan Ini
+- **Permintaan**: Menampilkan angka pendapatan, biaya modal, laba bersih, dan margin laba pada kartu dashboard laporan khusus untuk periode bulan berjalan.
+- **Ringkasan Perubahan**:
+  - Menambahkan perhitungan `startOfMonth`, `monthLabel` (`MMMM yyyy`, locale `id`), `transactionsThisMonth`, `monthRevenue`, `monthCapitalCost`, `monthNetProfit`, dan `monthNpm` pada `ReportSection.kt` (tanpa mengubah query DAO atau `AppViewModel.kt` dan tanpa memasukkan DP).
+  - Mengubah judul kartu menjadi **Pendapatan Bulan Ini** disertai keterangan bulan berjalan serta mengarahkan metrik kartu analitik dan kedua pemanggilan `BentoRevenueCard` (tablet dan ponsel) ke `monthRevenue`, `monthCapitalCost`, `monthNetProfit`, dan `monthNpm`.
+- **Area Terdampak**: `ReportSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-039] Penyembunyian Status "Diambil" dari Dropdown Edit Status Servis
+- **Permintaan**: Menyembunyikan opsi status **Diambil** dari dropdown **Status Perbaikan** pada form edit detail servis agar perubahan status **Diambil** hanya melalui alur pengambilan / pembayaran kasir.
+- **Ringkasan Perubahan**:
+  - Memfilter daftar pilihan dropdown **Status Perbaikan** di form edit detail servis (`RepairSection.kt`) dengan `statuses.filter { it != RepairStatus.DIAMBIL }` tanpa mengubah tombol **Kasir** / alur pengambilan, penguncian servis yang sudah berstatus `DIAMBIL`, filter daftar/tab status servis, maupun fungsi simpan.
+- **Area Terdampak**: `RepairSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-038] Penyimpanan Tab Aktif & Penanganan Rotasi Layar
+- **Permintaan**: Menjaga tab aktif aplikasi tetap bertahan saat orientasi layar diputar serta mencegah recreasi aktivitas yang tidak perlu saat rotasi/perubahan ukuran layar.
+- **Ringkasan Perubahan**:
+  - Mengubah state `selectedTab` di `MainLayout.kt` dari `remember` menjadi `rememberSaveable` (beserta penambahan import `androidx.compose.runtime.saveable.rememberSaveable`).
+  - Menambahkan atribut `android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"` pada tag `<activity android:name=".MainActivity">` di `AndroidManifest.xml`.
+- **Area Terdampak**: `MainLayout.kt`, `AndroidManifest.xml`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
+### [WL-037] Pembersihan Otomatis & Manual Riwayat Chat Lama
+- **Permintaan**: Membersihkan riwayat percakapan / log chat dan langganan notifikasi servis lama yang sudah tidak terpakai pada **AI Asisten** dan **Bot Telegram**.
+- **Ringkasan Perubahan**:
+  - Menambahkan penanda waktu (`timestamp`) pada langganan notifikasi chat Telegram di `TelegramBotPreferences.kt` (tetap kompatibel dengan format data lama), beserta fungsi `pruneStaleSubscriptions()` dan `getSubscriptionCount()`.
+  - Menambahkan pemangkasan otomatis log aktivitas Telegram berumur lebih dari 7 hari (`appendLog`), pembersihan di latar belakang saat engine dimulai, serta fungsi `clearLogs()` dan `pruneOldChatHistory()` di `TelegramBotEngine.kt`.
+  - Menambahkan tombol **Bersihkan Lama** dan **Hapus** pada panel log aktivitas **Bot Telegram** di `TelegramBotSettings.kt`.
+  - Menambahkan pemangkasan otomatis pesan chat in-memory **AI Asisten** yang berumur lebih dari 24 jam atau melebihi 60 pesan (`pruneOldInMemoryMessages()`) di `AiAssistantViewModel.kt`, membersihkan key preferensi usang `selected_ai_provider` di `AiProviderConfigStore.kt`, serta menambahkan pengujian pemangkasan langganan Telegram di `MultiProviderAiConfigTest.kt`.
+- **Area Terdampak**: `TelegramBotPreferences.kt`, `TelegramBotEngine.kt`, `TelegramBotSettings.kt`, `AiAssistantViewModel.kt`, `AiProviderConfigStore.kt`, `MultiProviderAiConfigTest.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`) dan unit test JVM dasar (`ExampleUnitTest`) lulus; eksekusi ulang Robolectric di lingkungan build sempat terkena batas rate `HTTP 429` Maven Central saat mengunduh artefak SDK 36.
+
+### [WL-036] Perbaikan Error Build Headless KSP (`AWT-EventQueue-0` NullPointerException)
+- **Permintaan**: Memperbaiki error kompilasi KSP `ApplicationManager.getApplication() is null` pada thread `AWT-EventQueue-0`.
+- **Ringkasan Perubahan**:
+  - Memperbarui versi plugin `googleDevtoolsKsp` dari `2.3.5` menjadi `2.3.6` pada `gradle/libs.versions.toml` untuk mengatasi bug inisialisasi headless `BinaryFileTypeDecompilers`.
+  - Menambahkan flag `-Djava.awt.headless=true` pada `org.gradle.jvmargs` di `gradle.properties`.
+- **Area Terdampak**: `gradle/libs.versions.toml`, `gradle.properties`.
+- **Status Verifikasi**: Kompilasi berhasil (`./gradlew :app:assembleDebug` dan `compile_applet` — `Build succeeded`).
+
+### [WL-035] Penambahan API Key AI Custom & Deteksi Model Otomatis Multi-Provider
+- **Permintaan**: Mendukung penggunaan **API Key AI custom** lintas berbagai penyedia AI (termasuk OpenAI-compatible seperti Z.AI/GLM, Groq, Gemini REST, OpenAI, Anthropic, OpenRouter, DeepSeek, dan endpoint custom) serta menyelaraskan pilihan penyedia AI aplikasi dengan **Bot Telegram**.
+- **Ringkasan Perubahan**:
+  - Membuat `AiProviderConfigStore.kt` (`AiVendor`: `FIREBASE_GEMINI`, `GROQ`, `GEMINI_API`, `OPENAI`, `ANTHROPIC`, `OPENROUTER`, `DEEPSEEK`, `CUSTOM_OPENAI`) lengkap dengan deteksi awal dari prefix kunci, penyimpanan konfigurasi per vendor, cache model terdeteksi, serta migrasi preferensi provider lama.
+  - Membuat `MultiProviderAiClient.kt` untuk pengambilan daftar model langsung (`/models`) dan pengiriman chat completion ke seluruh penyedia (OpenAI-compatible, Gemini REST, Anthropic REST) beserta `detectProviderAndModelsByKey()`.
+  - Memperbarui `GroqApiClient.kt` agar menerima `Context?` opsional guna memakai API Key Groq custom dengan fallback ke `BuildConfig.GROQ_API_KEY`.
+  - Menghubungkan `AiAssistantViewModel.kt`, `NotesRemindersViewModel.kt`, dan `TelegramCustomerResponder.kt` ke konfigurasi multi-provider terpadu sehingga **AI Asisten**, **Catatan AI**, dan **Bot Telegram** otomatis mengikuti provider & model aktif yang dipilih di aplikasi.
+  - Membuat `AiProviderConfigDialog.kt` serta memperbarui `AiAssistantSection.kt` dengan tombol pengaturan kunci AI, deteksi otomatis kunci/model, pencarian & pemilihan model, dan chip pengalih cepat provider aktif, serta menambahkan unit test di `MultiProviderAiConfigTest.kt`.
+- **Area Terdampak**: `AiProviderConfigStore.kt`, `MultiProviderAiClient.kt`, `GroqApiClient.kt`, `AiAssistantViewModel.kt`, `NotesRemindersViewModel.kt`, `TelegramCustomerResponder.kt`, `AiProviderConfigDialog.kt`, `AiAssistantSection.kt`, `MultiProviderAiConfigTest.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`); unit test awal `MultiProviderAiConfigTest` dan `NoteReminderAiTest` lulus.
+
+### [WL-034] Pembaruan Struk Digital Modern & Integrasi QR/Link Tracking Online
+- **Permintaan**: Memperbarui tampilan **struk digital** agar lebih rapi dan modern serta mengintegrasikan QR Code dan tautan tracking online pada struk servis maupun kasir.
+- **Ringkasan Perubahan**:
+  - Membuat komponen renderer struk digital terpadu `ReceiptRenderer.kt` (`ReceiptLine`, `ReceiptRow`, `ReceiptChip`, `ReceiptTracking`, `ReceiptModel`, `renderReceiptBitmap`) dengan tata letak modern, badge status, ringkasan pembayaran terstruktur, serta kotak QR/tiket tracking online.
+  - Memperbarui `generateTransactionReceiptBitmap` di `SettingsSection.kt`, `generatePreOrderReceiptBitmap` di `ShoppingSection.kt` (khusus Pre-Order tanpa kotak tracking), serta `generateRepairDigitalReceiptBitmap` dan `RepairReceiptDialog` di `RepairSection.kt` dengan tetap menjaga format cetak termal `generateRepairReceiptBitmap`.
+- **Area Terdampak**: `ReceiptRenderer.kt`, `SettingsSection.kt`, `ShoppingSection.kt`, `RepairSection.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`).
+
 ## 2026-12-11
 
 ### [WL-033] Penambahan Informasi & Pilihan "Dikerjakan oleh" pada Detail Servis

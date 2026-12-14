@@ -1464,6 +1464,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UserManagementSettings(viewModel: AppViewModel) {
     val users by viewModel.users.collectAsState()
@@ -1605,7 +1606,11 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                 }
                             }
                             val idLabel = if (u.username.contains("@")) "Gmail" else "Username"
-                            val roleLabel = if (AppViewModel.isOwnerEmail(u.username)) "Owner (Admin)" else u.role
+                            val roleLabel = when {
+                                AppViewModel.isOwnerEmail(u.username) -> "Owner (Admin)"
+                                u.role.equals("Teknisi", ignoreCase = true) -> "Teknisi"
+                                else -> u.role
+                            }
                             Text(
                                 "$idLabel: ${u.username} | Role: $roleLabel",
                                 style = MaterialTheme.typography.labelMedium,
@@ -1829,13 +1834,46 @@ fun UserManagementSettings(viewModel: AppViewModel) {
 
                     // Role Selector
                     Text("Pilih Peran Utama (Role):", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = inputRole == "Kasir", onClick = { inputRole = "Kasir" })
+                            RadioButton(
+                                selected = inputRole == "Kasir",
+                                onClick = {
+                                    inputRole = "Kasir"
+                                    if (editUserId == 0) {
+                                        inputPermDashboard = false
+                                        inputPermCashier = true
+                                        inputPermServices = true
+                                        inputPermInventory = false
+                                        inputPermCustomers = true
+                                        inputPermUsers = false
+                                        inputPermSettings = false
+                                    }
+                                }
+                            )
                             Text("Kasir")
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = inputRole.equals("Teknisi", ignoreCase = true),
+                                onClick = {
+                                    inputRole = "Teknisi"
+                                    if (editUserId == 0) {
+                                        inputPermDashboard = false
+                                        inputPermCashier = false
+                                        inputPermServices = true
+                                        inputPermInventory = true
+                                        inputPermCustomers = false
+                                        inputPermUsers = false
+                                        inputPermSettings = false
+                                    }
+                                }
+                            )
+                            Text("Teknisi")
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = inputRole == "Admin", onClick = { inputRole = "Admin" })

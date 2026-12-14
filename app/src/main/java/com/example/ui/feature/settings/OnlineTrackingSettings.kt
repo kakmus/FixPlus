@@ -58,6 +58,8 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
     val backupConfig by viewModel.gitHubBackupConfig.collectAsState()
     val syncUiState by viewModel.trackingSyncUiState.collectAsState()
     val repairs by viewModel.repairs.collectAsState()
+    val currentUser by viewModel.currentUser.collectAsState()
+    val isUserAdmin = currentUser?.role?.equals("Admin", ignoreCase = true) == true
     val botUsernameState by TelegramBotEngine.botUsername.collectAsState()
     val cachedBotUsername = botUsernameState?.takeIf { it.isNotBlank() }
         ?: TelegramBotPreferences.getCachedBotUsername(context)
@@ -937,6 +939,12 @@ fun OnlineTrackingSettings(viewModel: AppViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+
+        if (isUserAdmin) {
+            item {
+                WebReportPublishCard(viewModel = viewModel)
             }
         }
     }

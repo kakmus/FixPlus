@@ -5,8 +5,12 @@ import com.example.data.AppRepository
 import com.example.data.RepairRecord
 import com.example.data.ServiceProduct
 import com.example.data.SparePart
+import com.example.data.ai.AiChatTurn
+import com.example.data.ai.AiProviderConfigStore
+import com.example.data.ai.AiVendor
 import com.example.data.ai.GroqApiClient
-import com.example.data.ai.GroqChatTurn
+import com.example.data.ai.MultiProviderAiClient
+import com.example.data.ai.ProviderConfig
 import com.example.data.tracking.OnlineTrackingManager
 import com.example.domain.model.RepairStatus
 import com.google.firebase.Firebase
@@ -32,7 +36,8 @@ class TelegramCustomerResponder(
 ) {
     private val appCtx = context.applicationContext
     private val shopPrefs = appCtx.getSharedPreferences("shop_settings", Context.MODE_PRIVATE)
-    private val groqClient = GroqApiClient()
+    private val groqClient = GroqApiClient(appCtx)
+    private val multiClient = MultiProviderAiClient()
     private val idLocale = Locale("id", "ID")
 
     private data class ShopInfo(
@@ -570,14 +575,32 @@ class TelegramCustomerResponder(
               $catalogSummary
         """.trimIndent()
 
+        val (activeVendor, activeModelId) = AiProviderConfigStore.loadActiveSelection(appCtx)
+        val configs = AiProviderConfigStore.loadAllConfigs(appCtx)
+        val activeConfig = configs[activeVendor] ?: ProviderConfig(activeVendor)
+
         return try {
-            if (groqClient.isApiKeyConfigured()) {
+            if (activeVendor != AiVendor.FIREBASE_GEMINI && AiProviderConfigStore.isVendorReady(activeConfig)) {
+                val key = AiProviderConfigStore.getEffectiveApiKey(activeConfig)
+                withTimeout(15_000L) {
+                    multiClient.generateChatCompletion(
+                        vendor = activeVendor,
+                        apiKey = key,
+                        baseUrl = activeConfig.baseUrl,
+                        modelId = activeModelId,
+                        turns = listOf(
+                            AiChatTurn("system", systemPrompt),
+                            AiChatTurn("user", customerQuestion)
+                        )
+                    )
+                }
+            } else if (groqClient.isApiKeyConfigured()) {
                 withTimeout(15_000L) {
                     groqClient.generateChatCompletion(
                         modelId = "llama-3.3-70b-versatile",
                         turns = listOf(
-                            GroqChatTurn("system", systemPrompt),
-                            GroqChatTurn("user", customerQuestion)
+                            com.example.data.ai.GroqChatTurn("system", systemPrompt),
+                            com.example.data.ai.GroqChatTurn("user", customerQuestion)
                         )
                     )
                 }

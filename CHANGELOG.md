@@ -7,6 +7,18 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 ## [Terkini / Unreleased]
 
 ### Ditambahkan
+- **Laporan Web Terenkripsi di GitHub Pages (Khusus Admin)**:
+  - Penerbitan manual `laporan.json` dan `laporan.html` (dibangun dari konstanta di `ReportPublisher.kt` sebagai satu berkas mandiri tanpa CDN/library luar) ke folder publikasi GitHub Pages yang sama tanpa mengubah `tickets.json`, `index.html`, maupun alur tracking pelanggan.
+  - Payload agregat `v=1` bebas data pribadi (tanpa nama pelanggan, nomor HP, nomor faktur, `itemsJson` mentah, maupun nama barang), merangkum metrik transaksi & servis harian hingga 400 hari terakhir serta snapshot nilai stok, stok kritis, *dead stock*, piutang (`BON_PIUTANG`), dan DP aktif.
+  - Seluruh isi laporan dienkripsi langsung di aplikasi menggunakan **PBKDF2-HMAC-SHA256** (`210.000` iterasi, salt acak 16 byte) dan **AES-256-GCM** (IV acak 12 byte); password disimpan lokal di perangkat saja (minimal 10 karakter) dan tidak pernah dikirim ke GitHub, Firestore, maupun log.
+  - Halaman **`laporan.html`** responsif (HP & laptop), `noindex`, mode gelap otomatis, aksen `#006D32`, layar kunci Web Crypto (`fetch no-store`, PBKDF2 + AES-GCM, password hanya di memori, tombol **Kunci**), filter periode (**Hari ini**, **7 hari**, **Bulan ini**, **Bulan lalu**, **Kustom**), waktu terbit `generatedAt`, tabel Rupiah (`id-ID`) dengan scroll horizontal, print stylesheet rapi, serta 5 tab (**Ringkasan** dengan perbandingan periode sebelumnya & grafik batang harian SVG, **Laba Rugi**, **Kas**, **Servis**, dan **Stok & Piutang**).
+  - Kartu **Laporan Web** khusus Admin di **Pengaturan > Tracking Online** lengkap dengan kolom password (tampil/sembunyi), tombol **Terbitkan Laporan**, status terbit terakhir, dan tombol salin link `laporan.html`.
+- **Peran (Role) "Teknisi" di Kelola Pengguna**: Menambahkan pilihan role **Teknisi** (urutan Kasir, Teknisi, Admin) beserta pengaturan hak akses awal otomatis saat membuat pengguna baru (`Servis` & `Inventaris`), dan menyaring dropdown **Dikerjakan oleh** di form servis agar hanya menampilkan akun aktif ber-role **Teknisi**.
+- **Dukungan Multi-Provider AI & API Key Custom**:
+  - Pengaturan **API Key AI Custom** lintas penyedia di halaman **AI Asisten** (mendukung Firebase Gemini, Groq, Gemini REST API, OpenAI, Anthropic, OpenRouter, DeepSeek, serta endpoint OpenAI-compatible seperti Z.AI/GLM).
+  - Deteksi otomatis jenis provider dan daftar model yang tersedia langsung dari API Key, pencarian & pemilihan model aktif, serta chip pengalih cepat provider yang juga otomatis digunakan bersama oleh **AI Asisten**, **Catatan AI**, dan **Bot Telegram**.
+- **Struk Digital Modern (`ReceiptRenderer`)**: Desain ulang gambar struk digital yang lebih modern dan terstruktur untuk **Kasir POS**, **Tanda Terima / Nota Servis** (dilengkapi QR Code & link tracking online), dan **Pre-Order**.
+- **Pembersihan Riwayat Chat & Langganan Lama**: Pembersihan otomatis riwayat pesan **AI Asisten** (lewat 24 jam atau >60 pesan), pemangkasan log aktivitas **Bot Telegram** berumur >7 hari dan langganan tiket lama yang sudah selesai, serta tombol manual **Bersihkan Lama** dan **Hapus** di pengaturan log Bot Telegram.
 - **Informasi "Dikerjakan oleh" pada Detail Servis**: Dialog **Detail Servis** kini selalu menampilkan siapa yang mengerjakan servis (**Dikerjakan oleh**, beserta tombol **Pilih / Ubah** langsung dari daftar teknisi, pengguna aktif, atau ketik manual) serta **Diterima oleh**. Form **Terima / Edit Servis** juga menyediakan pilihan **Dikerjakan oleh**, dan nama akun yang sedang aktif otomatis terisi saat status dipindahkan ke **Dikerjakan** / **Selesai** jika belum dipilih.
 - **Keamanan Berlapis PIN 6-Digit**:
   - Setiap login baru melalui **Google (Gmail)** kini dilanjutkan dengan verifikasi **PIN 6 digit** (bagi akun yang belum memiliki PIN 6 digit, aplikasi otomatis meminta pengguna membuat dan mengonfirmasi PIN baru).
@@ -44,12 +56,16 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 - **Alarm Pengingat Berkelanjutan**: Catatan & pengingat kini membunyikan suara dan getar terus-menerus maksimal 3 menit hingga dihentikan pengguna.
 
 ### Diubah
+- **Kartu Pendapatan & Laba Dashboard Periode Bulan Ini**: Kartu ringkasan pendapatan (`BentoRevenueCard`) dan kartu rincian pendapatan/laba di halaman **Laporan** kini menghitung omset, biaya modal, laba bersih, dan margin laba khusus periode bulan berjalan (disertai keterangan nama bulan berjalan).
+- **Dropdown Status pada Edit Detail Servis**: Menyembunyikan status **`Diambil`** dari dropdown **Status Perbaikan** pada form edit servis sehingga status `Diambil` hanya ditetapkan melalui proses pengambilan/pembayaran di **Kasir**.
 - **Login Menggunakan Akun Google (Gmail) Khusus Email Terdaftar**: Halaman login, layar kunci sesi, dialog **Ganti Akun**, dan kunci akses **Pengaturan** kini memakai tombol **Masuk dengan Google** (Firebase Authentication + Jetpack Credential Manager). Hanya **Owner** (`itiga.gt@gmail.com`, selalu memiliki akses Admin penuh dan tidak dapat dihapus/dinonaktifkan) serta email Gmail yang sudah ditambahkan & berstatus **Aktif** di **Pengaturan > Pengguna** yang bisa masuk — daftar akun ikut tersinkronisasi antar perangkat melalui Cloud Firestore. Email yang belum terdaftar otomatis ditolak.
 - **Halaman Login Diaktifkan Kembali**: Menghapus *auto-login* otomatis saat aplikasi dibuka sehingga halaman **Login** selalu tampil terlebih dahulu setiap kali aplikasi dijalankan.
 - **Backup Otomatis GitHub Menjadi Harian Terjadwal**: Mengubah auto-backup database (`.db`) ke GitHub dari jeda 2 menit setiap perubahan data menjadi terjadwal otomatis **1x sehari** (default pukul **22:00**, jam dapat diubah langsung melalui menu **Pengaturan > Database & Backup**). Jadwal tetap aktif setelah perangkat restart dan otomatis mengejar backup jika waktu hari tersebut terlewat (backup manual kapan saja tetap tersedia).
 - **Mode Pembayaran Servis di Kasir**: Saat membayar transaksi dari menu Servis (`pendingRepair`), katalog sparepart (beserta bar pencarian/urutan dan tombol keranjang kosong) disembunyikan dan rincian biaya servis langsung ditampilkan secara terbuka agar kasir fokus pada tagihan servis.
 
 ### Diperbaiki
+- **Tab Aktif Terreset Saat Rotasi Layar**: State tab aktif (`selectedTab`) kini disimpan dengan `rememberSaveable` dan `MainActivity` menangani perubahan konfigurasi orientasi/ukuran layar (`configChanges`) agar halaman yang sedang dibuka tidak kembali ke tab Kasir saat layar diputar.
+- **Error Build KSP `AWT-EventQueue-0` NullPointerException**: Memperbarui KSP ke versi `2.3.6` dan menambahkan mode `-Djava.awt.headless=true` pada Gradle JVM agar kompilasi di lingkungan headless berjalan lancar.
 - **Sesi Login Google Tidak Tersimpan Saat Buka Ulang Aplikasi**: Aplikasi kini otomatis memulihkan sesi akun Gmail yang sudah login ketika dibuka kembali lewat ikon menu HP (dengan tetap memverifikasi status aktif/izin akun secara aman) serta tidak lagi mengeluarkan pengguna secara otomatis setelah 5 menit tidak aktif.
 - **Kolom PIN di Edit Pengguna**: Tidak lagi menampilkan teks acak (hasil enkripsi/hash PIN) yang membuat kolom terkunci saat mengedit akun di **Pengaturan > Pengguna**. Kolom PIN kini tampil kosong sebagai opsi **PIN Baru 4-Digit (Opsional)** dengan tombol lihat/sembunyikan PIN — biarkan kosong untuk tetap memakai PIN lama, atau ketik 4 angka baru untuk menggantinya.
 - **Sinkronisasi Multi-Device (Instalasi Baru Kosong & Hapus Permanen)**:
@@ -86,32 +102,34 @@ Semua perubahan penting pada aplikasi **Servis HP & POS** dicatat di berkas ini.
 2. **Kasir POS Terintegrasi (`Kasir`)**
    - Penjualan sparepart retail dari katalog inventaris (pencarian, pengurutan, keranjang belanja).
    - Checkout pembayaran servis (dengan tampilan khusus bebas katalog saat membayar servis, penyesuaian biaya jasa/part toko lain/biaya lainnya, potongan diskon, DP otomatis, metode Tunai/Transfer/E-Wallet/Kartu, status Lunas atau Piutang/Bon, serta pengurangan stok atomik).
-   - Struk digital dengan opsi simpan gambar ke galeri dan bagikan teks struk, riwayat transaksi terfilter, edit transaksi (Admin), dan void/pembatalan dengan pengembalian stok otomatis.
+   - Struk digital modern (`ReceiptRenderer`, dengan QR & link tracking untuk transaksi servis) lengkap dengan opsi simpan gambar ke galeri dan bagikan teks struk, riwayat transaksi terfilter, edit transaksi (Admin), dan void/pembatalan dengan pengembalian stok otomatis.
 
 3. **Inventaris & Belanja (`Inventaris` & `Belanja`)**
    - Manajemen stok sparepart (SKU, modal, harga jual, lokasi rak, peringatan stok kritis).
-   - Manajemen daftar belanja restock, Pre-Order (`PreOrder`), dan permintaan barang (`RequestedItem`).
+   - Manajemen daftar belanja restock, Pre-Order (`PreOrder` dengan struk digital modern), dan permintaan barang (`RequestedItem`).
 
 4. **Pelanggan (`Pelanggan`)**
    - Direktori pelanggan dengan nomor HP opsional, riwayat servis, dan akumulasi poin loyalitas otomatis dari transaksi.
 
-5. **Laporan & Analitik (`Laporan`)**
-   - **Ringkasan Dashboard**: Servis aktif, stok kritis, omset & profit bersih, performa teknisi.
+5. **Laporan & Analitik (`Laporan` & Laporan Web Terenkripsi)**
+   - **Ringkasan Dashboard**: Servis aktif, stok kritis, omset & profit bersih bulan berjalan, performa teknisi.
    - **Keuangan (SAK)**: Laporan laba rugi, aset inventaris, kas & piutang, serta ringkasan saran finansial.
    - **Grafik & Detail**: Analisis tren keuangan dan volume servis harian, bulanan, tahunan, maupun rentang kustom. *(Tab Estimasi Harga telah dihapus dari Laporan).*
+   - **Laporan Web Terenkripsi (Admin)**: Publikasi manual agregat laporan terenkripsi **PBKDF2 + AES-256-GCM** (`laporan.json` / `laporan.html`) ke GitHub Pages tanpa data pribadi pelanggan.
 
 6. **Catatan & Pengingat Alarm (`Catatan`)**
    - Pembuatan catatan & jadwal pengingat prioritas dengan layanan alarm suara dan getar berkelanjutan hingga 3 menit sampai dimatikan pengguna.
 
 7. **AI Asisten (`AI Asisten`)**
    - Asisten AI terhubung konteks database toko untuk diagnosa kerusakan, saran restock, analisis performa toko, dan eksekusi aksi catatan/pengingat.
+   - Mendukung berbagai penyedia AI dan **API Key Custom** (Firebase Gemini, Groq, Gemini REST, OpenAI, Anthropic, OpenRouter, DeepSeek, serta OpenAI-compatible seperti Z.AI/GLM) dengan deteksi model otomatis serta pembersihan riwayat chat lama otomatis.
 
 8. **Layanan Pelanggan Bot Telegram (`Setting` -> Bot Telegram)**
-   - Layanan pelanggan otomatis via Telegram (`/cek`, `/estimasi`, `/jambuka`, `/lokasi`, `/garansi`), simulator respons, dan notifikasi progres servis otomatis ke pelanggan yang berlangganan.
+   - Layanan pelanggan otomatis via Telegram (`/cek`, `/estimasi`, `/jambuka`, `/lokasi`, `/garansi`) yang otomatis mengikuti provider & model AI aktif di aplikasi, simulator respons, notifikasi progres servis otomatis, serta pembersihan log dan langganan tiket lama.
 
 9. **Manajemen Pengguna, Keamanan & Pengaturan (`Setting`)**
-   - Multi-role user dengan izin akses granular per modul, PIN login & kunci sesi otomatis, serta kontrol **aktifkan/nonaktifkan user**.
-   - Pengaturan profil toko & footer nota, **Tracking Online** (Portal Web GitHub Pages, Bot Telegram Deep-Link, URL kustom, dan pratinjau QR/Barcode), backup/restore file `.db`, ekspor/impor CSV, Auto Backup GitHub, dan log audit aktivitas. *(Integrasi backup Google Sheets telah dihapus).*
+   - Multi-role user (**Admin**, **Kasir**, **Teknisi**) dengan izin akses granular per modul, PIN login 6-digit & kunci sesi otomatis, serta kontrol **aktifkan/nonaktifkan user**.
+   - Pengaturan profil toko & footer nota, **Tracking Online** (Portal Web GitHub Pages, Bot Telegram Deep-Link, URL kustom, pratinjau QR/Barcode, serta penerbitan manual **Laporan Web Terenkripsi** khusus Admin), backup/restore file `.db`, ekspor/impor CSV, Auto Backup GitHub, dan log audit aktivitas. *(Integrasi backup Google Sheets telah dihapus).*
 
 10. **Sinkronisasi Cloud Real-Time Multi-Device (Firebase Firestore)**
     - Sinkronisasi dua arah instan antar perangkat (hingga 10 perangkat/pengguna aktif): data servis, kasir, stok sparepart, pelanggan, teknisi, pre-order, permintaan barang, dan catatan langsung seragam di semua perangkat saat ditambah, diubah, maupun dihapus.

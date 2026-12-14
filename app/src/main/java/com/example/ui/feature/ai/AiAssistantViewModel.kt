@@ -1,23 +1,29 @@
 package com.example.ui.feature.ai
 
 import android.app.Application
-import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
 import com.example.data.AppRepository
 import com.example.data.RoomAppRepository
+import com.example.data.ai.AiChatTurn
 import com.example.data.ai.AiNoteActionParser
+import com.example.data.ai.AiProviderConfigStore
+import com.example.data.ai.AiVendor
 import com.example.data.ai.DatabaseAiContextBuilder
 import com.example.data.ai.DatabaseSnapshotSummary
-import com.example.data.ai.GroqApiClient
-import com.example.data.ai.GroqChatTurn
-import com.example.data.ai.MissingGroqApiKeyException
+import com.example.data.ai.DetectedAiModel
+import com.example.data.ai.MissingAiApiKeyException
+import com.example.data.ai.MultiProviderAiClient
+import com.example.data.ai.ProviderConfig
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,8 +31,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "AiAssistantViewModel"
-private const val PREFS_NAME = "ai_assistant_prefs"
-private const val KEY_SELECTED_PROVIDER = "selected_ai_provider"
+private const val MAX_CHAT_MESSAGES = 60
+private const val MESSAGE_RETENTION_MS = 24L * 60 * 60 * 1000
 
 enum class AiProvider(
     val shortName: String,
@@ -70,8 +76,8 @@ class AiAssistantViewModel(
         repository = RoomAppRepository(AppDatabase.getDatabase(application).appDao())
     )
 
-    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val groqClient = GroqApiClient()
+    private val appContext = application.applicationContext
+    private val multiClient = MultiProviderAiClient()
     private val dbContextBuilder = DatabaseAiContextBuilder(repository)
 
     // Lazy initialization of Firebase AI Logic model with latest supported gemini-3.8-flash
@@ -81,21 +87,41 @@ class AiAssistantViewModel(
         )
     }
 
-    private val _selectedProvider = MutableStateFlow(loadSavedProvider())
-    val selectedProvider: StateFlow<AiProvider> = _selectedProvider.asStateFlow()
+    private val _providerConfigs = MutableStateFlow(AiProviderConfigStore.loadAllConfigs(appContext))
+    val providerConfigs: StateFlow<Map<AiVendor, ProviderConfig>> = _providerConfigs.asStateFlow()
+
+    private val _availableModels = MutableStateFlow(
+        AiProviderConfigStore.buildAvailableModels(_providerConfigs.value)
+    )
+    val availableModels: StateFlow<List<DetectedAiModel>> = _availableModels.asStateFlow()
+
+    private val _selectedModel = MutableStateFlow(resolveInitialSelectedModel())
+    val selectedModel: StateFlow<DetectedAiModel> = _selectedModel.asStateFlow()
+
+    private val _isDetectingModels = MutableStateFlow(false)
+    val isDetectingModels: StateFlow<Boolean> = _isDetectingModels.asStateFlow()
+
+    private val _detectingVendor = MutableStateFlow<AiVendor?>(null)
+    val detectingVendor: StateFlow<AiVendor?> = _detectingVendor.asStateFlow()
+
+    private val _detectionFeedback = MutableStateFlow<String?>(null)
+    val detectionFeedback: StateFlow<String?> = _detectionFeedback.asStateFlow()
 
     private val _dbSummary = MutableStateFlow<DatabaseSnapshotSummary?>(null)
     val dbSummary: StateFlow<DatabaseSnapshotSummary?> = _dbSummary.asStateFlow()
 
-    val isGroqConfigured: Boolean
-        get() = groqClient.isApiKeyConfigured()
+    val configuredVendorsCount: Int
+        get() = AiVendor.configurableVendors.count { vendor ->
+            val cfg = _providerConfigs.value[vendor]
+            cfg != null && AiProviderConfigStore.isVendorReady(cfg)
+        }
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(
         listOf(
             ChatMessage(
-                text = "Halo! Saya Asisten AI FixPlus yang terhubung langsung dengan database aplikasi (Tiket Servis, Stok Sparepart, Omset & Piutang Kasir, Pelanggan, Teknisi, Pre-Order, Ajuan Barang, serta Catatan & Pengingat).\n\nAnda dapat bertanya data toko secara real-time, diagnosa HP, atau memerintah langsung seperti: \"Ingatkan saya besok jam 09:00 cek stok LCD Samsung\".",
+                text = "Halo! Saya Asisten AI FixPlus yang terhubung langsung dengan database aplikasi (Tiket Servis, Stok Sparepart, Omset & Piutang Kasir, Pelanggan, Teknisi, Pre-Order, Ajuan Barang, serta Catatan & Pengingat).\n\nAnda dapat bertanya data toko secara real-time, diagnosa HP, atau menambahkan API Key AI custom (Groq, Gemini, OpenAI, Claude, OpenRouter, DeepSeek, Custom URL) lewat ikon Pengaturan di kanan atas.",
                 isFromUser = false,
-                providerLabel = "Asisten FixPlus • DB & Pengingat Aktif"
+                providerLabel = "Asisten FixPlus • Multi-Provider AI"
             )
         )
     )
@@ -108,9 +134,36 @@ class AiAssistantViewModel(
 
     init {
         refreshDatabaseSummary()
+        autoDetectMissingModelsInBackground()
+    }
+
+    private fun resolveInitialSelectedModel(): DetectedAiModel {
+        val (savedVendor, savedModelId) = AiProviderConfigStore.loadActiveSelection(appContext)
+        val available = AiProviderConfigStore.buildAvailableModels(_providerConfigs.value)
+        return available.find { it.vendor == savedVendor && it.modelId == savedModelId }
+            ?: DetectedAiModel(
+                vendor = savedVendor,
+                modelId = savedModelId,
+                displayName = savedModelId
+            ).takeIf { savedVendor != AiVendor.FIREBASE_GEMINI }
+            ?: AiProviderConfigStore.defaultBuiltInFirebaseModel
+    }
+
+    private fun autoDetectMissingModelsInBackground() {
+        viewModelScope.launch {
+            val currentConfigs = _providerConfigs.value
+            val needsScan = AiVendor.configurableVendors.filter { vendor ->
+                val cfg = currentConfigs[vendor] ?: return@filter false
+                AiProviderConfigStore.isVendorReady(cfg) && cfg.detectedModels.isEmpty() && cfg.lastDetectedAt == 0L
+            }
+            if (needsScan.isNotEmpty()) {
+                detectModelsForVendors(needsScan, silent = true)
+            }
+        }
     }
 
     fun refreshDatabaseSummary() {
+        pruneOldInMemoryMessages()
         viewModelScope.launch {
             try {
                 _dbSummary.value = dbContextBuilder.getQuickSummary()
@@ -122,17 +175,306 @@ class AiAssistantViewModel(
         }
     }
 
-    private fun loadSavedProvider(): AiProvider {
-        val savedName = prefs.getString(KEY_SELECTED_PROVIDER, null)
-        return AiProvider.entries.find { it.name == savedName } ?: AiProvider.GROQ_LLAMA_70B
+    fun pruneOldInMemoryMessages(): Int {
+        val current = _messages.value
+        if (current.size <= 1) return 0
+        val welcome = current.first()
+        val cutoff = System.currentTimeMillis() - MESSAGE_RETENTION_MS
+        val retained = current
+            .drop(1)
+            .filter { it.timestamp >= cutoff }
+            .takeLast(MAX_CHAT_MESSAGES)
+        val removed = (current.size - 1) - retained.size
+        if (removed > 0) {
+            _messages.value = listOf(welcome) + retained
+        }
+        return removed
     }
 
-    fun selectProvider(provider: AiProvider) {
-        _selectedProvider.value = provider
-        prefs.edit().putString(KEY_SELECTED_PROVIDER, provider.name).apply()
+    fun selectModel(model: DetectedAiModel) {
+        _selectedModel.value = model
+        AiProviderConfigStore.saveActiveSelection(appContext, model.vendor, model.modelId)
         if (_aiState.value is AiState.Error) {
             _aiState.value = AiState.Idle
         }
+    }
+
+    fun selectBuiltinGemini() {
+        selectModel(AiProviderConfigStore.defaultBuiltInFirebaseModel)
+    }
+
+    fun clearDetectionFeedback() {
+        _detectionFeedback.value = null
+    }
+
+    fun saveProviderAndDetectModels(
+        preferredVendor: AiVendor?,
+        rawApiKey: String,
+        rawBaseUrl: String,
+        manualModelId: String = ""
+    ) {
+        viewModelScope.launch {
+            _isDetectingModels.value = true
+            _detectingVendor.value = preferredVendor
+            _detectionFeedback.value = null
+
+            val cleanKey = rawApiKey.trim()
+            val cleanBaseUrl = rawBaseUrl.trim()
+            val cleanManualId = manualModelId.trim()
+
+            try {
+                if (preferredVendor == null) {
+                    // Smart auto-detection based on API key
+                    val detected = multiClient.detectProviderAndModelsByKey(
+                        rawKey = cleanKey,
+                        preferredVendor = null,
+                        customBaseUrl = cleanBaseUrl
+                    )
+                    val targetVendor = detected.vendor
+                    val finalModels = mergeManualModel(targetVendor, detected.models, cleanManualId)
+                    val newCfg = ProviderConfig(
+                        vendor = targetVendor,
+                        customApiKey = cleanKey,
+                        baseUrl = cleanBaseUrl.ifBlank { targetVendor.defaultBaseUrl },
+                        detectedModels = finalModels,
+                        lastDetectedAt = System.currentTimeMillis(),
+                        lastError = null
+                    )
+                    persistAndRefreshConfig(newCfg, autoSelectFirst = true)
+                    _detectionFeedback.value =
+                        "Terdeteksi provider ${targetVendor.displayName} (${finalModels.size} model tersedia)."
+                } else {
+                    val existing = _providerConfigs.value[preferredVendor] ?: ProviderConfig(preferredVendor)
+                    val effectiveBase = cleanBaseUrl.ifBlank { preferredVendor.defaultBaseUrl }
+                    val effectiveKey = cleanKey.ifBlank {
+                        if (preferredVendor == AiVendor.GROQ && existing.customApiKey.isBlank()) {
+                            AiProviderConfigStore.getBuiltInGroqKey()
+                        } else {
+                            ""
+                        }
+                    }
+
+                    // Persist entered key & baseUrl right away
+                    val baseCfg = existing.copy(
+                        customApiKey = cleanKey,
+                        baseUrl = effectiveBase
+                    )
+                    persistAndRefreshConfig(baseCfg, autoSelectFirst = false)
+
+                    if (preferredVendor.requiresApiKey && effectiveKey.isEmpty()) {
+                        if (cleanManualId.isNotEmpty()) {
+                            val manualList = listOf(
+                                DetectedAiModel(preferredVendor, cleanManualId, cleanManualId)
+                            )
+                            persistAndRefreshConfig(
+                                baseCfg.copy(detectedModels = manualList, lastError = "API Key belum diisi"),
+                                autoSelectFirst = false
+                            )
+                        }
+                        _detectionFeedback.value = "API Key ${preferredVendor.displayName} dikosongkan."
+                        return@launch
+                    }
+
+                    try {
+                        val fetched = multiClient.fetchAvailableModels(
+                            vendor = preferredVendor,
+                            apiKey = effectiveKey,
+                            baseUrl = effectiveBase
+                        )
+                        val finalModels = mergeManualModel(preferredVendor, fetched, cleanManualId)
+                        val updatedCfg = baseCfg.copy(
+                            detectedModels = finalModels,
+                            lastDetectedAt = System.currentTimeMillis(),
+                            lastError = null
+                        )
+                        persistAndRefreshConfig(updatedCfg, autoSelectFirst = true, preferModelId = cleanManualId.ifBlank { null })
+                        _detectionFeedback.value =
+                            "Berhasil mendeteksi ${finalModels.size} model dari ${preferredVendor.displayName}."
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val msg = e.localizedMessage ?: "Gagal mendeteksi model ${preferredVendor.displayName}."
+                        if (cleanManualId.isNotEmpty()) {
+                            val fallbackList = mergeManualModel(preferredVendor, existing.detectedModels, cleanManualId)
+                            val updatedCfg = baseCfg.copy(
+                                detectedModels = fallbackList,
+                                lastError = msg
+                            )
+                            persistAndRefreshConfig(updatedCfg, autoSelectFirst = true, preferModelId = cleanManualId)
+                            _detectionFeedback.value =
+                                "Model manual '$cleanManualId' disimpan, namun deteksi otomatis gagal: $msg"
+                        } else {
+                            val updatedCfg = baseCfg.copy(lastError = msg)
+                            persistAndRefreshConfig(updatedCfg, autoSelectFirst = false)
+                            _detectionFeedback.value = msg
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _detectionFeedback.value = e.localizedMessage ?: "Gagal mendeteksi provider & model."
+            } finally {
+                _isDetectingModels.value = false
+                _detectingVendor.value = null
+            }
+        }
+    }
+
+    fun detectModelsForAllConfiguredProviders() {
+        viewModelScope.launch {
+            val currentConfigs = _providerConfigs.value
+            val readyVendors = AiVendor.configurableVendors.filter { vendor ->
+                val cfg = currentConfigs[vendor] ?: return@filter false
+                AiProviderConfigStore.isVendorReady(cfg)
+            }
+            if (readyVendors.isEmpty()) {
+                _detectionFeedback.value =
+                    "Belum ada provider dengan API Key atau Custom URL yang siap dideteksi."
+                return@launch
+            }
+            detectModelsForVendors(readyVendors, silent = false)
+        }
+    }
+
+    fun clearProviderConfig(vendor: AiVendor) {
+        if (vendor == AiVendor.FIREBASE_GEMINI) return
+        val cleared = ProviderConfig(
+            vendor = vendor,
+            customApiKey = "",
+            baseUrl = vendor.defaultBaseUrl,
+            detectedModels = emptyList(),
+            lastDetectedAt = 0L,
+            lastError = null
+        )
+        persistAndRefreshConfig(cleared, autoSelectFirst = false)
+
+        if (_selectedModel.value.vendor == vendor) {
+            val stillAvailable = _availableModels.value.find {
+                it.vendor == vendor && it.modelId == _selectedModel.value.modelId
+            }
+            if (stillAvailable == null) {
+                selectBuiltinGemini()
+            }
+        }
+        _detectionFeedback.value = "Konfigurasi custom ${vendor.displayName} dihapus."
+    }
+
+    private suspend fun detectModelsForVendors(vendors: List<AiVendor>, silent: Boolean) {
+        if (!silent) {
+            _isDetectingModels.value = true
+            _detectionFeedback.value = null
+        }
+        try {
+            val snapshotConfigs = _providerConfigs.value
+            val results = coroutineScope {
+                vendors.map { vendor ->
+                    async {
+                        val cfg = snapshotConfigs[vendor] ?: ProviderConfig(vendor)
+                        val key = AiProviderConfigStore.getEffectiveApiKey(cfg)
+                        val base = cfg.baseUrl.ifBlank { vendor.defaultBaseUrl }
+                        try {
+                            val detected = multiClient.fetchAvailableModels(vendor, key, base)
+                            cfg.copy(
+                                detectedModels = detected,
+                                lastDetectedAt = System.currentTimeMillis(),
+                                lastError = null
+                            ) to true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            cfg.copy(
+                                lastError = e.localizedMessage ?: "Gagal deteksi model"
+                            ) to false
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            val updatedMap = _providerConfigs.value.toMutableMap()
+            var successProviders = 0
+            var totalModels = 0
+            results.forEach { (cfg, ok) ->
+                updatedMap[cfg.vendor] = cfg
+                if (ok) {
+                    successProviders++
+                    totalModels += cfg.detectedModels.size
+                }
+            }
+            AiProviderConfigStore.saveAllConfigs(appContext, updatedMap)
+            _providerConfigs.value = updatedMap
+            _availableModels.value = AiProviderConfigStore.buildAvailableModels(updatedMap)
+            ensureValidSelectedModel()
+
+            if (!silent) {
+                _detectionFeedback.value = if (successProviders > 0) {
+                    "Deteksi selesai: $totalModels model ditemukan dari $successProviders/${vendors.size} provider aktif."
+                } else {
+                    "Tidak ada model baru yang terdeteksi. Periksa koneksi internet atau API Key Anda."
+                }
+            }
+        } finally {
+            if (!silent) {
+                _isDetectingModels.value = false
+                _detectingVendor.value = null
+            }
+        }
+    }
+
+    private fun persistAndRefreshConfig(
+        config: ProviderConfig,
+        autoSelectFirst: Boolean,
+        preferModelId: String? = null
+    ) {
+        val updated = _providerConfigs.value.toMutableMap()
+        updated[config.vendor] = config
+        AiProviderConfigStore.saveAllConfigs(appContext, updated)
+        _providerConfigs.value = updated
+        val rebuilt = AiProviderConfigStore.buildAvailableModels(updated)
+        _availableModels.value = rebuilt
+
+        if (autoSelectFirst) {
+            val target = preferModelId?.let { id ->
+                rebuilt.find { it.vendor == config.vendor && it.modelId == id }
+            } ?: rebuilt.firstOrNull { it.vendor == config.vendor }
+            if (target != null) {
+                selectModel(target)
+                return
+            }
+        }
+        ensureValidSelectedModel()
+    }
+
+    private fun ensureValidSelectedModel() {
+        val current = _selectedModel.value
+        val available = _availableModels.value
+        val matched = available.find { it.selectionKey == current.selectionKey }
+        if (matched != null) {
+            _selectedModel.value = matched
+        } else {
+            val sameVendor = available.firstOrNull { it.vendor == current.vendor }
+            if (sameVendor != null) {
+                selectModel(sameVendor)
+            } else {
+                selectBuiltinGemini()
+            }
+        }
+    }
+
+    private fun mergeManualModel(
+        vendor: AiVendor,
+        models: List<DetectedAiModel>,
+        manualModelId: String
+    ): List<DetectedAiModel> {
+        if (manualModelId.isBlank()) return models
+        if (models.any { it.modelId.equals(manualModelId, ignoreCase = true) }) return models
+        return listOf(
+            DetectedAiModel(
+                vendor = vendor,
+                modelId = manualModelId,
+                displayName = manualModelId
+            )
+        ) + models
     }
 
     fun retryLastMessage() {
@@ -148,12 +490,15 @@ class AiAssistantViewModel(
     }
 
     private fun executePrompt(trimmed: String, addUserBubble: Boolean) {
+        pruneOldInMemoryMessages()
         if (addUserBubble) {
             val userMsg = ChatMessage(text = trimmed, isFromUser = true)
             _messages.value = _messages.value + userMsg
         }
 
-        val provider = _selectedProvider.value
+        val activeModel = _selectedModel.value
+        val vendor = activeModel.vendor
+        val vendorConfig = _providerConfigs.value[vendor] ?: ProviderConfig(vendor)
 
         viewModelScope.launch {
             _aiState.value = AiState.Loading
@@ -163,38 +508,47 @@ class AiAssistantViewModel(
                 refreshDatabaseSummary()
                 val systemPrompt = buildSystemContextPrompt(dbSnapshot)
 
-                val replyText = if (provider.isGroq) {
+                val replyText = if (vendor == AiVendor.FIREBASE_GEMINI) {
+                    val fullPrompt = "$systemPrompt\n\nPertanyaan teknisi/pengguna: $trimmed"
+                    val modelInstance = if (activeModel.modelId == "gemini-3.8-flash") {
+                        generativeModel
+                    } else {
+                        Firebase.ai.generativeModel(modelName = activeModel.modelId)
+                    }
+                    val response = withTimeout(35_000L) {
+                        modelInstance.generateContent(fullPrompt)
+                    }
+                    response.text.orEmpty().trim()
+                } else {
                     val historyTurns = _messages.value
                         .drop(1) // Skip initial static welcome message
                         .takeLast(8)
                         .map { msg ->
-                            GroqChatTurn(
+                            AiChatTurn(
                                 role = if (msg.isFromUser) "user" else "assistant",
                                 content = msg.text
                             )
                         }
                     val turns = buildList {
-                        add(GroqChatTurn(role = "system", content = systemPrompt))
+                        add(AiChatTurn(role = "system", content = systemPrompt))
                         if (historyTurns.isEmpty() || historyTurns.last().content != trimmed) {
                             addAll(historyTurns)
-                            add(GroqChatTurn(role = "user", content = trimmed))
+                            add(AiChatTurn(role = "user", content = trimmed))
                         } else {
                             addAll(historyTurns)
                         }
                     }
 
-                    withTimeout(40_000L) {
-                        groqClient.generateChatCompletion(
-                            modelId = provider.modelId,
+                    val effectiveKey = AiProviderConfigStore.getEffectiveApiKey(vendorConfig)
+                    withTimeout(45_000L) {
+                        multiClient.generateChatCompletion(
+                            vendor = vendor,
+                            apiKey = effectiveKey,
+                            baseUrl = vendorConfig.baseUrl,
+                            modelId = activeModel.modelId,
                             turns = turns
                         )
                     }
-                } else {
-                    val fullPrompt = "$systemPrompt\n\nPertanyaan teknisi/pengguna: $trimmed"
-                    val response = withTimeout(35_000L) {
-                        generativeModel.generateContent(fullPrompt)
-                    }
-                    response.text.orEmpty().trim()
                 }
 
                 if (replyText.isNotBlank()) {
@@ -202,7 +556,7 @@ class AiAssistantViewModel(
                         rawReply = replyText,
                         repository = repository,
                         context = getApplication(),
-                        createdBy = "AI (${provider.shortName})"
+                        createdBy = "AI (${activeModel.displayName})"
                     )
                     if (outcome.appliedSummaries.isNotEmpty()) {
                         refreshDatabaseSummary()
@@ -213,17 +567,17 @@ class AiAssistantViewModel(
                     _messages.value = _messages.value + ChatMessage(
                         text = displayText,
                         isFromUser = false,
-                        providerLabel = if (provider.isGroq) "${provider.shortName} (${provider.engineLabel} • DB)" else "${provider.shortName} • DB",
+                        providerLabel = "${vendor.shortLabel} • ${activeModel.displayName} • DB",
                         appliedActions = outcome.appliedSummaries
                     )
                     _aiState.value = AiState.Success
                 } else {
                     _aiState.value = AiState.Error("Model AI tidak menghasilkan respon teks. Silakan coba lagi.")
                 }
-            } catch (e: MissingGroqApiKeyException) {
-                Log.w(TAG, "Missing GROQ_API_KEY for Groq: ${e.message}")
+            } catch (e: MissingAiApiKeyException) {
+                Log.w(TAG, "Missing API Key for ${e.vendor.name}: ${e.message}")
                 _aiState.value = AiState.Error(
-                    message = e.message ?: "GROQ_API_KEY belum diatur di panel Secrets AI Studio.",
+                    message = e.message ?: "API Key ${e.vendor.displayName} belum diatur.",
                     isMissingKeyError = true
                 )
             } catch (e: TimeoutCancellationException) {
@@ -256,11 +610,12 @@ class AiAssistantViewModel(
     }
 
     fun clearMessages() {
+        val active = _selectedModel.value
         _messages.value = listOf(
             ChatMessage(
                 text = "Riwayat percakapan telah dibersihkan. Database toko tetap terhubung—silakan tanyakan stok sparepart, status servis pelanggan, omset/piutang kasir, atau diagnosa HP.",
                 isFromUser = false,
-                providerLabel = "${_selectedProvider.value.shortName} • DB Terhubung"
+                providerLabel = "${active.vendor.shortLabel} • ${active.displayName} • DB Terhubung"
             )
         )
         _aiState.value = AiState.Idle

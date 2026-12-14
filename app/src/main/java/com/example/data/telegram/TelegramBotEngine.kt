@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.data.AppDatabase
 import com.example.data.RepairRecord
 import com.example.data.RoomAppRepository
+import com.example.domain.model.RepairStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -38,6 +40,7 @@ data class TelegramMessageLog(
 object TelegramBotEngine {
     private const val TAG = "TelegramBotEngine"
     private const val MAX_LOGS = 40
+    private const val LOG_RETENTION_MS = 7L * 24 * 60 * 60 * 1000
 
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val apiClient = TelegramBotApiClient()
@@ -204,6 +207,14 @@ object TelegramBotEngine {
         val responder = TelegramCustomerResponder(appCtx, repository)
         var backoffMs = 2_000L
 
+        runCatching {
+            pruneOldChatHistory(
+                context = appCtx,
+                maxLogAgeMs = LOG_RETENTION_MS,
+                removeAllClosedSubscriptions = false
+            )
+        }
+
         if (!commandsSynced) {
             apiClient.getMe().onSuccess { info ->
                 _botUsername.value = info.username
@@ -278,7 +289,53 @@ object TelegramBotEngine {
     }
 
     private fun appendLog(entry: TelegramMessageLog) {
-        _logs.value = (listOf(entry) + _logs.value).take(MAX_LOGS)
+        val cutoff = System.currentTimeMillis() - LOG_RETENTION_MS
+        _logs.value = (listOf(entry) + _logs.value)
+            .filter { it.timestamp >= cutoff }
+            .take(MAX_LOGS)
+    }
+
+    fun clearLogs() {
+        _logs.value = emptyList()
+    }
+
+    suspend fun pruneOldChatHistory(
+        context: Context,
+        maxLogAgeMs: Long = 24L * 60 * 60 * 1000,
+        removeAllClosedSubscriptions: Boolean = true
+    ): Int {
+        val appCtx = context.applicationContext
+        val now = System.currentTimeMillis()
+        val beforeLogs = _logs.value
+        val keptLogs = beforeLogs.filter { now - it.timestamp < maxLogAgeMs }
+        val removedLogs = beforeLogs.size - keptLogs.size
+        if (removedLogs > 0) {
+            _logs.value = keptLogs
+        }
+
+        val removedSubs = runCatching {
+            val repairs = RoomAppRepository(AppDatabase.getDatabase(appCtx).appDao()).allRepairs.first()
+            val closedStatuses = setOf(
+                RepairStatus.DIAMBIL,
+                RepairStatus.DIBATALKAN,
+                RepairStatus.TIDAK_BISA
+            )
+            val activeRepairs = repairs.filter { it.status !in closedStatuses }
+            val activeRepairIds = activeRepairs.map { it.id }.toSet()
+            val activePhones = activeRepairs
+                .map { TelegramBotPreferences.normalizePhoneDigits(it.customerPhone) }
+                .filter { it.length >= 8 }
+                .toSet()
+
+            TelegramBotPreferences.pruneStaleSubscriptions(
+                context = appCtx,
+                activeRepairIds = activeRepairIds,
+                activeCustomerPhones = activePhones,
+                removeAllClosedImmediately = removeAllClosedSubscriptions
+            )
+        }.getOrDefault(0)
+
+        return removedLogs + removedSubs
     }
 
     fun stripHtmlTags(html: String): String {

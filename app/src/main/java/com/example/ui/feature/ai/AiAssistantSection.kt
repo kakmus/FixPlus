@@ -63,7 +63,11 @@ fun AiAssistantSection(
     )
     val messages by aiViewModel.messages.collectAsState()
     val aiState by aiViewModel.aiState.collectAsState()
-    val selectedProvider by aiViewModel.selectedProvider.collectAsState()
+    val selectedModel by aiViewModel.selectedModel.collectAsState()
+    val availableModels by aiViewModel.availableModels.collectAsState()
+    val providerConfigs by aiViewModel.providerConfigs.collectAsState()
+    val isDetectingModels by aiViewModel.isDetectingModels.collectAsState()
+    val detectionFeedback by aiViewModel.detectionFeedback.collectAsState()
     val dbSummary by aiViewModel.dbSummary.collectAsState()
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -71,6 +75,7 @@ fun AiAssistantSection(
     var inputText by remember { mutableStateOf("") }
     var showDiagnoseDialog by remember { mutableStateOf(false) }
     var showWaDialog by remember { mutableStateOf(false) }
+    var showConfigDialog by remember { mutableStateOf(false) }
 
     BackHandler {
         onBackToHome()
@@ -142,15 +147,17 @@ fun AiAssistantSection(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
+                        val isFirebaseDefault = selectedModel.vendor == com.example.data.ai.AiVendor.FIREBASE_GEMINI
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (selectedProvider.isGroq) MaterialTheme.extendedColors.warningContainer else MaterialTheme.colorScheme.primaryContainer
+                            color = if (isFirebaseDefault) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.extendedColors.warningContainer,
+                            modifier = Modifier.clickable { showConfigDialog = true }
                         ) {
                             Text(
-                                text = if (selectedProvider.isGroq) "Groq • ${selectedProvider.shortName}" else selectedProvider.shortName,
+                                text = "${selectedModel.vendor.shortLabel} • ${selectedModel.displayName}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selectedProvider.isGroq) MaterialTheme.extendedColors.onWarningContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = if (isFirebaseDefault) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.extendedColors.onWarningContainer,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -169,15 +176,34 @@ fun AiAssistantSection(
                 }
             }
 
-            IconButton(
-                onClick = { aiViewModel.clearMessages() },
-                modifier = Modifier.testTag("ai_clear_history_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DeleteSweep,
-                    contentDescription = "Bersihkan Percakapan",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        aiViewModel.clearDetectionFeedback()
+                        showConfigDialog = true
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("ai_settings_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = "Pengaturan API Key & Model AI",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(
+                    onClick = { aiViewModel.clearMessages() },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("ai_clear_history_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteSweep,
+                        contentDescription = "Bersihkan Percakapan",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -227,20 +253,50 @@ fun AiAssistantSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Provider / Model Switcher (Groq Llama 3.3, Llama 3.1, GPT-OSS, Gemini 3.8)
+        // Dynamic Multi-Provider / Detected Model Switcher
+        val quickModels = remember(availableModels, selectedModel) {
+            val base = availableModels.take(12)
+            if (base.any { it.selectionKey == selectedModel.selectionKey }) base
+            else listOf(selectedModel) + base
+        }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            items(AiProvider.entries) { provider ->
-                val isSelected = selectedProvider == provider
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { aiViewModel.selectProvider(provider) },
+            item {
+                AssistChip(
+                    onClick = {
+                        aiViewModel.clearDetectionFeedback()
+                        showConfigDialog = true
+                    },
                     label = {
                         Text(
-                            text = "${provider.engineLabel} • ${provider.shortName}",
+                            text = if (availableModels.size > 12) "Semua (${availableModels.size}) / API Key" else "API Key & Deteksi",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    modifier = Modifier.testTag("ai_add_key_chip")
+                )
+            }
+            items(quickModels, key = { it.selectionKey }) { model ->
+                val isSelected = selectedModel.selectionKey == model.selectionKey
+                val isFirebase = model.vendor == com.example.data.ai.AiVendor.FIREBASE_GEMINI
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { aiViewModel.selectModel(model) },
+                    label = {
+                        Text(
+                            text = "${model.vendor.shortLabel} • ${model.displayName}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
@@ -249,12 +305,12 @@ fun AiAssistantSection(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (provider.isGroq) Icons.Default.Bolt else Icons.Default.AutoAwesome,
+                            imageVector = if (isFirebase) Icons.Default.AutoAwesome else Icons.Default.Bolt,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
                     },
-                    modifier = Modifier.testTag("ai_provider_${provider.name.lowercase()}")
+                    modifier = Modifier.testTag("ai_model_${model.vendor.name.lowercase()}_${model.modelId}")
                 )
             }
         }
@@ -402,7 +458,7 @@ fun AiAssistantSection(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "${selectedProvider.shortName} sedang berpikir...",
+                            text = "${selectedModel.displayName} (${selectedModel.vendor.shortLabel}) sedang berpikir...",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
@@ -444,7 +500,24 @@ fun AiAssistantSection(
                                 if (errState.isMissingKeyError) {
                                     OutlinedButton(
                                         onClick = {
-                                            aiViewModel.selectProvider(AiProvider.GEMINI)
+                                            aiViewModel.clearDetectionFeedback()
+                                            showConfigDialog = true
+                                        },
+                                        shape = RadiusSmall,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("ai_open_settings_from_error_btn")
+                                    ) {
+                                        Text(
+                                            text = "Isi API Key",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            aiViewModel.selectBuiltinGemini()
                                             aiViewModel.retryLastMessage()
                                         },
                                         shape = RadiusSmall,
@@ -686,6 +759,29 @@ fun AiAssistantSection(
                     Text("Batal")
                 }
             }
+        )
+    }
+
+    if (showConfigDialog) {
+        AiProviderConfigDialog(
+            providerConfigs = providerConfigs,
+            availableModels = availableModels,
+            selectedModel = selectedModel,
+            isDetecting = isDetectingModels,
+            detectionFeedback = detectionFeedback,
+            onSaveAndDetect = { vendor, key, baseUrl, manualModelId ->
+                aiViewModel.saveProviderAndDetectModels(vendor, key, baseUrl, manualModelId)
+            },
+            onDetectAll = {
+                aiViewModel.detectModelsForAllConfiguredProviders()
+            },
+            onClearVendor = { vendor ->
+                aiViewModel.clearProviderConfig(vendor)
+            },
+            onSelectModel = { model ->
+                aiViewModel.selectModel(model)
+            },
+            onDismiss = { showConfigDialog = false }
         )
     }
 }

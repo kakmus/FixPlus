@@ -1,7 +1,7 @@
 package com.example.data.ai
 
+import android.content.Context
 import android.util.Log
-import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -19,27 +19,35 @@ data class GroqChatTurn(
     val content: String
 )
 
-class GroqApiClient {
+class GroqApiClient(
+    private val context: Context? = null
+) {
 
     companion object {
         private const val TAG = "GroqApiClient"
         private const val CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
-        private const val PLACEHOLDER_KEY = "GROQ_API_KEY_DEFAULT_VALUE"
+    }
+
+    private fun resolveApiKey(): String {
+        if (context != null) {
+            val key = AiProviderConfigStore.getEffectiveApiKey(context, AiVendor.GROQ)
+            if (key.isNotEmpty()) return key
+        }
+        return AiProviderConfigStore.getBuiltInGroqKey()
     }
 
     fun isApiKeyConfigured(): Boolean {
-        val key = BuildConfig.GROQ_API_KEY.trim()
-        return key.isNotEmpty() && key != PLACEHOLDER_KEY
+        return resolveApiKey().isNotEmpty()
     }
 
     suspend fun generateChatCompletion(
         modelId: String,
         turns: List<GroqChatTurn>
     ): String = withContext(Dispatchers.IO) {
-        val apiKey = BuildConfig.GROQ_API_KEY.trim()
-        if (apiKey.isEmpty() || apiKey == PLACEHOLDER_KEY) {
+        val apiKey = resolveApiKey()
+        if (apiKey.isEmpty()) {
             throw MissingGroqApiKeyException(
-                "GROQ_API_KEY belum dikonfigurasi. Silakan masukkan API Key Groq di panel Secrets AI Studio, atau gunakan model Gemini."
+                "API Key Groq belum dikonfigurasi. Tambahkan API Key custom di Pengaturan AI, atau gunakan Firebase AI (Gemini 3.8)."
             )
         }
 
@@ -120,7 +128,7 @@ class GroqApiClient {
         }
         return when (code) {
             400 -> "Permintaan ke Groq tidak valid (HTTP 400): ${detail.ifBlank { body.take(150) }}"
-            401 -> "GROQ_API_KEY tidak valid atau kedaluwarsa (HTTP 401). Periksa kunci di panel Secrets AI Studio."
+            401 -> "API Key Groq tidak valid atau kedaluwarsa (HTTP 401). Periksa kunci di Pengaturan AI."
             402, 403 -> "Akses Groq ditolak (HTTP $code): $detail"
             404 -> "Model '$modelId' tidak ditemukan di Groq API (HTTP 404). $detail"
             429 -> "Batas pemanggilan (rate limit) Groq tercapai (HTTP 429). Coba lagi beberapa saat."

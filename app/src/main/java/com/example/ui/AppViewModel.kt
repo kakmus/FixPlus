@@ -17,6 +17,7 @@ import com.example.data.backup.GitHubBackupResult
 import com.example.data.backup.GitHubRepoInfo
 import com.example.data.tracking.OnlineTrackingConfig
 import com.example.data.tracking.OnlineTrackingManager
+import com.example.data.tracking.ReportPublisher
 import com.example.data.tracking.ResolvedTrackingLink
 import com.example.data.tracking.TrackingMode
 import com.example.util.AppNotificationHelper
@@ -95,6 +96,28 @@ class AppViewModel @JvmOverloads constructor(
     private val _trackingSyncUiState = MutableStateFlow(TrackingSyncUiState())
     val trackingSyncUiState: StateFlow<TrackingSyncUiState> = _trackingSyncUiState.asStateFlow()
     private var trackingAutoSyncJob: Job? = null
+
+    // === Encrypted Web Report Publisher (Manual Admin-Only) ===
+    val reportPublisher = ReportPublisher(application, onlineTrackingManager)
+    data class ReportPublishUiState(
+        val isPublishing: Boolean = false,
+        val lastPublishedAt: Long = 0L,
+        val lastSummary: String? = null,
+        val lastError: String? = null,
+        val reportUrl: String? = null
+    )
+    private val _reportPublishUiState = MutableStateFlow(
+        reportPublisher.loadLastStatus().let { status ->
+            ReportPublishUiState(
+                isPublishing = false,
+                lastPublishedAt = status.lastPublishedAt,
+                lastSummary = status.lastSummary,
+                lastError = null,
+                reportUrl = status.lastReportUrl ?: reportPublisher.buildReportUrl()
+            )
+        }
+    )
+    val reportPublishUiState: StateFlow<ReportPublishUiState> = _reportPublishUiState.asStateFlow()
 
     // === Firebase Multi-Device Cloud Realtime Sync ===
     val firestoreSyncManager = com.example.data.sync.FirestoreSyncManager.getInstance(application)
@@ -1029,6 +1052,11 @@ class AppViewModel @JvmOverloads constructor(
         )
         _onlineTrackingConfig.value = updated
         onlineTrackingManager.saveConfig(updated)
+        if (targetChanged) {
+            _reportPublishUiState.value = _reportPublishUiState.value.copy(
+                reportUrl = reportPublisher.buildReportUrl()
+            )
+        }
     }
 
     suspend fun diagnoseWebTrackingPortal(): OnlineTrackingManager.PortalDiagnosticResult {
@@ -1080,6 +1108,65 @@ class AppViewModel @JvmOverloads constructor(
             )
         }
         return result
+    }
+
+    fun loadSavedWebReportPassword(): String = reportPublisher.loadPassword()
+
+    fun saveWebReportPassword(password: String) {
+        reportPublisher.savePassword(password)
+    }
+
+    fun getWebReportUrl(): String? {
+        return _reportPublishUiState.value.reportUrl ?: reportPublisher.buildReportUrl()
+    }
+
+    fun publishWebReport(
+        password: String,
+        onComplete: ((Result<String>) -> Unit)? = null
+    ) {
+        if (currentUser.value?.role?.equals("Admin", ignoreCase = true) != true) {
+            val err = Result.failure<String>(SecurityException("Hanya Admin yang dapat menerbitkan Laporan Web."))
+            onComplete?.invoke(err)
+            return
+        }
+        if (_reportPublishUiState.value.isPublishing) {
+            onComplete?.invoke(Result.failure(Exception("Penerbitan Laporan Web sedang berlangsung.")))
+            return
+        }
+        viewModelScope.launch {
+            _reportPublishUiState.value = _reportPublishUiState.value.copy(
+                isPublishing = true,
+                lastError = null
+            )
+            val snapshotTransactions = repository.allTransactions.first()
+            val snapshotRepairs = repository.allRepairs.first()
+            val snapshotParts = repository.allSpareParts.first()
+
+            val result = reportPublisher.publishReport(
+                password = password,
+                transactions = snapshotTransactions,
+                repairs = snapshotRepairs,
+                spareParts = snapshotParts
+            )
+            if (result.isSuccess) {
+                val status = result.getOrNull()!!
+                _reportPublishUiState.value = ReportPublishUiState(
+                    isPublishing = false,
+                    lastPublishedAt = status.lastPublishedAt,
+                    lastSummary = status.lastSummary,
+                    lastError = null,
+                    reportUrl = status.lastReportUrl ?: reportPublisher.buildReportUrl()
+                )
+                onComplete?.invoke(Result.success(status.lastSummary ?: "Laporan Web berhasil diterbitkan."))
+            } else {
+                val errMsg = result.exceptionOrNull()?.localizedMessage ?: "Gagal menerbitkan Laporan Web."
+                _reportPublishUiState.value = _reportPublishUiState.value.copy(
+                    isPublishing = false,
+                    lastError = errMsg
+                )
+                onComplete?.invoke(Result.failure(result.exceptionOrNull() ?: Exception(errMsg)))
+            }
+        }
     }
 
     fun sendWhatsAppMessage(context: Context, phone: String, message: String) {

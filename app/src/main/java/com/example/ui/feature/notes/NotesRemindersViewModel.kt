@@ -10,13 +10,15 @@ import com.example.data.AppRepository
 import com.example.data.AuditLog
 import com.example.data.NoteReminder
 import com.example.data.RoomAppRepository
+import com.example.data.ai.AiChatTurn
 import com.example.data.ai.AiNoteActionParser
+import com.example.data.ai.AiProviderConfigStore
+import com.example.data.ai.AiVendor
 import com.example.data.ai.DatabaseAiContextBuilder
-import com.example.data.ai.GroqApiClient
-import com.example.data.ai.GroqChatTurn
-import com.example.data.ai.MissingGroqApiKeyException
+import com.example.data.ai.MissingAiApiKeyException
+import com.example.data.ai.MultiProviderAiClient
+import com.example.data.ai.ProviderConfig
 import com.example.service.ReminderAlarmService
-import com.example.ui.feature.ai.AiProvider
 import com.example.util.ReminderAlarmEngine
 import com.example.util.ReminderScheduler
 import com.google.firebase.Firebase
@@ -50,12 +52,9 @@ class NotesRemindersViewModel(
 
     companion object {
         private const val TAG = "NotesRemindersVM"
-        private const val AI_PREFS = "ai_assistant_prefs"
-        private const val KEY_PROVIDER = "selected_ai_provider"
     }
 
-    private val aiPrefs = application.getSharedPreferences(AI_PREFS, Context.MODE_PRIVATE)
-    private val groqClient = GroqApiClient()
+    private val multiClient = MultiProviderAiClient()
     private val dbContextBuilder = DatabaseAiContextBuilder(repository)
     private val firestoreSyncManager by lazy {
         com.example.data.sync.FirestoreSyncManager.getInstance(application)
@@ -237,27 +236,37 @@ class NotesRemindersViewModel(
         queryForDb: String,
         createdBy: String
     ) {
-        val provider = loadPreferredProvider()
+        val ctx = getApplication<Application>()
+        val (vendor, modelId) = AiProviderConfigStore.loadActiveSelection(ctx)
+        val configs = AiProviderConfigStore.loadAllConfigs(ctx)
+        val vendorConfig = configs[vendor] ?: ProviderConfig(vendor)
+
         viewModelScope.launch {
             _aiState.value = NotesAiState.Working(workingLabel)
             try {
                 val snapshot = dbContextBuilder.buildContextSnapshot(queryForDb)
                 val systemPrompt = buildAiNotesSystemPrompt(snapshot)
 
-                val rawReply = if (provider.isGroq) {
+                val rawReply = if (vendor == AiVendor.FIREBASE_GEMINI) {
+                    val model = if (modelId == "gemini-3.8-flash") geminiModel
+                    else Firebase.ai.generativeModel(modelName = modelId)
                     withTimeout(35_000L) {
-                        groqClient.generateChatCompletion(
-                            modelId = provider.modelId,
+                        model.generateContent("$systemPrompt\n\n$userInstruction")
+                    }.text.orEmpty().trim()
+                } else {
+                    val effectiveKey = AiProviderConfigStore.getEffectiveApiKey(vendorConfig)
+                    withTimeout(40_000L) {
+                        multiClient.generateChatCompletion(
+                            vendor = vendor,
+                            apiKey = effectiveKey,
+                            baseUrl = vendorConfig.baseUrl,
+                            modelId = modelId,
                             turns = listOf(
-                                GroqChatTurn(role = "system", content = systemPrompt),
-                                GroqChatTurn(role = "user", content = userInstruction)
+                                AiChatTurn(role = "system", content = systemPrompt),
+                                AiChatTurn(role = "user", content = userInstruction)
                             )
                         )
                     }
-                } else {
-                    withTimeout(35_000L) {
-                        geminiModel.generateContent("$systemPrompt\n\n$userInstruction")
-                    }.text.orEmpty().trim()
                 }
 
                 if (rawReply.isBlank()) {
@@ -279,9 +288,9 @@ class NotesRemindersViewModel(
                     },
                     summaries = outcome.appliedSummaries
                 )
-            } catch (e: MissingGroqApiKeyException) {
+            } catch (e: MissingAiApiKeyException) {
                 _aiState.value = NotesAiState.Error(
-                    e.message ?: "GROQ_API_KEY belum diatur di Secrets panel AI Studio."
+                    e.message ?: "API Key AI belum diatur di Pengaturan AI."
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -292,11 +301,6 @@ class NotesRemindersViewModel(
                 )
             }
         }
-    }
-
-    private fun loadPreferredProvider(): AiProvider {
-        val savedName = aiPrefs.getString(KEY_PROVIDER, null)
-        return AiProvider.entries.find { it.name == savedName } ?: AiProvider.GROQ_LLAMA_70B
     }
 
     private fun buildAiNotesSystemPrompt(databaseSnapshot: String): String {

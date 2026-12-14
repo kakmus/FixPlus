@@ -673,11 +673,11 @@ class OnlineTrackingManager(private val context: Context) {
         }
     }
 
-    private data class RepoMeta(val owner: String, val repo: String, val isPrivate: Boolean, val defaultBranch: String)
-    private data class GitHubPagesInfo(val htmlUrl: String?, val status: String?, val branch: String?, val path: String?)
-    private data class PagesEnsureOutcome(val htmlUrl: String?, val pagesActive: Boolean, val warningMessage: String?)
+    internal data class RepoMeta(val owner: String, val repo: String, val isPrivate: Boolean, val defaultBranch: String)
+    internal data class GitHubPagesInfo(val htmlUrl: String?, val status: String?, val branch: String?, val path: String?)
+    internal data class PagesEnsureOutcome(val htmlUrl: String?, val pagesActive: Boolean, val warningMessage: String?)
 
-    private fun fetchRepoMetadata(owner: String, repo: String, token: String): Result<RepoMeta> {
+    internal fun fetchRepoMetadata(owner: String, repo: String, token: String): Result<RepoMeta> {
         val url = "https://api.github.com/repos/${encodeSegment(owner)}/${encodeSegment(repo)}"
         val (code, body) = executeRequest("GET", url, token)
         if (code !in 200..299) {
@@ -691,7 +691,7 @@ class OnlineTrackingManager(private val context: Context) {
         return Result.success(RepoMeta(canonOwner, canonRepo, isPrivate, defBranch))
     }
 
-    private fun getGitHubPagesInfo(owner: String, repo: String, token: String): GitHubPagesInfo? {
+    internal fun getGitHubPagesInfo(owner: String, repo: String, token: String): GitHubPagesInfo? {
         val url = "https://api.github.com/repos/${encodeSegment(owner)}/${encodeSegment(repo)}/pages"
         val (code, body) = executeRequest("GET", url, token)
         if (code !in 200..299) return null
@@ -707,7 +707,7 @@ class OnlineTrackingManager(private val context: Context) {
         }.getOrNull()
     }
 
-    private fun ensureGitHubPagesEnabled(
+    internal fun ensureGitHubPagesEnabled(
         owner: String,
         repo: String,
         branch: String,
@@ -756,7 +756,7 @@ class OnlineTrackingManager(private val context: Context) {
         return PagesEnsureOutcome(null, false, warnMsg)
     }
 
-    private fun checkPublicUrlHttpCode(urlString: String): Int {
+    internal fun checkPublicUrlHttpCode(urlString: String): Int {
         return try {
             val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -773,7 +773,7 @@ class OnlineTrackingManager(private val context: Context) {
         }
     }
 
-    private fun uploadRepoFile(
+    internal fun uploadRepoFile(
         owner: String,
         repo: String,
         branch: String,
@@ -821,7 +821,7 @@ class OnlineTrackingManager(private val context: Context) {
         return Result.success(sha)
     }
 
-    private fun fetchExistingFileSha(baseUrl: String, branch: String, token: String): Result<String?> {
+    internal fun fetchExistingFileSha(baseUrl: String, branch: String, token: String): Result<String?> {
         val (code, body) = executeRequest("GET", "$baseUrl?ref=${encodeSegment(branch)}", token)
         return when (code) {
             200 -> Result.success(JSONObject(body).optString("sha").takeIf { it.isNotBlank() })
@@ -830,7 +830,7 @@ class OnlineTrackingManager(private val context: Context) {
         }
     }
 
-    private fun putContent(
+    internal fun putContent(
         url: String,
         token: String,
         branch: String,
@@ -885,7 +885,7 @@ class OnlineTrackingManager(private val context: Context) {
         return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
 
-    private fun encodeSegment(segment: String): String {
+    internal fun encodeSegment(segment: String): String {
         return URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
     }
 

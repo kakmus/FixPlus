@@ -155,12 +155,25 @@ object TelegramBotPreferences {
         val p = prefs(context)
         val raw = p.getString(KEY_SUBSCRIPTIONS_JSON, "{}") ?: "{}"
         val root = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        val now = System.currentTimeMillis()
         if (repairId > 0) {
-            root.put("repair:$repairId", chatId)
+            root.put(
+                "repair:$repairId",
+                JSONObject().apply {
+                    put("chatId", chatId)
+                    put("updatedAt", now)
+                }
+            )
         }
         val normPhone = normalizePhoneDigits(customerPhone)
         if (normPhone.length >= 8) {
-            root.put("phone:$normPhone", chatId)
+            root.put(
+                "phone:$normPhone",
+                JSONObject().apply {
+                    put("chatId", chatId)
+                    put("updatedAt", now)
+                }
+            )
         }
         p.edit().putString(KEY_SUBSCRIPTIONS_JSON, root.toString()).apply()
     }
@@ -175,14 +188,122 @@ object TelegramBotPreferences {
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
         val ids = linkedSetOf<Long>()
         if (repairId > 0 && root.has("repair:$repairId")) {
-            val id = root.optLong("repair:$repairId", 0L)
+            val id = extractChatId(root.opt("repair:$repairId"))
             if (id != 0L) ids.add(id)
         }
         val normPhone = normalizePhoneDigits(customerPhone)
         if (normPhone.length >= 8 && root.has("phone:$normPhone")) {
-            val id = root.optLong("phone:$normPhone", 0L)
+            val id = extractChatId(root.opt("phone:$normPhone"))
             if (id != 0L) ids.add(id)
         }
         return ids.toList()
+    }
+
+    @Synchronized
+    fun getSubscriptionCount(context: Context): Int {
+        val raw = prefs(context).getString(KEY_SUBSCRIPTIONS_JSON, "{}") ?: "{}"
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return 0
+        return root.length()
+    }
+
+    @Synchronized
+    fun pruneStaleSubscriptions(
+        context: Context,
+        activeRepairIds: Set<Int>,
+        activeCustomerPhones: Set<String>,
+        closedRepairRetentionMs: Long = 7L * 24 * 60 * 60 * 1000,
+        stalePhoneRetentionMs: Long = 30L * 24 * 60 * 60 * 1000,
+        removeAllClosedImmediately: Boolean = false
+    ): Int {
+        val p = prefs(context)
+        val raw = p.getString(KEY_SUBSCRIPTIONS_JSON, "{}") ?: "{}"
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return 0
+        if (root.length() == 0) return 0
+
+        val now = System.currentTimeMillis()
+        val keys = root.keys().asSequence().toList()
+        var removedCount = 0
+        var mutated = false
+
+        for (key in keys) {
+            val value = root.opt(key)
+            val chatId = extractChatId(value)
+            if (chatId == 0L) {
+                root.remove(key)
+                removedCount++
+                mutated = true
+                continue
+            }
+
+            val updatedAt = extractUpdatedAt(value)
+            when {
+                key.startsWith("repair:") -> {
+                    val repairId = key.removePrefix("repair:").toIntOrNull()
+                    val isStillActive = repairId != null && repairId in activeRepairIds
+                    if (!isStillActive) {
+                        val isExpired = removeAllClosedImmediately ||
+                            (updatedAt > 0L && now - updatedAt >= closedRepairRetentionMs)
+                        if (isExpired) {
+                            root.remove(key)
+                            removedCount++
+                            mutated = true
+                        } else if (updatedAt == 0L) {
+                            // Stamp legacy entry so it ages out cleanly after retention period
+                            root.put(
+                                key,
+                                JSONObject().apply {
+                                    put("chatId", chatId)
+                                    put("updatedAt", now)
+                                }
+                            )
+                            mutated = true
+                        }
+                    }
+                }
+                key.startsWith("phone:") -> {
+                    val phone = key.removePrefix("phone:")
+                    val isStillActive = phone in activeCustomerPhones
+                    if (!isStillActive) {
+                        val isExpired = (removeAllClosedImmediately && updatedAt == 0L) ||
+                            (updatedAt > 0L && now - updatedAt >= stalePhoneRetentionMs)
+                        if (isExpired) {
+                            root.remove(key)
+                            removedCount++
+                            mutated = true
+                        } else if (updatedAt == 0L) {
+                            root.put(
+                                key,
+                                JSONObject().apply {
+                                    put("chatId", chatId)
+                                    put("updatedAt", now)
+                                }
+                            )
+                            mutated = true
+                        }
+                    }
+                }
+            }
+        }
+
+        if (mutated) {
+            p.edit().putString(KEY_SUBSCRIPTIONS_JSON, root.toString()).apply()
+        }
+        return removedCount
+    }
+
+    private fun extractChatId(rawValue: Any?): Long {
+        return when (rawValue) {
+            is Number -> rawValue.toLong()
+            is JSONObject -> rawValue.optLong("chatId", 0L)
+            is String -> rawValue.toLongOrNull() ?: 0L
+            else -> 0L
+        }
+    }
+
+    private fun extractUpdatedAt(rawValue: Any?): Long {
+        return when (rawValue) {
+            is JSONObject -> rawValue.optLong("updatedAt", 0L)
+            else -> 0L
+        }
     }
 }

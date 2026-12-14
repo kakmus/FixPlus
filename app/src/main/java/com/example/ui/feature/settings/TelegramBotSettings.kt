@@ -547,12 +547,74 @@ fun TelegramBotSettings(viewModel: AppViewModel) {
 
         // Card 4: Log Aktivitas Bot Real-time
         item {
-            Text(
-                text = "Log Aktivitas Chat Bot (${logs.size})",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Log Aktivitas Chat Bot (${logs.size})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                val removed = TelegramBotEngine.pruneOldChatHistory(context)
+                                val msg = if (removed > 0) {
+                                    "$removed riwayat/langganan chat lama dibersihkan."
+                                } else {
+                                    "Tidak ada riwayat chat lama yang perlu dibersihkan."
+                                }
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_prune_old_telegram_chats")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoDelete,
+                            contentDescription = "Bersihkan riwayat chat lama",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Bersihkan Lama",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    if (logs.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                TelegramBotEngine.clearLogs()
+                                Toast.makeText(context, "Log aktivitas chat dibersihkan.", Toast.LENGTH_SHORT).show()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_clear_telegram_logs")
+                        ) {
+                            Text(
+                                text = "Hapus",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (logs.isEmpty()) {

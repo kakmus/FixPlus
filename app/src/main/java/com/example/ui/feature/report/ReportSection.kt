@@ -100,6 +100,13 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     val requestedItems by viewModel.requestedItems.collectAsState()
 
     val activeTransactions = remember(transactions) { transactions.filter { !it.isVoided } }
+    val startOfMonth = remember { Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
+    val monthLabel = remember(startOfMonth) { SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(Date(startOfMonth)) }
+    val transactionsThisMonth = remember(activeTransactions, startOfMonth) { activeTransactions.filter { it.timestamp >= startOfMonth } }
+    val monthRevenue = transactionsThisMonth.sumOf { it.grandTotal }
+    val monthCapitalCost = transactionsThisMonth.sumOf { t -> parseReceiptItems(t.itemsJson).sumOf { it.costPrice * it.qty } }
+    val monthNetProfit = monthRevenue - monthCapitalCost
+    val monthNpm = if (monthRevenue > 0) (monthNetProfit / monthRevenue) * 100.0 else 0.0
 
     val isUserAdmin = currentUser?.role == "Admin"
     val matchingTech = technicians.find { it.name.equals(currentUser?.name, ignoreCase = true) }
@@ -142,44 +149,20 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
 
     // Detailed accounting variables
     val totalServiceRevenue = activeTransactions.sumOf { t ->
-        parseReceiptItems(t.itemsJson).filter { item ->
-            if (item.itemType.isNotEmpty()) {
-                item.itemType == "service"
-            } else {
-                item.name.contains("Jasa Servis")
-            }
-        }.sumOf { it.price * it.qty }
+        parseReceiptItems(t.itemsJson).filter(::isServiceReceiptItem).sumOf { it.price * it.qty }
     }
     val totalPartsRevenue = activeTransactions.sumOf { t ->
-        parseReceiptItems(t.itemsJson).filter { item ->
-            if (item.itemType.isNotEmpty()) {
-                item.itemType == "sparepart" || item.itemType == "external_sparepart" || item.itemType == "retail"
-            } else {
-                item.name.contains("Sparepart")
-            }
-        }.sumOf { it.price * it.qty }
+        parseReceiptItems(t.itemsJson).filter(::isPartsReceiptItem).sumOf { it.price * it.qty }
     }
     val totalOtherRevenue = activeTransactions.sumOf { t ->
-        parseReceiptItems(t.itemsJson).filter { item ->
-            if (item.itemType.isNotEmpty()) {
-                item.itemType == "other"
-            } else {
-                item.name.contains("Biaya Lainnya")
-            }
-        }.sumOf { it.price * it.qty }
+        parseReceiptItems(t.itemsJson).filter(::isOtherReceiptItem).sumOf { it.price * it.qty }
     }
     val totalDiscounts = activeTransactions.sumOf { it.discount }
     val netRevenueCalculated = totalRevenue
     val grossRevenueCalculated = netRevenueCalculated + totalDiscounts
 
     val costOfGoodsSold = activeTransactions.sumOf { t ->
-        parseReceiptItems(t.itemsJson).filter { item ->
-            if (item.itemType.isNotEmpty()) {
-                item.itemType == "sparepart" || item.itemType == "external_sparepart" || item.itemType == "retail"
-            } else {
-                item.name.contains("Sparepart")
-            }
-        }.sumOf { it.costPrice * it.qty }
+        parseReceiptItems(t.itemsJson).filter(::isPartsReceiptItem).sumOf { it.costPrice * it.qty }
     }
     val grossProfit = netRevenueCalculated - costOfGoodsSold
 
@@ -340,8 +323,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             )
                             if (isUserAdmin) {
                                 BentoRevenueCard(
-                                    totalRevenue = totalRevenue,
-                                    netProfit = netProfitValue,
+                                    totalRevenue = monthRevenue,
+                                    netProfit = monthNetProfit,
                                     bestTech = bestTechName,
                                     modifier = Modifier.weight(1.2f),
                                     viewModel = viewModel
@@ -401,8 +384,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         // 3. Large Revenue or Points card
                         if (isUserAdmin) {
                             BentoRevenueCard(
-                                totalRevenue = totalRevenue,
-                                netProfit = netProfitValue,
+                                totalRevenue = monthRevenue,
+                                netProfit = monthNetProfit,
                                 bestTech = bestTechName,
                                 modifier = Modifier.fillMaxWidth(),
                                 viewModel = viewModel
@@ -486,15 +469,23 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                         modifier = Modifier.size(24.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Analisis Kondisi Bisnis Toko",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
+                                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                                        Text(
+                                            text = "Pendapatan Bulan Ini",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = monthLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                                 
                                 // Condition Badge
@@ -532,7 +523,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Pendapatan Kotor", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        text = viewModel.formatCurrency(totalRevenue),
+                                        text = viewModel.formatCurrency(monthRevenue),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -543,7 +534,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Biaya Modal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        text = viewModel.formatCurrency(totalCapitalCost),
+                                        text = viewModel.formatCurrency(monthCapitalCost),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.error,
@@ -554,7 +545,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Laba Bersih", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        text = viewModel.formatCurrency(netProfitValue),
+                                        text = viewModel.formatCurrency(monthNetProfit),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary,
@@ -567,7 +558,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             Spacer(modifier = Modifier.height(20.dp))
                             
                             // Visual Segmented Bar Chart
-                            if (totalRevenue > 0) {
+                            if (monthRevenue > 0) {
                                 Column {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -583,7 +574,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                                         )
                                         Text(
-                                            text = "Margin Laba: ${String.format("%.1f", npm)}%",
+                                            text = "Margin Laba: ${String.format("%.1f", monthNpm)}%",
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
@@ -598,8 +589,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                             .height(28.dp)
                                             .clip(RadiusLarge)
                                     ) {
-                                        val capitalRatio = (totalCapitalCost / totalRevenue).toFloat().coerceIn(0f, 1f)
-                                        val profitRatio = (netProfitValue / totalRevenue).toFloat().coerceIn(0f, 1f)
+                                        val capitalRatio = (monthCapitalCost / monthRevenue).toFloat().coerceIn(0f, 1f)
+                                        val profitRatio = (monthNetProfit / monthRevenue).toFloat().coerceIn(0f, 1f)
                                         
                                         if (capitalRatio > 0f) {
                                             Box(

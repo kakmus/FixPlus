@@ -948,13 +948,12 @@ fun RepairSection(
                                 var showWorkerDropdown by remember { mutableStateOf(false) }
                                 val workerSuggestions = remember(technicians, appUsers) {
                                     val seen = linkedMapOf<String, Pair<Int?, String>>()
-                                    technicians.forEach { t ->
-                                        val clean = t.name.trim()
-                                        if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), t.id to clean)
-                                    }
-                                    appUsers.filter { it.isActive }.forEach { u ->
+                                    appUsers.filter { it.isActive && it.role.equals("Teknisi", ignoreCase = true) }.forEach { u ->
                                         val clean = u.name.trim()
-                                        if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), null to clean)
+                                        if (clean.isNotEmpty()) {
+                                            val tech = technicians.firstOrNull { it.name.trim().equals(clean, ignoreCase = true) }
+                                            seen.putIfAbsent(clean.lowercase(), tech?.id to clean)
+                                        }
                                     }
                                     seen.values.toList()
                                 }
@@ -1211,7 +1210,7 @@ fun RepairSection(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             DropdownMenu(expanded = expandedStatus, onDismissRequest = { expandedStatus = false }) {
-                                                statuses.forEach { s ->
+                                                statuses.filter { it != RepairStatus.DIAMBIL }.forEach { s ->
                                                     DropdownMenuItem(
                                                         text = { Text(s.label) },
                                                         onClick = {
