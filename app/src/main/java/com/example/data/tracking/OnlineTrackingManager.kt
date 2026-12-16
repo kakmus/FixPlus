@@ -921,7 +921,7 @@ class OnlineTrackingManager(private val context: Context) {
         RepairStatus.ANTRI -> 0
         RepairStatus.DIAGNOSA -> 1
         RepairStatus.KONFIRMASI -> 2
-        RepairStatus.DISETUJUI, RepairStatus.DIKERJAKAN -> 3
+        RepairStatus.DISETUJUI, RepairStatus.DIKERJAKAN, RepairStatus.MENUNGGU_SPAREPART -> 3
         RepairStatus.SELESAI -> 4
         RepairStatus.DIAMBIL -> 5
         RepairStatus.DIBATALKAN, RepairStatus.TIDAK_BISA -> -1

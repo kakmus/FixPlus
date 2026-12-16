@@ -150,7 +150,20 @@ fun CashierSection(
 
     val currentUser by viewModel.currentUser.collectAsState()
     val isUserAdmin = currentUser?.role == "Admin"
+    val cashDrawerSessions by viewModel.cashDrawerSessions.collectAsState()
+    val cashDrawerMovements by viewModel.cashDrawerMovements.collectAsState()
+    val activeCashDrawerSession by viewModel.activeCashDrawerSession.collectAsState()
+    val shopName by viewModel.shopName.collectAsState()
+
+    var showOpenCashDrawerDialog by remember { mutableStateOf(false) }
+    var showCloseCashDrawerDialog by remember { mutableStateOf(false) }
+    var showCashMovementDialog by remember { mutableStateOf(false) }
+    var cashMovementInitialType by remember { mutableStateOf("OUT") }
+    var showCashDrawerManagerDialog by remember { mutableStateOf(false) }
+    var dismissPosDrawerBanner by remember { mutableStateOf(false) }
+
     var showNewTransactionForm by remember { mutableStateOf(false) }
+    var showCartDialog by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
 
     var serviceFeeInput by remember { mutableStateOf("0") }
@@ -220,6 +233,11 @@ fun CashierSection(
     var selectedYear by remember { mutableStateOf(currentCal.get(Calendar.YEAR)) }
 
     val allTransactions by viewModel.transactions.collectAsState(initial = emptyList())
+    val activeCashDrawerSummary = remember(activeCashDrawerSession, allTransactions, cashDrawerMovements) {
+        activeCashDrawerSession?.let { session ->
+            calculateCashDrawerShiftSummary(session, allTransactions, cashDrawerMovements)
+        }
+    }
     
     // New Filter & Search Panel States
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -353,7 +371,6 @@ fun CashierSection(
     Column(modifier = Modifier.fillMaxSize()) {
         if (showNewTransactionForm) {
             var pSearchExpanded by remember { mutableStateOf(false) }
-            var showCartDialog by remember { mutableStateOf(false) }
 
             // REDESIGNED TOP BAR (Extremely compact and clean)
             Row(
@@ -474,6 +491,65 @@ fun CashierSection(
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            if (activeCashDrawerSession == null && !dismissPosDrawerBanner) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp)
+                        .testTag("pos_open_cash_drawer_banner"),
+                    shape = RadiusMedium,
+                    color = MaterialTheme.extendedColors.warningContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.extendedColors.warning.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Kas laci belum dibuka",
+                            tint = MaterialTheme.extendedColors.onWarningContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Kas laci belum dibuka. Buka shift agar transaksi tunai tercatat.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.extendedColors.onWarningContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { showOpenCashDrawerDialog = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("btn_pos_banner_open_drawer")
+                        ) {
+                            Text(
+                                text = "Buka Kas",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        IconButton(
+                            onClick = { dismissPosDrawerBanner = true },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Tutup pengingat kas laci",
+                                tint = MaterialTheme.extendedColors.onWarningContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -1573,6 +1649,24 @@ fun CashierSection(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+            // 0. Cash Drawer (Buka / Tutup Kas Laci) Card
+            item(key = "cash_drawer_status_card") {
+                Spacer(modifier = Modifier.height(4.dp))
+                CashDrawerStatusCard(
+                    activeSession = activeCashDrawerSession,
+                    activeSummary = activeCashDrawerSummary,
+                    totalSessionsCount = cashDrawerSessions.size,
+                    formatCurrency = viewModel::formatCurrency,
+                    onOpenDrawerClick = { showOpenCashDrawerDialog = true },
+                    onCloseDrawerClick = { showCloseCashDrawerDialog = true },
+                    onAddMovementClick = {
+                        cashMovementInitialType = "OUT"
+                        showCashMovementDialog = true
+                    },
+                    onManageHistoryClick = { showCashDrawerManagerDialog = true }
+                )
+            }
+
             // 1. Filters selector card
             item {
                 val activeFilterCount = appliedCheckboxes.size + 
@@ -2101,6 +2195,31 @@ fun CashierSection(
                             },
                             modifier = Modifier.testTag("fab_option_service")
                         )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (activeCashDrawerSession == null) "Buka Kas Laci" else "Kas Laci (Aktif)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (activeCashDrawerSession == null) Icons.Default.LockOpen else Icons.Default.PointOfSale,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary
+                                )
+                            },
+                            onClick = {
+                                showFabMenu = false
+                                if (activeCashDrawerSession == null) {
+                                    showOpenCashDrawerDialog = true
+                                } else {
+                                    showCashDrawerManagerDialog = true
+                                }
+                            },
+                            modifier = Modifier.testTag("fab_option_cash_drawer")
+                        )
                     }
                 }
             }
@@ -2530,6 +2649,8 @@ fun CashierSection(
                                 selectedWarrantyDays = 0
                                 selectedPaymentStatus = com.example.data.PaymentStatus.LUNAS
                                 onClearPendingRepair()
+                                showNewTransactionForm = false
+                                showCartDialog = false
 
                                 // Set to show receipt simulator and show success Toast!
                                 Toast.makeText(context, "Pembayaran berhasil diproses", Toast.LENGTH_LONG).show()
@@ -3179,6 +3300,71 @@ fun CashierSection(
                 ) {
                     Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        )
+    }
+
+    if (showOpenCashDrawerDialog) {
+        OpenCashDrawerDialog(
+            operatorName = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Kasir",
+            formatCurrency = viewModel::formatCurrency,
+            onDismiss = { showOpenCashDrawerDialog = false },
+            onConfirmOpen = { openingCash, notes ->
+                viewModel.openCashDrawer(openingCash, notes)
+            }
+        )
+    }
+
+    val currentActiveDrawer = activeCashDrawerSession
+    if (showCashMovementDialog && currentActiveDrawer != null) {
+        CashMovementDialog(
+            session = currentActiveDrawer,
+            initialType = cashMovementInitialType,
+            formatCurrency = viewModel::formatCurrency,
+            onDismiss = { showCashMovementDialog = false },
+            onConfirmMovement = { type, amount, category, notes ->
+                viewModel.addCashDrawerMovement(
+                    sessionCode = currentActiveDrawer.sessionCode,
+                    type = type,
+                    amount = amount,
+                    category = category,
+                    notes = notes
+                )
+            }
+        )
+    }
+
+    val currentActiveSummary = activeCashDrawerSummary
+    if (showCloseCashDrawerDialog && currentActiveSummary != null) {
+        CloseCashDrawerDialog(
+            summary = currentActiveSummary,
+            operatorName = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Kasir",
+            formatCurrency = viewModel::formatCurrency,
+            onDismiss = { showCloseCashDrawerDialog = false },
+            onConfirmClose = { actualCash, closingNotes ->
+                viewModel.closeCashDrawer(currentActiveSummary.session, actualCash, closingNotes)
+            }
+        )
+    }
+
+    if (showCashDrawerManagerDialog) {
+        CashDrawerManagerDialog(
+            viewModel = viewModel,
+            sessions = cashDrawerSessions,
+            movements = cashDrawerMovements,
+            transactions = allTransactions,
+            activeSession = activeCashDrawerSession,
+            shopName = shopName,
+            isUserAdmin = isUserAdmin,
+            onDismiss = { showCashDrawerManagerDialog = false },
+            onOpenDrawerRequest = { showOpenCashDrawerDialog = true },
+            onAddMovementRequest = { type ->
+                cashMovementInitialType = type
+                showCashMovementDialog = true
+            },
+            onCloseDrawerRequest = {
+                showCashDrawerManagerDialog = false
+                showCloseCashDrawerDialog = true
             }
         )
     }

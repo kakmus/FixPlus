@@ -2,6 +2,7 @@ package com.example.ui.feature.settings
 import com.example.ui.theme.*
 
 import com.example.ui.*
+import com.example.ui.feature.report.PeriodicCashDrawerRecapCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.SearchBar
 import com.example.ui.components.SectionCard
@@ -551,6 +552,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
     var restoreTechnicians by remember { mutableStateOf(true) }
     var restoreTransactions by remember { mutableStateOf(true) }
     var restoreUsers by remember { mutableStateOf(false) } // False by default to prevent overriding credentials accidentally
+    var restoreEmployeeData by remember { mutableStateOf(true) }
 
     var resetRepairs by remember { mutableStateOf(false) }
     var resetCustomers by remember { mutableStateOf(false) }
@@ -1191,6 +1193,10 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                             Checkbox(checked = restoreUsers, onCheckedChange = { restoreUsers = it })
                             Text("Data Pengguna Sistem (Akun & PIN)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = restoreEmployeeData, onCheckedChange = { restoreEmployeeData = it })
+                            Text("Data Karyawan (Absensi, Izin/Kasbon & Gaji)", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
 
                     BentoButton(
@@ -1207,7 +1213,8 @@ fun DatabaseSettings(viewModel: AppViewModel) {
                                     restoreParts = restoreParts,
                                     restoreRepairs = restoreRepairs,
                                     restoreTransactions = restoreTransactions,
-                                    restoreUsers = restoreUsers
+                                    restoreUsers = restoreUsers,
+                                    restoreEmployeeData = restoreEmployeeData
                                 )
                                 if (success) {
                                     Toast.makeText(context, "Data berhasil dipulihkan!", Toast.LENGTH_LONG).show()
@@ -1468,6 +1475,7 @@ fun DatabaseSettings(viewModel: AppViewModel) {
 @Composable
 fun UserManagementSettings(viewModel: AppViewModel) {
     val users by viewModel.users.collectAsState()
+    val technicians by viewModel.technicians.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
 
     var showAddUserDialog by remember { mutableStateOf(false) }
@@ -1636,6 +1644,20 @@ fun UserManagementSettings(viewModel: AppViewModel) {
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isCurrentSessionUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            val linkedTech = technicians.firstOrNull {
+                                (it.userEmail.isNotBlank() && it.userEmail.equals(u.username, ignoreCase = true)) ||
+                                    it.name.equals(u.name, ignoreCase = true)
+                            }
+                            if (linkedTech != null) {
+                                Text(
+                                    text = "Teknisi #${linkedTech.id} • Tarif ${viewModel.formatCurrency(linkedTech.dailyRate)}/hari",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -2741,6 +2763,10 @@ fun PeriodicReportTab(
     
     var chartViewType by remember { mutableStateOf("Keuangan") }
     var activeDataPoint by remember { mutableStateOf<ReportDataPoint?>(null) }
+
+    val cashDrawerSessions by viewModel.cashDrawerSessions.collectAsState()
+    val cashDrawerMovements by viewModel.cashDrawerMovements.collectAsState()
+    val shopName by viewModel.shopName.collectAsState()
 
     val (startTimestamp, endTimestamp) = remember(periodType, selectedDayCal.value, selectedReportMonthIdx, selectedReportYear, selectedReportYearTahunan, customStartDateCal.value, customEndDateCal.value) {
         val start: Long
@@ -4008,6 +4034,56 @@ fun PeriodicReportTab(
                     }
                 }
             }
+        }
+
+        val cashDrawerPeriodLabel = remember(periodType, selectedDayCal.value, selectedReportMonthIdx, selectedReportYear, selectedReportYearTahunan, customStartDateCal.value, customEndDateCal.value) {
+            when (periodType) {
+                "Harian" -> SimpleDateFormat("dd MMM yyyy", Locale("id", "ID")).format(selectedDayCal.value.time)
+                "Bulanan" -> {
+                    val cal = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, selectedReportYear)
+                        set(Calendar.MONTH, selectedReportMonthIdx)
+                    }
+                    SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(cal.time)
+                }
+                "Tahunan" -> "Tahun $selectedReportYearTahunan"
+                else -> {
+                    val fmt = SimpleDateFormat("dd/MM/yyyy", Locale("id", "ID"))
+                    "${fmt.format(customStartDateCal.value.time)} - ${fmt.format(customEndDateCal.value.time)}"
+                }
+            }
+        }
+
+        PeriodicCashDrawerRecapCard(
+            sessions = cashDrawerSessions,
+            movements = cashDrawerMovements,
+            transactions = transactions,
+            startTimestamp = startTimestamp,
+            endTimestamp = endTimestamp,
+            periodLabel = cashDrawerPeriodLabel,
+            shopName = shopName,
+            formatCurrency = viewModel::formatCurrency
+        )
+
+        val currentUserVal by viewModel.currentUser.collectAsState()
+        val techListVal by viewModel.technicians.collectAsState()
+        val empAttVal by viewModel.employeeAttendances.collectAsState()
+        val empReqVal by viewModel.employeeRequests.collectAsState()
+        val weekPayVal by viewModel.weeklyPayrolls.collectAsState()
+        val payCfgVal by viewModel.payrollConfig.collectAsState()
+        if (currentUserVal?.role == "Admin") {
+            com.example.ui.feature.employee.AdminEmployeeRecapSection(
+                technicians = techListVal,
+                attendances = empAttVal,
+                requests = empReqVal,
+                weeklyPayrolls = weekPayVal,
+                repairs = repairs,
+                payrollConfig = payCfgVal,
+                formatCurrency = viewModel::formatCurrency,
+                periodStartMillis = startTimestamp,
+                periodEndMillis = endTimestamp,
+                periodTitle = "Periode: $cashDrawerPeriodLabel"
+            )
         }
     }
 }

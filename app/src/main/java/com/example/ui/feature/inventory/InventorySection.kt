@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -289,7 +290,12 @@ fun InventorySection(viewModel: InventoryViewModel = viewModel(), isTablet: Bool
                     modifier = Modifier.weight(1f)
                 )
             } else {
+                val listState = rememberLazyListState()
+                LaunchedEffect(sortKey, sortAscending, appliedSearchQuery) {
+                    listState.scrollToItem(0)
+                }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {

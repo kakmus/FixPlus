@@ -89,6 +89,7 @@ import com.example.ui.feature.customer.CustomerSection
 import com.example.ui.feature.settings.SettingsSection
 import com.example.ui.feature.settings.UserSwitchDialog
 import com.example.ui.feature.ai.AiAssistantSection
+import com.example.ui.feature.employee.EmployeeScreen
 import com.example.ui.feature.notes.NotesRemindersSection
 import com.example.service.FixPlusBackgroundService
 import com.example.service.ReminderAlarmService
@@ -123,6 +124,7 @@ enum class ShopTab(val label: String, val icon: androidx.compose.ui.graphics.vec
     SERVIS("Servis", Icons.Default.Build),
     KASIR("Kasir", Icons.Default.ShoppingCart),
     INVENTARIS("Inventaris", Icons.Default.Inventory),
+    KARYAWAN("Tim & Gaji", Icons.Default.Badge),
     BELANJA("Belanja", Icons.Default.Assignment),
     PELANGGAN("Pelanggan", Icons.Default.People),
     SETTING("Setting", Icons.Default.Settings),
@@ -137,6 +139,7 @@ fun isTabAllowed(tab: ShopTab, user: User?): Boolean {
         ShopTab.SERVIS -> user.permissionServices
         ShopTab.KASIR -> user.permissionCashier
         ShopTab.INVENTARIS -> user.permissionInventory
+        ShopTab.KARYAWAN -> true
         ShopTab.BELANJA -> user.permissionInventory
         ShopTab.PELANGGAN -> user.permissionCustomers
         ShopTab.SETTING -> user.permissionSettings
@@ -603,7 +606,7 @@ fun MainLayout(
             NavigationBar(
                 modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
             ) {
-                val bottomTabs = listOf(ShopTab.SERVIS, ShopTab.KASIR, ShopTab.INVENTARIS)
+                val bottomTabs = listOf(ShopTab.SERVIS, ShopTab.KASIR, ShopTab.INVENTARIS, ShopTab.KARYAWAN)
                 bottomTabs.filter { isTabAllowed(it, currentUser) }.forEach { tab ->
                     NavigationBarItem(
                         selected = selectedTab == tab,
@@ -739,6 +742,7 @@ fun MainLayout(
                         onNavigateToTab = { selectedTab = it }
                     )
                     ShopTab.INVENTARIS -> InventorySection(isTablet = isTablet)
+                    ShopTab.KARYAWAN -> EmployeeScreen(viewModel = viewModel, isTablet = isTablet)
                     ShopTab.BELANJA -> ShoppingSection(isTablet = isTablet)
                     ShopTab.PELANGGAN -> CustomerSection(isTablet = isTablet)
                     ShopTab.SETTING -> SettingsSection(viewModel, isTablet, onBackToHome = { selectedTab = ShopTab.KASIR })

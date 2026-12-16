@@ -1,14 +1,13 @@
 package com.example.ui.feature.report
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -22,12 +21,15 @@ fun BentoTechnicianPointsCard(
     completedCount: Int,
     commissionValue: Double,
     modifier: Modifier = Modifier,
-    viewModel: AppViewModel
+    viewModel: AppViewModel,
+    onClick: (() -> Unit)? = null
 ) {
     Card(
         shape = RadiusLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        modifier = modifier
+        modifier = modifier.let { base ->
+            if (onClick != null) base.clickable(onClick = onClick) else base
+        }
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -39,7 +41,7 @@ fun BentoTechnicianPointsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "KINERJA & KOMISI SAYA",
+                    text = "KINERJA & POIN SAYA",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -66,17 +68,17 @@ fun BentoTechnicianPointsCard(
 
             Column {
                 Text(
-                    text = "Sistem Poin Nonaktif",
-                    fontSize = 22.sp,
+                    text = "$totalPoints Poin",
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    maxLines = 2,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Fitur komisi & poin dinonaktifkan sementara",
+                    text = if (onClick != null) "Ketuk untuk cek absen & slip gaji mingguan" else "Poin dari servis selesai (non-garansi)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -100,7 +102,7 @@ fun BentoTechnicianPointsCard(
                     Text(
                         text = "Servis Selesai",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -108,17 +110,17 @@ fun BentoTechnicianPointsCard(
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Nonaktif",
+                        text = viewModel.formatCurrency(commissionValue),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         softWrap = false
                     )
                     Text(
-                        text = "Estimasi Komisi Kas",
+                        text = "Estimasi Bonus Poin",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

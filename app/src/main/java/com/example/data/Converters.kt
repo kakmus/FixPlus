@@ -20,6 +20,7 @@ class Converters {
                 "Konfirmasi" -> RepairStatus.KONFIRMASI
                 "Disetujui Pelanggan" -> RepairStatus.DISETUJUI
                 "Dikerjakan" -> RepairStatus.DIKERJAKAN
+                "Menunggu Sparepart" -> RepairStatus.MENUNGGU_SPAREPART
                 "Selesai" -> RepairStatus.SELESAI
                 "Diambil" -> RepairStatus.DIAMBIL
                 "Batal", "Dibatalkan Pelanggan" -> RepairStatus.DIBATALKAN

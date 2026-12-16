@@ -23,7 +23,10 @@ data class Technician(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
     val phone: String = "",
-    val isAvailable: Boolean = true
+    val isAvailable: Boolean = true,
+    val userEmail: String = "",
+    val dailyRate: Double = 0.0,
+    val updatedAt: Long = 0L
 )
 
 @Entity(
@@ -88,17 +91,25 @@ data class RepairRecord(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val completedAt: Long? = null,
-    val warrantyDays: Int = 0
+    val warrantyDays: Int = 0,
+    val isWarrantyClaim: Boolean = false,
+    val awardedPoints: Int? = null,
+    val pointsAwardedAt: Long? = null
 ) {
     val serviceId: String
         get() = "SRV-${createdAt / 1000}"
 
     val difficultyPoints: Int
-        get() = if (pointsReward != null && pointsReward!! > 0) pointsReward!! else when (difficulty) {
-            "Rendah" -> 10
-            "Sedang" -> 25
-            "Tinggi" -> 50
-            else -> 25
+        get() = when {
+            isWarrantyClaim -> 0
+            awardedPoints != null -> awardedPoints
+            pointsReward != null && pointsReward!! > 0 -> pointsReward!!
+            else -> when (difficulty) {
+                "Rendah" -> 10
+                "Sedang" -> 25
+                "Tinggi" -> 50
+                else -> 25
+            }
         }
 }
 
@@ -282,3 +293,186 @@ data class NoteReminder(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "cash_drawer_sessions",
+    indices = [
+        Index(value = ["sessionCode"], unique = true),
+        Index(value = ["status"]),
+        Index(value = ["openedAt"])
+    ]
+)
+data class CashDrawerSession(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val sessionCode: String,
+    val status: String = "OPEN", // OPEN, CLOSED
+    val openedBy: String,
+    val openedByEmail: String = "",
+    val openedAt: Long = System.currentTimeMillis(),
+    val openingCash: Double = 0.0,
+    val openingNotes: String = "",
+    val closedBy: String? = null,
+    val closedAt: Long? = null,
+    val expectedCash: Double? = null,
+    val actualCash: Double? = null,
+    val discrepancy: Double? = null,
+    val closingNotes: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "cash_drawer_movements",
+    indices = [
+        Index(value = ["sessionCode"]),
+        Index(value = ["createdAt"])
+    ]
+)
+data class CashDrawerMovement(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val sessionCode: String,
+    val type: String, // IN, OUT
+    val amount: Double,
+    val category: String = "Lainnya",
+    val notes: String = "",
+    val createdBy: String = "Admin",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "payroll_configs")
+data class PayrollConfig(
+    @PrimaryKey val id: Int = 1,
+    val workStartHour: Int = 9,
+    val workStartMinute: Int = 0,
+    val lateToleranceMinutes: Int = 15,
+    val pointValue: Double = 2000.0,
+    val targetPoints: Int = 50,
+    val targetBonusAmount: Double = 50000.0,
+    val pointsLow: Int = 10,
+    val pointsMedium: Int = 25,
+    val pointsHigh: Int = 50,
+    val updatedAt: Long = 0L
+)
+
+@Entity(
+    tableName = "employee_attendances",
+    indices = [
+        Index(value = ["attendanceCode"], unique = true),
+        Index(value = ["technicianId", "dateKey"], unique = true),
+        Index(value = ["dateKey"]),
+        Index(value = ["weekCode"])
+    ]
+)
+data class EmployeeAttendance(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val attendanceCode: String,
+    val technicianId: Int,
+    val technicianName: String,
+    val userEmail: String = "",
+    val dateKey: String, // yyyy-MM-dd
+    val weekCode: String, // W-yyyy-MM-dd
+    val checkInAt: Long,
+    val checkOutAt: Long? = null,
+    val isLate: Boolean = false,
+    val lateMinutes: Int = 0,
+    val status: String = "HADIR", // HADIR, TERLAMBAT
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "employee_requests",
+    indices = [
+        Index(value = ["requestCode"], unique = true),
+        Index(value = ["technicianId"]),
+        Index(value = ["status"])
+    ]
+)
+data class EmployeeRequest(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val requestCode: String,
+    val technicianId: Int,
+    val technicianName: String,
+    val userEmail: String = "",
+    val type: String, // IZIN, KASBON, KOREKSI_ABSEN, KOREKSI_POIN
+    val status: String = "PENDING", // PENDING, APPROVED, REJECTED, PAID_OFF
+    val startDateKey: String = "",
+    val endDateKey: String = "",
+    val isPaidLeave: Boolean = false,
+    val requestedAmount: Double = 0.0,
+    val approvedWeeklyDeduction: Double = 0.0,
+    val remainingAmount: Double = 0.0,
+    val reason: String = "",
+    val adminNote: String = "",
+    val reviewedBy: String? = null,
+    val reviewedAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val subType: String = "", // "Izin", "Sakit"
+    val targetDateKey: String = "",
+    val proposedCheckInAt: Long? = null,
+    val proposedCheckOutAt: Long? = null,
+    val proposedAttendanceStatus: String = "",
+    val targetRepairId: Int? = null,
+    val proposedPoints: Int? = null,
+    val proposedWeekCode: String = ""
+)
+
+@Entity(
+    tableName = "employee_announcements",
+    indices = [
+        Index(value = ["announcementCode"], unique = true),
+        Index(value = ["createdAt"])
+    ]
+)
+data class EmployeeAnnouncement(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val announcementCode: String,
+    val title: String,
+    val message: String,
+    val isPinned: Boolean = false,
+    val createdBy: String = "Admin",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "weekly_payrolls",
+    indices = [
+        Index(value = ["payrollCode"], unique = true),
+        Index(value = ["weekCode"]),
+        Index(value = ["technicianId"])
+    ]
+)
+data class WeeklyPayrollRecord(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val payrollCode: String,
+    val weekCode: String,
+    val weekStartMillis: Long,
+    val weekEndMillis: Long,
+    val technicianId: Int,
+    val technicianName: String,
+    val userEmail: String = "",
+    val snapshotDailyRate: Double,
+    val snapshotPointValue: Double,
+    val snapshotTargetPoints: Int,
+    val snapshotTargetBonus: Double,
+    val presentDays: Int,
+    val lateDays: Int,
+    val paidLeaveDays: Int,
+    val unpaidLeaveDays: Int,
+    val absentDays: Int,
+    val totalPoints: Int,
+    val completedServicesCount: Int,
+    val baseSalary: Double,
+    val pointBonus: Double,
+    val targetBonus: Double,
+    val kasbonDeduction: Double,
+    val totalPay: Double,
+    val status: String = "TERTUTUP", // TERTUTUP, DIBAYAR
+    val kasbonDeductionsJson: String = "[]",
+    val notes: String = "",
+    val closedBy: String = "",
+    val closedAt: Long = 0L,
+    val paidBy: String? = null,
+    val paidAt: Long? = null,
+    val updatedAt: Long = System.currentTimeMillis()
+)

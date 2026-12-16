@@ -21,9 +21,16 @@ import com.example.BuildConfig
         PreOrder::class,
         RequestedItem::class,
         AuditLog::class,
-        NoteReminder::class
+        NoteReminder::class,
+        CashDrawerSession::class,
+        CashDrawerMovement::class,
+        PayrollConfig::class,
+        EmployeeAttendance::class,
+        EmployeeRequest::class,
+        EmployeeAnnouncement::class,
+        WeeklyPayrollRecord::class
     ],
-    version = 17,
+    version = 20,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -125,6 +132,217 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cash_drawer_sessions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`sessionCode` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`openedBy` TEXT NOT NULL, " +
+                        "`openedByEmail` TEXT NOT NULL, " +
+                        "`openedAt` INTEGER NOT NULL, " +
+                        "`openingCash` REAL NOT NULL, " +
+                        "`openingNotes` TEXT NOT NULL, " +
+                        "`closedBy` TEXT, " +
+                        "`closedAt` INTEGER, " +
+                        "`expectedCash` REAL, " +
+                        "`actualCash` REAL, " +
+                        "`discrepancy` REAL, " +
+                        "`closingNotes` TEXT NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_cash_drawer_sessions_sessionCode` ON `cash_drawer_sessions` (`sessionCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cash_drawer_sessions_status` ON `cash_drawer_sessions` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cash_drawer_sessions_openedAt` ON `cash_drawer_sessions` (`openedAt`)")
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cash_drawer_movements` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`sessionCode` TEXT NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`amount` REAL NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`createdBy` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cash_drawer_movements_sessionCode` ON `cash_drawer_movements` (`sessionCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cash_drawer_movements_createdAt` ON `cash_drawer_movements` (`createdAt`)")
+            }
+        }
+
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. Perluas tabel technicians tanpa mengubah ID teknisi lama
+                db.execSQL("ALTER TABLE `technicians` ADD COLUMN `userEmail` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `technicians` ADD COLUMN `dailyRate` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `technicians` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+
+                // 2. Perluas tabel repair_records untuk status klaim garansi & snapshot poin
+                db.execSQL("ALTER TABLE `repair_records` ADD COLUMN `isWarrantyClaim` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `repair_records` ADD COLUMN `awardedPoints` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `repair_records` ADD COLUMN `pointsAwardedAt` INTEGER DEFAULT NULL")
+
+                // Backfill poin servis lama yang sudah selesai & memiliki teknisi (bukan klaim garansi = 0)
+                db.execSQL(
+                    """
+                    UPDATE `repair_records`
+                    SET `awardedPoints` = CASE
+                        WHEN `isWarrantyClaim` != 0 THEN 0
+                        WHEN (`technicianId` IS NULL OR `technicianId` <= 0) AND (`technicianName` IS NULL OR TRIM(`technicianName`) = '') THEN 0
+                        WHEN `pointsReward` IS NOT NULL AND `pointsReward` > 0 THEN `pointsReward`
+                        WHEN LOWER(TRIM(`difficulty`)) = 'rendah' THEN 10
+                        WHEN LOWER(TRIM(`difficulty`)) = 'tinggi' THEN 50
+                        ELSE 25
+                    END,
+                    `pointsAwardedAt` = COALESCE(`completedAt`, `updatedAt`, `createdAt`)
+                    WHERE `status` IN ('SELESAI', 'DIAMBIL', 'Selesai', 'Diambil')
+                    """.trimIndent()
+                )
+
+                // 3. Buat tabel payroll_configs dan isi pengaturan awal
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `payroll_configs` (" +
+                        "`id` INTEGER NOT NULL, " +
+                        "`workStartHour` INTEGER NOT NULL, " +
+                        "`workStartMinute` INTEGER NOT NULL, " +
+                        "`lateToleranceMinutes` INTEGER NOT NULL, " +
+                        "`pointValue` REAL NOT NULL, " +
+                        "`targetPoints` INTEGER NOT NULL, " +
+                        "`targetBonusAmount` REAL NOT NULL, " +
+                        "`pointsLow` INTEGER NOT NULL, " +
+                        "`pointsMedium` INTEGER NOT NULL, " +
+                        "`pointsHigh` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `payroll_configs` (" +
+                        "`id`, `workStartHour`, `workStartMinute`, `lateToleranceMinutes`, " +
+                        "`pointValue`, `targetPoints`, `targetBonusAmount`, `pointsLow`, `pointsMedium`, `pointsHigh`, `updatedAt`" +
+                        ") VALUES (1, 9, 0, 15, 2000.0, 50, 50000.0, 10, 25, 50, 0)"
+                )
+
+                // 4. Buat tabel employee_attendances (unik per orang per hari)
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `employee_attendances` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`attendanceCode` TEXT NOT NULL, " +
+                        "`technicianId` INTEGER NOT NULL, " +
+                        "`technicianName` TEXT NOT NULL, " +
+                        "`userEmail` TEXT NOT NULL, " +
+                        "`dateKey` TEXT NOT NULL, " +
+                        "`weekCode` TEXT NOT NULL, " +
+                        "`checkInAt` INTEGER NOT NULL, " +
+                        "`checkOutAt` INTEGER, " +
+                        "`isLate` INTEGER NOT NULL, " +
+                        "`lateMinutes` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_employee_attendances_attendanceCode` ON `employee_attendances` (`attendanceCode`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_employee_attendances_technicianId_dateKey` ON `employee_attendances` (`technicianId`, `dateKey`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_employee_attendances_dateKey` ON `employee_attendances` (`dateKey`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_employee_attendances_weekCode` ON `employee_attendances` (`weekCode`)")
+
+                // 5. Buat tabel employee_requests (izin & kasbon)
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `employee_requests` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`requestCode` TEXT NOT NULL, " +
+                        "`technicianId` INTEGER NOT NULL, " +
+                        "`technicianName` TEXT NOT NULL, " +
+                        "`userEmail` TEXT NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`startDateKey` TEXT NOT NULL, " +
+                        "`endDateKey` TEXT NOT NULL, " +
+                        "`isPaidLeave` INTEGER NOT NULL, " +
+                        "`requestedAmount` REAL NOT NULL, " +
+                        "`approvedWeeklyDeduction` REAL NOT NULL, " +
+                        "`remainingAmount` REAL NOT NULL, " +
+                        "`reason` TEXT NOT NULL, " +
+                        "`adminNote` TEXT NOT NULL, " +
+                        "`reviewedBy` TEXT, " +
+                        "`reviewedAt` INTEGER, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_employee_requests_requestCode` ON `employee_requests` (`requestCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_employee_requests_technicianId` ON `employee_requests` (`technicianId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_employee_requests_status` ON `employee_requests` (`status`)")
+
+                // 6. Buat tabel weekly_payrolls (snapshot gaji mingguan)
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `weekly_payrolls` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`payrollCode` TEXT NOT NULL, " +
+                        "`weekCode` TEXT NOT NULL, " +
+                        "`weekStartMillis` INTEGER NOT NULL, " +
+                        "`weekEndMillis` INTEGER NOT NULL, " +
+                        "`technicianId` INTEGER NOT NULL, " +
+                        "`technicianName` TEXT NOT NULL, " +
+                        "`userEmail` TEXT NOT NULL, " +
+                        "`snapshotDailyRate` REAL NOT NULL, " +
+                        "`snapshotPointValue` REAL NOT NULL, " +
+                        "`snapshotTargetPoints` INTEGER NOT NULL, " +
+                        "`snapshotTargetBonus` REAL NOT NULL, " +
+                        "`presentDays` INTEGER NOT NULL, " +
+                        "`lateDays` INTEGER NOT NULL, " +
+                        "`paidLeaveDays` INTEGER NOT NULL, " +
+                        "`unpaidLeaveDays` INTEGER NOT NULL, " +
+                        "`absentDays` INTEGER NOT NULL, " +
+                        "`totalPoints` INTEGER NOT NULL, " +
+                        "`completedServicesCount` INTEGER NOT NULL, " +
+                        "`baseSalary` REAL NOT NULL, " +
+                        "`pointBonus` REAL NOT NULL, " +
+                        "`targetBonus` REAL NOT NULL, " +
+                        "`kasbonDeduction` REAL NOT NULL, " +
+                        "`totalPay` REAL NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`kasbonDeductionsJson` TEXT NOT NULL, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`closedBy` TEXT NOT NULL, " +
+                        "`closedAt` INTEGER NOT NULL, " +
+                        "`paidBy` TEXT, " +
+                        "`paidAt` INTEGER, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_weekly_payrolls_payrollCode` ON `weekly_payrolls` (`payrollCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_weekly_payrolls_weekCode` ON `weekly_payrolls` (`weekCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_weekly_payrolls_technicianId` ON `weekly_payrolls` (`technicianId`)")
+            }
+        }
+
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `employee_requests` ADD COLUMN `subType` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `employee_requests` ADD COLUMN `targetDateKey` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `employee_requests` ADD COLUMN `proposedCheckInAt` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `employee_requests` ADD COLUMN `proposedCheckOutAt` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `employee_requests` ADD COLUMN `proposedAttendanceStatus` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `employee_requests` ADD COLUMN `targetRepairId` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `employee_requests` ADD COLUMN `proposedPoints` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `employee_requests` ADD COLUMN `proposedWeekCode` TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `employee_announcements` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`announcementCode` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`message` TEXT NOT NULL, " +
+                        "`isPinned` INTEGER NOT NULL, " +
+                        "`createdBy` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_employee_announcements_announcementCode` ON `employee_announcements` (`announcementCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_employee_announcements_createdAt` ON `employee_announcements` (`createdAt`)")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val builder = Room.databaseBuilder(
@@ -138,7 +356,10 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_13_14,
                     MIGRATION_14_15,
                     MIGRATION_15_16,
-                    MIGRATION_16_17
+                    MIGRATION_16_17,
+                    MIGRATION_17_18,
+                    MIGRATION_18_19,
+                    MIGRATION_19_20
                 )
                  .fallbackToDestructiveMigration()
 

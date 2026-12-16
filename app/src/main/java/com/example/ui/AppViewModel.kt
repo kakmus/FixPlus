@@ -9,6 +9,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
 import com.example.data.telegram.TelegramBotEngine
+import com.example.domain.EmployeePayrollCalculator
+import com.example.domain.PayrollCalculationInput
+import com.example.domain.WorkWeekBounds
 import com.example.domain.model.RepairStatus
 import com.example.domain.CheckoutUseCase
 import com.example.data.backup.GitHubBackupConfig
@@ -162,7 +165,14 @@ class AppViewModel @JvmOverloads constructor(
             "pre_orders",
             "requested_items",
             "audit_logs",
-            "note_reminders"
+            "note_reminders",
+            "cash_drawer_sessions",
+            "cash_drawer_movements",
+            "payroll_configs",
+            "employee_attendances",
+            "employee_requests",
+            "employee_announcements",
+            "weekly_payrolls"
         )
     }
 
@@ -369,6 +379,32 @@ class AppViewModel @JvmOverloads constructor(
     val noteReminders: StateFlow<List<NoteReminder>> = repository.allNoteReminders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val cashDrawerSessions: StateFlow<List<CashDrawerSession>> = repository.allCashDrawerSessions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val cashDrawerMovements: StateFlow<List<CashDrawerMovement>> = repository.allCashDrawerMovements
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeCashDrawerSession: StateFlow<CashDrawerSession?> = cashDrawerSessions
+        .map { list -> list.firstOrNull { it.status == "OPEN" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val payrollConfig: StateFlow<PayrollConfig> = repository.payrollConfig
+        .map { it ?: PayrollConfig() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PayrollConfig())
+
+    val employeeAttendances: StateFlow<List<EmployeeAttendance>> = repository.allEmployeeAttendances
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val employeeRequests: StateFlow<List<EmployeeRequest>> = repository.allEmployeeRequests
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val employeeAnnouncements: StateFlow<List<EmployeeAnnouncement>> = repository.allEmployeeAnnouncements
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val weeklyPayrolls: StateFlow<List<WeeklyPayrollRecord>> = repository.allWeeklyPayrolls
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // === CRUD Operations ===
 
     fun savePreOrder(
@@ -501,14 +537,26 @@ class AppViewModel @JvmOverloads constructor(
         }
     }
 
-    fun saveTechnician(id: Int, name: String, phone: String, isAvailable: Boolean) {
+    fun saveTechnician(
+        id: Int,
+        name: String,
+        phone: String,
+        isAvailable: Boolean,
+        userEmail: String? = null,
+        dailyRate: Double? = null
+    ) {
         viewModelScope.launch {
-            val existing = if (id != 0) repository.allTechnicians.first().find { it.id == id } else null
+            val existing = if (id != 0) repository.getTechnicianById(id) else null
+            val resolvedEmail = (userEmail ?: existing?.userEmail ?: "").trim().lowercase(Locale.ROOT)
+            val resolvedRate = (dailyRate ?: existing?.dailyRate ?: 0.0).coerceAtLeast(0.0)
             val tech = Technician(
                 id = if (id == 0) 0 else id,
-                name = name,
-                phone = phone,
-                isAvailable = isAvailable
+                name = name.trim(),
+                phone = phone.trim(),
+                isAvailable = isAvailable,
+                userEmail = resolvedEmail,
+                dailyRate = resolvedRate,
+                updatedAt = System.currentTimeMillis()
             )
             val newId = repository.insertTechnician(tech)
             val savedTech = tech.copy(id = if (tech.id > 0) tech.id else newId.toInt())
@@ -642,14 +690,32 @@ class AppViewModel @JvmOverloads constructor(
         downPayment: Double? = null,
         estimatedCompletionTime: String = "",
         createdByUser: String = "",
-        pointsReward: Int? = null
+        pointsReward: Int? = null,
+        isWarrantyClaim: Boolean? = null,
+        clearPointsReward: Boolean = false
     ) {
         viewModelScope.launch {
             val currentRepair = if (id != 0) repository.getRepairById(id) else null
             val resolvedCustomerId = customerId?.takeIf { it > 0 }
             val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
             val resolvedCustomerPhone = customerPhone.trim()
-            
+            val resolvedDifficulty = difficulty.ifBlank { currentRepair?.difficulty ?: "Sedang" }
+            val resolvedPointsReward = if (clearPointsReward) pointsReward else if (id != 0 && pointsReward == null) currentRepair?.pointsReward else pointsReward
+            val resolvedWarrantyClaim = isWarrantyClaim ?: currentRepair?.isWarrantyClaim ?: false
+            val now = System.currentTimeMillis()
+            val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+            val pointTransition = EmployeePayrollCalculator.applyServicePointTransition(
+                previous = currentRepair,
+                nextStatus = status,
+                technicianId = technicianId,
+                technicianName = technicianName,
+                difficulty = resolvedDifficulty,
+                pointsReward = resolvedPointsReward,
+                isWarrantyClaim = resolvedWarrantyClaim,
+                config = cfg,
+                nowMillis = now
+            )
+
             val repair = RepairRecord(
                 id = if (id == 0) 0 else id,
                 customerId = resolvedCustomerId,
@@ -664,19 +730,22 @@ class AppViewModel @JvmOverloads constructor(
                 serviceFee = serviceFee,
                 usedPartsJson = usedPartsJson,
                 totalPrice = totalPrice,
-                difficulty = difficulty,
+                difficulty = resolvedDifficulty,
                 notes = notes,
                 estimatedCost = if (id != 0 && estimatedCost == null) (currentRepair?.estimatedCost) else estimatedCost,
                 downPayment = if (id != 0 && downPayment == null) (currentRepair?.downPayment) else downPayment,
                 estimatedCompletionTime = if (id != 0 && estimatedCompletionTime.isEmpty()) (currentRepair?.estimatedCompletionTime ?: "") else estimatedCompletionTime,
                 createdByUser = if (id != 0 && createdByUser.isEmpty()) (currentRepair?.createdByUser ?: "") else if (createdByUser.isEmpty() && currentRepair != null) currentRepair.createdByUser else createdByUser,
-                pointsReward = if (id != 0 && pointsReward == null) (currentRepair?.pointsReward) else pointsReward,
-                createdAt = currentRepair?.createdAt ?: System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
-                completedAt = if (status == RepairStatus.SELESAI || status == RepairStatus.DIAMBIL) System.currentTimeMillis() else currentRepair?.completedAt,
-                warrantyDays = currentRepair?.warrantyDays ?: 0
+                pointsReward = resolvedPointsReward,
+                createdAt = currentRepair?.createdAt ?: now,
+                updatedAt = now,
+                completedAt = pointTransition.completedAt,
+                warrantyDays = currentRepair?.warrantyDays ?: 0,
+                isWarrantyClaim = resolvedWarrantyClaim,
+                awardedPoints = pointTransition.awardedPoints,
+                pointsAwardedAt = pointTransition.pointsAwardedAt
             )
-            
+
             val newId = repository.insertRepairRecord(repair)
             val resolvedId = if (repair.id > 0) repair.id else newId.toInt()
             val savedRepair = repair.copy(id = resolvedId)
@@ -721,13 +790,31 @@ class AppViewModel @JvmOverloads constructor(
         downPayment: Double? = null,
         estimatedCompletionTime: String = "",
         createdByUser: String = "",
-        pointsReward: Int? = null
+        pointsReward: Int? = null,
+        isWarrantyClaim: Boolean? = null,
+        clearPointsReward: Boolean = false
     ): RepairRecord {
         val currentRepair = if (id != 0) repository.getRepairById(id) else null
         val resolvedCustomerId = customerId?.takeIf { it > 0 }
         val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
         val resolvedCustomerPhone = customerPhone.trim()
-        
+        val resolvedDifficulty = difficulty.ifBlank { currentRepair?.difficulty ?: "Sedang" }
+        val resolvedPointsReward = if (clearPointsReward) pointsReward else if (id != 0 && pointsReward == null) currentRepair?.pointsReward else pointsReward
+        val resolvedWarrantyClaim = isWarrantyClaim ?: currentRepair?.isWarrantyClaim ?: false
+        val now = System.currentTimeMillis()
+        val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+        val pointTransition = EmployeePayrollCalculator.applyServicePointTransition(
+            previous = currentRepair,
+            nextStatus = status,
+            technicianId = technicianId,
+            technicianName = technicianName,
+            difficulty = resolvedDifficulty,
+            pointsReward = resolvedPointsReward,
+            isWarrantyClaim = resolvedWarrantyClaim,
+            config = cfg,
+            nowMillis = now
+        )
+
         val repair = RepairRecord(
             id = if (id == 0) 0 else id,
             customerId = resolvedCustomerId,
@@ -742,19 +829,22 @@ class AppViewModel @JvmOverloads constructor(
             serviceFee = serviceFee,
             usedPartsJson = usedPartsJson,
             totalPrice = totalPrice,
-            difficulty = difficulty,
+            difficulty = resolvedDifficulty,
             notes = notes,
             estimatedCost = if (id != 0 && estimatedCost == null) (currentRepair?.estimatedCost) else estimatedCost,
             downPayment = if (id != 0 && downPayment == null) (currentRepair?.downPayment) else downPayment,
             estimatedCompletionTime = if (id != 0 && estimatedCompletionTime.isEmpty()) (currentRepair?.estimatedCompletionTime ?: "") else estimatedCompletionTime,
             createdByUser = if (id != 0 && createdByUser.isEmpty()) (currentRepair?.createdByUser ?: "") else if (createdByUser.isEmpty() && currentRepair != null) currentRepair.createdByUser else createdByUser,
-            pointsReward = if (id != 0 && pointsReward == null) (currentRepair?.pointsReward) else pointsReward,
-            createdAt = currentRepair?.createdAt ?: System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis(),
-            completedAt = if (status == RepairStatus.SELESAI || status == RepairStatus.DIAMBIL) System.currentTimeMillis() else currentRepair?.completedAt,
-            warrantyDays = currentRepair?.warrantyDays ?: 0
+            pointsReward = resolvedPointsReward,
+            createdAt = currentRepair?.createdAt ?: now,
+            updatedAt = now,
+            completedAt = pointTransition.completedAt,
+            warrantyDays = currentRepair?.warrantyDays ?: 0,
+            isWarrantyClaim = resolvedWarrantyClaim,
+            awardedPoints = pointTransition.awardedPoints,
+            pointsAwardedAt = pointTransition.pointsAwardedAt
         )
-        
+
         val newId = repository.insertRepairRecord(repair)
         val savedRepair = repair.copy(id = if (repair.id > 0) repair.id else newId.toInt())
         firestoreSyncManager.pushRepair(savedRepair)
@@ -927,6 +1017,1168 @@ class AppViewModel @JvmOverloads constructor(
         return tx
     }
 
+    // === Cash Drawer (Buka / Tutup Kas Laci) ===
+    suspend fun openCashDrawer(openingCash: Double, openingNotes: String): Result<CashDrawerSession> {
+        return try {
+            val existingOpen = repository.getOpenCashDrawerSession()
+            if (existingOpen != null) {
+                return Result.failure(IllegalStateException("Kas laci masih terbuka (${existingOpen.sessionCode}). Tutup terlebih dahulu sebelum membuka shift baru."))
+            }
+            val now = System.currentTimeMillis()
+            val user = currentUser.value
+            val operatorName = user?.name?.takeIf { it.isNotBlank() } ?: "Kasir"
+            val operatorEmail = user?.username.orEmpty()
+            val session = CashDrawerSession(
+                sessionCode = "KAS-$now",
+                status = "OPEN",
+                openedBy = operatorName,
+                openedByEmail = operatorEmail,
+                openedAt = now,
+                openingCash = openingCash.coerceAtLeast(0.0),
+                openingNotes = openingNotes.trim(),
+                updatedAt = now
+            )
+            val insertedId = repository.insertCashDrawerSession(session)
+            val saved = session.copy(id = if (insertedId > 0L) insertedId.toInt() else session.id)
+            firestoreSyncManager.pushCashDrawerSession(saved)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "BUKA_KAS_LACI",
+                    details = "Membuka kas laci ${saved.sessionCode} dengan modal awal ${formatCurrency(saved.openingCash)}",
+                    performedBy = operatorName
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addCashDrawerMovement(
+        sessionCode: String,
+        type: String,
+        amount: Double,
+        category: String,
+        notes: String
+    ): Result<CashDrawerMovement> {
+        return try {
+            if (amount <= 0.0) {
+                return Result.failure(IllegalArgumentException("Nominal mutasi kas harus lebih dari Rp 0."))
+            }
+            val session = repository.getCashDrawerSessionByCode(sessionCode)
+                ?: return Result.failure(IllegalStateException("Sesi kas laci tidak ditemukan."))
+            if (session.status != "OPEN") {
+                return Result.failure(IllegalStateException("Sesi kas laci sudah ditutup."))
+            }
+            val now = System.currentTimeMillis()
+            val operatorName = currentUser.value?.name?.takeIf { it.isNotBlank() } ?: "Kasir"
+            val normalizedType = if (type.equals("OUT", ignoreCase = true)) "OUT" else "IN"
+            val movement = CashDrawerMovement(
+                sessionCode = sessionCode,
+                type = normalizedType,
+                amount = amount,
+                category = category.trim().ifBlank { if (normalizedType == "IN") "Tambah Modal" else "Operasional" },
+                notes = notes.trim(),
+                createdBy = operatorName,
+                createdAt = now
+            )
+            val insertedId = repository.insertCashDrawerMovement(movement)
+            val saved = movement.copy(id = if (insertedId > 0L) insertedId.toInt() else movement.id)
+            firestoreSyncManager.pushCashDrawerMovement(saved)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = if (normalizedType == "IN") "KAS_LACI_MASUK" else "KAS_LACI_KELUAR",
+                    details = "${if (normalizedType == "IN") "Kas masuk" else "Kas keluar"} ${formatCurrency(amount)} (${saved.category}) pada $sessionCode" +
+                        if (saved.notes.isNotBlank()) " — ${saved.notes}" else "",
+                    performedBy = operatorName
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun closeCashDrawer(
+        session: CashDrawerSession,
+        actualCash: Double,
+        closingNotes: String
+    ): Result<CashDrawerSession> {
+        return try {
+            val freshSession = repository.getCashDrawerSessionByCode(session.sessionCode) ?: session
+            if (freshSession.status == "CLOSED") {
+                return Result.failure(IllegalStateException("Kas laci ini sudah ditutup sebelumnya."))
+            }
+            val now = System.currentTimeMillis()
+            val operatorName = currentUser.value?.name?.takeIf { it.isNotBlank() } ?: "Kasir"
+            val allTxs = repository.allTransactions.first()
+            val sessionMovements = repository.getCashDrawerMovementsForSession(freshSession.sessionCode)
+            val computed = calculateCashDrawerShiftSummary(
+                session = freshSession.copy(closedAt = now),
+                transactions = allTxs,
+                movements = sessionMovements,
+                nowMillis = now
+            )
+            val cleanActual = actualCash.coerceAtLeast(0.0)
+            val discrepancy = cleanActual - computed.expectedCash
+            val closed = freshSession.copy(
+                status = "CLOSED",
+                closedBy = operatorName,
+                closedAt = now,
+                expectedCash = computed.expectedCash,
+                actualCash = cleanActual,
+                discrepancy = discrepancy,
+                closingNotes = closingNotes.trim(),
+                updatedAt = now
+            )
+            repository.insertCashDrawerSession(closed)
+            firestoreSyncManager.pushCashDrawerSession(closed)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "TUTUP_KAS_LACI",
+                    details = "Menutup kas laci ${closed.sessionCode} • Seharusnya: ${formatCurrency(computed.expectedCash)} • Fisik: ${formatCurrency(cleanActual)} • Selisih: ${formatCurrency(discrepancy)}",
+                    performedBy = operatorName
+                )
+            )
+            Result.success(closed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun deleteCashDrawerSession(session: CashDrawerSession) {
+        viewModelScope.launch {
+            val movements = repository.getCashDrawerMovementsForSession(session.sessionCode)
+            movements.forEach { mov ->
+                repository.deleteCashDrawerMovement(mov)
+                firestoreSyncManager.deleteCashDrawerMovementFromCloud(mov)
+            }
+            repository.deleteCashDrawerSession(session)
+            firestoreSyncManager.deleteCashDrawerSessionFromCloud(session)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "HAPUS_KAS_LACI",
+                    details = "Menghapus riwayat kas laci ${session.sessionCode}",
+                    performedBy = currentUser.value?.name ?: "Admin"
+                )
+            )
+        }
+    }
+
+    // === Employee Attendance, Requests & Weekly Payroll ===
+
+    fun findTechnicianForUser(user: User?, techList: List<Technician>): Technician? {
+        if (user == null) return null
+        val cleanEmail = user.username.trim().lowercase(Locale.ROOT)
+        if (cleanEmail.isNotBlank() && cleanEmail.contains("@")) {
+            techList.firstOrNull {
+                it.userEmail.trim().equals(cleanEmail, ignoreCase = true)
+            }?.let { return it }
+        }
+        val cleanName = user.name.trim()
+        if (cleanName.isNotBlank()) {
+            techList.firstOrNull {
+                it.name.trim().equals(cleanName, ignoreCase = true)
+            }?.let { return it }
+        }
+        return null
+    }
+
+    suspend fun resolveOrCreateTechnicianForUser(user: User): Technician {
+        val cleanEmail = user.username.trim().lowercase(Locale.ROOT)
+        val allTechs = repository.allTechnicians.first()
+        findTechnicianForUser(user, allTechs)?.let { found ->
+            if (cleanEmail.isNotBlank() && found.userEmail.isBlank()) {
+                val updated = found.copy(
+                    userEmail = cleanEmail,
+                    updatedAt = System.currentTimeMillis()
+                )
+                repository.insertTechnician(updated)
+                firestoreSyncManager.pushTechnician(updated)
+                return updated
+            }
+            return found
+        }
+        val now = System.currentTimeMillis()
+        val newTech = Technician(
+            id = 0,
+            name = user.name.trim().ifBlank { cleanEmail.substringBefore("@").ifBlank { "Teknisi" } },
+            phone = "",
+            isAvailable = true,
+            userEmail = cleanEmail,
+            dailyRate = 0.0,
+            updatedAt = now
+        )
+        val insertedId = repository.insertTechnician(newTech).toInt()
+        val saved = newTech.copy(id = insertedId)
+        firestoreSyncManager.pushTechnician(saved)
+        return saved
+    }
+
+    suspend fun checkInToday(
+        notes: String = "",
+        targetTechnicianId: Int? = null
+    ): Result<EmployeeAttendance> {
+        return try {
+            val activeUser = currentUser.value
+                ?: return Result.failure(IllegalStateException("Silakan login terlebih dahulu."))
+            val tech = if (targetTechnicianId != null && targetTechnicianId > 0 && activeUser.role == "Admin") {
+                repository.getTechnicianById(targetTechnicianId)
+                    ?: return Result.failure(IllegalStateException("Data teknisi/karyawan tidak ditemukan."))
+            } else {
+                resolveOrCreateTechnicianForUser(activeUser)
+            }
+            val now = System.currentTimeMillis()
+            val dateKey = EmployeePayrollCalculator.dateKeyForMillis(now)
+            val weekBounds = EmployeePayrollCalculator.getWorkWeekBounds(now)
+            val existing = repository.getAttendanceForTechnicianAndDate(tech.id, dateKey)
+            if (existing != null) {
+                return Result.failure(IllegalStateException("Absen masuk hari ini ($dateKey) untuk ${tech.name} sudah tercatat."))
+            }
+            val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+            val (isLate, lateMinutes) = EmployeePayrollCalculator.calculateLateStatus(
+                checkInMillis = now,
+                workStartHour = cfg.workStartHour,
+                workStartMinute = cfg.workStartMinute,
+                toleranceMinutes = cfg.lateToleranceMinutes
+            )
+            val idKey = EmployeePayrollCalculator.identityKey(tech.userEmail, tech.name)
+            val code = EmployeePayrollCalculator.buildAttendanceCode(idKey, dateKey)
+            val record = EmployeeAttendance(
+                attendanceCode = code,
+                technicianId = tech.id,
+                technicianName = tech.name,
+                userEmail = tech.userEmail,
+                dateKey = dateKey,
+                weekCode = weekBounds.weekCode,
+                checkInAt = now,
+                checkOutAt = null,
+                isLate = isLate,
+                lateMinutes = lateMinutes,
+                status = if (isLate) EmployeePayrollCalculator.STATUS_ATTENDANCE_LATE else EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT,
+                notes = notes.trim(),
+                updatedAt = now
+            )
+            val insertedId = repository.insertAttendanceIfAbsent(record)
+            if (insertedId <= 0L) {
+                return Result.failure(IllegalStateException("Absensi satu orang per hari tidak boleh ganda ($dateKey)."))
+            }
+            val saved = record.copy(id = insertedId.toInt())
+            firestoreSyncManager.pushEmployeeAttendance(saved)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "ABSEN_MASUK",
+                    details = "${saved.technicianName} absen masuk ($dateKey) • Status: ${saved.status}" +
+                        if (saved.isLate) " (Terlambat ${saved.lateMinutes} menit)" else "",
+                    performedBy = activeUser.name
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun checkOutToday(
+        notes: String = "",
+        targetTechnicianId: Int? = null
+    ): Result<EmployeeAttendance> {
+        return try {
+            val activeUser = currentUser.value
+                ?: return Result.failure(IllegalStateException("Silakan login terlebih dahulu."))
+            val tech = if (targetTechnicianId != null && targetTechnicianId > 0 && activeUser.role == "Admin") {
+                repository.getTechnicianById(targetTechnicianId)
+                    ?: return Result.failure(IllegalStateException("Data teknisi/karyawan tidak ditemukan."))
+            } else {
+                resolveOrCreateTechnicianForUser(activeUser)
+            }
+            val now = System.currentTimeMillis()
+            val dateKey = EmployeePayrollCalculator.dateKeyForMillis(now)
+            val existing = repository.getAttendanceForTechnicianAndDate(tech.id, dateKey)
+                ?: return Result.failure(IllegalStateException("Belum ada absensi masuk hari ini ($dateKey)."))
+            if (existing.checkOutAt != null) {
+                return Result.failure(IllegalStateException("Absen pulang hari ini sudah tercatat."))
+            }
+            val cleanNote = notes.trim()
+            val mergedNotes = when {
+                cleanNote.isBlank() -> existing.notes
+                existing.notes.isBlank() -> cleanNote
+                else -> "${existing.notes} | Pulang: $cleanNote"
+            }
+            val updated = existing.copy(
+                checkOutAt = now,
+                notes = mergedNotes,
+                updatedAt = now
+            )
+            repository.upsertAttendance(updated)
+            firestoreSyncManager.pushEmployeeAttendance(updated)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "ABSEN_PULANG",
+                    details = "${updated.technicianName} absen pulang ($dateKey)",
+                    performedBy = activeUser.name
+                )
+            )
+            Result.success(updated)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitLeaveRequest(
+        startDateKey: String,
+        endDateKey: String,
+        reason: String,
+        subType: String = EmployeePayrollCalculator.LEAVE_SUBTYPE_IZIN
+    ): Result<EmployeeRequest> {
+        return try {
+            val activeUser = currentUser.value
+                ?: return Result.failure(IllegalStateException("Silakan login terlebih dahulu."))
+            val cleanStart = startDateKey.trim()
+            val cleanEnd = endDateKey.trim().ifBlank { cleanStart }
+            val dateRegex = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+            if (!dateRegex.matches(cleanStart) || !dateRegex.matches(cleanEnd)) {
+                return Result.failure(IllegalArgumentException("Format tanggal izin harus YYYY-MM-DD."))
+            }
+            if (cleanEnd < cleanStart) {
+                return Result.failure(IllegalArgumentException("Tanggal selesai tidak boleh sebelum tanggal mulai."))
+            }
+            if (reason.isBlank()) {
+                return Result.failure(IllegalArgumentException("Alasan izin wajib diisi."))
+            }
+            val tech = resolveOrCreateTechnicianForUser(activeUser)
+            val now = System.currentTimeMillis()
+            val req = EmployeeRequest(
+                requestCode = "REQ_IZIN_${now}_${tech.id}",
+                technicianId = tech.id,
+                technicianName = tech.name,
+                userEmail = tech.userEmail.ifBlank { activeUser.username },
+                type = EmployeePayrollCalculator.REQUEST_TYPE_LEAVE,
+                subType = subType.trim().ifBlank { EmployeePayrollCalculator.LEAVE_SUBTYPE_IZIN },
+                status = EmployeePayrollCalculator.REQUEST_STATUS_PENDING,
+                startDateKey = cleanStart,
+                endDateKey = cleanEnd,
+                isPaidLeave = false,
+                requestedAmount = 0.0,
+                approvedWeeklyDeduction = 0.0,
+                remainingAmount = 0.0,
+                reason = reason.trim(),
+                createdAt = now,
+                updatedAt = now
+            )
+            val newId = repository.insertEmployeeRequest(req).toInt()
+            val saved = req.copy(id = if (newId > 0) newId else req.id)
+            firestoreSyncManager.pushEmployeeRequest(saved)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "PENGAJUAN_IZIN",
+                    details = "${saved.technicianName} mengajukan ${saved.subType} ($cleanStart s/d $cleanEnd): ${saved.reason}",
+                    performedBy = activeUser.name
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitAttendanceCorrectionRequest(
+        targetDateKey: String,
+        checkInAt: Long,
+        checkOutAt: Long?,
+        reason: String
+    ): Result<EmployeeRequest> {
+        return try {
+            val activeUser = currentUser.value
+                ?: return Result.failure(IllegalStateException("Silakan login terlebih dahulu."))
+            val dateRegex = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+            if (!dateRegex.matches(targetDateKey.trim())) {
+                return Result.failure(IllegalArgumentException("Format tanggal harus YYYY-MM-DD."))
+            }
+            if (reason.isBlank()) {
+                return Result.failure(IllegalArgumentException("Alasan koreksi absensi wajib diisi."))
+            }
+            val tech = resolveOrCreateTechnicianForUser(activeUser)
+            val now = System.currentTimeMillis()
+            val bounds = EmployeePayrollCalculator.getWorkWeekBounds(checkInAt)
+            val req = EmployeeRequest(
+                requestCode = "REQ_KOR_ABS_${now}_${tech.id}",
+                technicianId = tech.id,
+                technicianName = tech.name,
+                userEmail = tech.userEmail.ifBlank { activeUser.username },
+                type = EmployeePayrollCalculator.REQUEST_TYPE_ATTENDANCE_CORRECTION,
+                status = EmployeePayrollCalculator.REQUEST_STATUS_PENDING,
+                targetDateKey = targetDateKey.trim(),
+                proposedCheckInAt = checkInAt,
+                proposedCheckOutAt = checkOutAt,
+                proposedAttendanceStatus = EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT,
+                proposedWeekCode = bounds.weekCode,
+                reason = reason.trim(),
+                createdAt = now,
+                updatedAt = now
+            )
+            val newId = repository.insertEmployeeRequest(req).toInt()
+            val saved = req.copy(id = if (newId > 0) newId else req.id)
+            firestoreSyncManager.pushEmployeeRequest(saved)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "PENGAJUAN_KOREKSI_ABSEN",
+                    details = "${saved.technicianName} mengajukan koreksi absen tgl ${saved.targetDateKey}: ${saved.reason}",
+                    performedBy = activeUser.name
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitPointCorrectionRequest(
+        targetRepairId: Int,
+        proposedPoints: Int,
+        reason: String
+    ): Result<EmployeeRequest> {
+        return try {
+            val activeUser = currentUser.value
+                ?: return Result.failure(IllegalStateException("Silakan login terlebih dahulu."))
+            if (proposedPoints <= 0) {
+                return Result.failure(IllegalArgumentException("Jumlah poin koreksi harus lebih dari 0."))
+            }
+            if (reason.isBlank()) {
+                return Result.failure(IllegalArgumentException("Alasan koreksi poin servis wajib diisi."))
+            }
+            val tech = resolveOrCreateTechnicianForUser(activeUser)
+            val now = System.currentTimeMillis()
+            val req = EmployeeRequest(
+                requestCode = "REQ_KOR_PTS_${now}_${tech.id}",
+                technicianId = tech.id,
+                technicianName = tech.name,
+                userEmail = tech.userEmail.ifBlank { activeUser.username },
+                type = EmployeePayrollCalculator.REQUEST_TYPE_POINT_CORRECTION,
+                status = EmployeePayrollCalculator.REQUEST_STATUS_PENDING,
+                targetRepairId = targetRepairId,
+                proposedPoints = proposedPoints,
+                reason = reason.trim(),
+                createdAt = now,
+                updatedAt = now
+            )
+            val newId = repository.insertEmployeeRequest(req).toInt()
+            val saved = req.copy(id = if (newId > 0) newId else req.id)
+            firestoreSyncManager.pushEmployeeRequest(saved)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "PENGAJUAN_KOREKSI_POIN",
+                    details = "${saved.technicianName} mengajukan koreksi poin servis #$targetRepairId ($proposedPoints poin): ${saved.reason}",
+                    performedBy = activeUser.name
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitKasbonRequest(
+        amount: Double,
+        reason: String
+    ): Result<EmployeeRequest> {
+        return try {
+            val activeUser = currentUser.value
+                ?: return Result.failure(IllegalStateException("Silakan login terlebih dahulu."))
+            if (amount <= 0.0) {
+                return Result.failure(IllegalArgumentException("Nominal kasbon harus lebih dari Rp 0."))
+            }
+            if (reason.isBlank()) {
+                return Result.failure(IllegalArgumentException("Keperluan kasbon wajib diisi."))
+            }
+            val tech = resolveOrCreateTechnicianForUser(activeUser)
+            val now = System.currentTimeMillis()
+            val req = EmployeeRequest(
+                requestCode = "REQ_KASBON_${now}_${tech.id}",
+                technicianId = tech.id,
+                technicianName = tech.name,
+                userEmail = tech.userEmail.ifBlank { activeUser.username },
+                type = EmployeePayrollCalculator.REQUEST_TYPE_KASBON,
+                status = EmployeePayrollCalculator.REQUEST_STATUS_PENDING,
+                requestedAmount = amount,
+                approvedWeeklyDeduction = 0.0,
+                remainingAmount = 0.0,
+                reason = reason.trim(),
+                createdAt = now,
+                updatedAt = now
+            )
+            val newId = repository.insertEmployeeRequest(req).toInt()
+            val saved = req.copy(id = if (newId > 0) newId else req.id)
+            firestoreSyncManager.pushEmployeeRequest(saved)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "PENGAJUAN_KASBON",
+                    details = "${saved.technicianName} mengajukan kasbon ${formatCurrency(amount)}: ${saved.reason}",
+                    performedBy = activeUser.name
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reviewLeaveRequest(
+        request: EmployeeRequest,
+        approved: Boolean,
+        isPaidLeave: Boolean,
+        adminNote: String
+    ): Result<EmployeeRequest> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionUsers != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat memproses pengajuan izin."))
+            }
+            val now = System.currentTimeMillis()
+            val updated = request.copy(
+                status = if (approved) EmployeePayrollCalculator.REQUEST_STATUS_APPROVED else EmployeePayrollCalculator.REQUEST_STATUS_REJECTED,
+                isPaidLeave = if (approved) isPaidLeave else false,
+                adminNote = adminNote.trim(),
+                reviewedBy = activeUser?.name ?: "Admin",
+                reviewedAt = now,
+                updatedAt = now
+            )
+            repository.insertEmployeeRequest(updated)
+            firestoreSyncManager.pushEmployeeRequest(updated)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = if (approved) "IZIN_DISETUJUI" else "IZIN_DITOLAK",
+                    details = "Izin ${updated.technicianName} (${updated.startDateKey}..${updated.endDateKey}) -> ${updated.status}" +
+                        if (approved) if (updated.isPaidLeave) " [Tetap Dibayar]" else " [Tidak Dibayar]" else "",
+                    performedBy = activeUser?.name ?: "Admin"
+                )
+            )
+            Result.success(updated)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reviewKasbonRequest(
+        request: EmployeeRequest,
+        approved: Boolean,
+        weeklyDeduction: Double,
+        adminNote: String
+    ): Result<EmployeeRequest> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionUsers != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat memproses pengajuan kasbon."))
+            }
+            val now = System.currentTimeMillis()
+            val resolvedRemaining = if (approved) request.requestedAmount.coerceAtLeast(0.0) else 0.0
+            val resolvedWeekly = if (approved) {
+                (if (weeklyDeduction > 0.0) weeklyDeduction else resolvedRemaining).coerceAtMost(resolvedRemaining)
+            } else {
+                0.0
+            }
+            val updated = request.copy(
+                status = if (approved) EmployeePayrollCalculator.REQUEST_STATUS_APPROVED else EmployeePayrollCalculator.REQUEST_STATUS_REJECTED,
+                approvedWeeklyDeduction = resolvedWeekly,
+                remainingAmount = resolvedRemaining,
+                adminNote = adminNote.trim(),
+                reviewedBy = activeUser?.name ?: "Admin",
+                reviewedAt = now,
+                updatedAt = now
+            )
+            repository.insertEmployeeRequest(updated)
+            firestoreSyncManager.pushEmployeeRequest(updated)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = if (approved) "KASBON_DISETUJUI" else "KASBON_DITOLAK",
+                    details = "Kasbon ${updated.technicianName} ${formatCurrency(updated.requestedAmount)} -> ${updated.status}" +
+                        if (approved) " (Potongan/minggu: ${formatCurrency(resolvedWeekly)})" else "",
+                    performedBy = activeUser?.name ?: "Admin"
+                )
+            )
+            Result.success(updated)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reviewAttendanceCorrectionRequest(
+        request: EmployeeRequest,
+        approved: Boolean,
+        adminNote: String
+    ): Result<EmployeeRequest> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionUsers != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat memproses pengajuan koreksi absen."))
+            }
+            val now = System.currentTimeMillis()
+            if (approved && request.targetDateKey.isNotBlank() && request.proposedCheckInAt != null) {
+                val cfg = payrollConfig.value
+                val existingAtt = repository.getAttendanceForTechnicianAndDate(request.technicianId, request.targetDateKey)
+                val latePair = EmployeePayrollCalculator.calculateLateStatus(
+                    checkInMillis = request.proposedCheckInAt,
+                    workStartHour = cfg.workStartHour,
+                    workStartMinute = cfg.workStartMinute,
+                    toleranceMinutes = cfg.lateToleranceMinutes
+                )
+                val isLate = latePair.first
+                val lateMins = latePair.second
+                val bounds = EmployeePayrollCalculator.getWorkWeekBounds(request.proposedCheckInAt)
+                val updatedAtt = EmployeeAttendance(
+                    id = existingAtt?.id ?: 0,
+                    attendanceCode = existingAtt?.attendanceCode ?: "ATT_${request.targetDateKey}_${request.technicianId}",
+                    technicianId = request.technicianId,
+                    technicianName = request.technicianName,
+                    userEmail = request.userEmail,
+                    dateKey = request.targetDateKey,
+                    weekCode = bounds.weekCode,
+                    checkInAt = request.proposedCheckInAt,
+                    checkOutAt = request.proposedCheckOutAt ?: existingAtt?.checkOutAt,
+                    isLate = isLate,
+                    lateMinutes = lateMins,
+                    status = request.proposedAttendanceStatus.ifBlank { EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT },
+                    notes = "Dikoreksi Admin (${activeUser?.name ?: "Admin"}): ${request.reason}",
+                    updatedAt = now
+                )
+                repository.upsertAttendance(updatedAtt)
+                firestoreSyncManager.pushEmployeeAttendance(updatedAtt)
+            }
+
+            val updatedReq = request.copy(
+                status = if (approved) EmployeePayrollCalculator.REQUEST_STATUS_APPROVED else EmployeePayrollCalculator.REQUEST_STATUS_REJECTED,
+                adminNote = adminNote.trim(),
+                reviewedBy = activeUser?.name ?: "Admin",
+                reviewedAt = now,
+                updatedAt = now
+            )
+            repository.insertEmployeeRequest(updatedReq)
+            firestoreSyncManager.pushEmployeeRequest(updatedReq)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = if (approved) "KOREKSI_ABSEN_DISETUJUI" else "KOREKSI_ABSEN_DITOLAK",
+                    details = "Koreksi absen ${updatedReq.technicianName} tgl ${updatedReq.targetDateKey} -> ${updatedReq.status}",
+                    performedBy = activeUser?.name ?: "Admin"
+                )
+            )
+            Result.success(updatedReq)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reviewPointCorrectionRequest(
+        request: EmployeeRequest,
+        approved: Boolean,
+        adminNote: String
+    ): Result<EmployeeRequest> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionUsers != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat memproses pengajuan koreksi poin."))
+            }
+            val now = System.currentTimeMillis()
+            if (approved && request.targetRepairId != null && request.proposedPoints != null) {
+                val repair = repository.allRepairs.first().firstOrNull { it.id == request.targetRepairId }
+                if (repair != null) {
+                    val updatedRepair = repair.copy(
+                        awardedPoints = request.proposedPoints,
+                        pointsAwardedAt = now,
+                        updatedAt = now
+                    )
+                    repository.insertRepairRecord(updatedRepair)
+                    firestoreSyncManager.pushRepair(updatedRepair)
+                }
+            }
+
+            val updatedReq = request.copy(
+                status = if (approved) EmployeePayrollCalculator.REQUEST_STATUS_APPROVED else EmployeePayrollCalculator.REQUEST_STATUS_REJECTED,
+                adminNote = adminNote.trim(),
+                reviewedBy = activeUser?.name ?: "Admin",
+                reviewedAt = now,
+                updatedAt = now
+            )
+            repository.insertEmployeeRequest(updatedReq)
+            firestoreSyncManager.pushEmployeeRequest(updatedReq)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = if (approved) "KOREKSI_POIN_DISETUJUI" else "KOREKSI_POIN_DITOLAK",
+                    details = "Koreksi poin servis #${request.targetRepairId} (${request.proposedPoints} poin) untuk ${updatedReq.technicianName} -> ${updatedReq.status}",
+                    performedBy = activeUser?.name ?: "Admin"
+                )
+            )
+            Result.success(updatedReq)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveEmployeeAnnouncement(
+        id: Int,
+        title: String,
+        message: String,
+        isPinned: Boolean
+    ): Result<EmployeeAnnouncement> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionSettings != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat membuat pengumuman."))
+            }
+            if (title.isBlank()) return Result.failure(IllegalArgumentException("Judul pengumuman wajib diisi."))
+            if (message.isBlank()) return Result.failure(IllegalArgumentException("Pesan pengumuman wajib diisi."))
+            val now = System.currentTimeMillis()
+            val existing = if (id > 0) repository.allEmployeeAnnouncements.first().firstOrNull { it.id == id } else null
+            val ann = EmployeeAnnouncement(
+                id = id,
+                announcementCode = existing?.announcementCode ?: "ANN_${now}_${activeUser.id}",
+                title = title.trim(),
+                message = message.trim(),
+                isPinned = isPinned,
+                createdBy = activeUser.name,
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now
+            )
+            val newId = repository.insertEmployeeAnnouncement(ann).toInt()
+            val saved = ann.copy(id = if (id == 0 && newId > 0) newId else ann.id)
+            firestoreSyncManager.pushEmployeeAnnouncement(saved)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "PENGUMUMAN_KARYAWAN",
+                    details = "Pengumuman: ${saved.title} (pin: ${saved.isPinned})",
+                    performedBy = activeUser.name
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteEmployeeAnnouncement(ann: EmployeeAnnouncement): Result<Unit> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionSettings != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat menghapus pengumuman."))
+            }
+            repository.deleteEmployeeAnnouncement(ann)
+            firestoreSyncManager.deleteEmployeeAnnouncementFromCloud(ann)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "HAPUS_PENGUMUMAN",
+                    details = "Hapus pengumuman: ${ann.title}",
+                    performedBy = activeUser.name
+                )
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun savePayrollConfig(
+        workStartHour: Int,
+        workStartMinute: Int,
+        lateToleranceMinutes: Int,
+        pointValue: Double,
+        targetPoints: Int,
+        targetBonusAmount: Double,
+        pointsLow: Int,
+        pointsMedium: Int,
+        pointsHigh: Int
+    ): Result<PayrollConfig> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionSettings != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat mengubah aturan gaji."))
+            }
+            val now = System.currentTimeMillis()
+            val updated = PayrollConfig(
+                id = 1,
+                workStartHour = workStartHour.coerceIn(0, 23),
+                workStartMinute = workStartMinute.coerceIn(0, 59),
+                lateToleranceMinutes = lateToleranceMinutes.coerceAtLeast(0),
+                pointValue = pointValue.coerceAtLeast(0.0),
+                targetPoints = targetPoints.coerceAtLeast(0),
+                targetBonusAmount = targetBonusAmount.coerceAtLeast(0.0),
+                pointsLow = pointsLow.coerceAtLeast(0),
+                pointsMedium = pointsMedium.coerceAtLeast(0),
+                pointsHigh = pointsHigh.coerceAtLeast(0),
+                updatedAt = now
+            )
+            repository.insertPayrollConfig(updated)
+            firestoreSyncManager.pushPayrollConfig(updated)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "ATURAN_GAJI_DIPERBARUI",
+                    details = "Jam masuk %02d:%02d (+%d mnt) • Poin %s • Target %d poin (%s)".format(
+                        updated.workStartHour,
+                        updated.workStartMinute,
+                        updated.lateToleranceMinutes,
+                        formatCurrency(updated.pointValue),
+                        updated.targetPoints,
+                        formatCurrency(updated.targetBonusAmount)
+                    ),
+                    performedBy = activeUser?.name ?: "Admin"
+                )
+            )
+            Result.success(updated)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun closeWorkWeek(
+        weekBounds: WorkWeekBounds,
+        selectedTechnicianIds: Set<Int>? = null,
+        notes: String = ""
+    ): Result<List<WeeklyPayrollRecord>> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionUsers != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat menutup minggu gaji."))
+            }
+            val now = System.currentTimeMillis()
+            val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+            val allTechs = repository.allTechnicians.first()
+            val targetTechs = if (selectedTechnicianIds == null) allTechs else allTechs.filter { it.id in selectedTechnicianIds }
+            if (targetTechs.isEmpty()) {
+                return Result.failure(IllegalStateException("Belum ada data teknisi/karyawan untuk dihitung."))
+            }
+
+            val allAttendances = repository.allEmployeeAttendances.first()
+            val allRequests = repository.allEmployeeRequests.first()
+            val allRepairs = repository.allRepairs.first()
+            val existingPayrolls = repository.allWeeklyPayrolls.first()
+
+            val kasbonMutableMap = allRequests.associateBy { it.requestCode }.toMutableMap()
+            val modifiedKasbonCodes = linkedSetOf<String>()
+            val savedRecords = mutableListOf<WeeklyPayrollRecord>()
+
+            for (tech in targetTechs) {
+                val idKey = EmployeePayrollCalculator.identityKey(tech.userEmail, tech.name)
+                val payrollCode = EmployeePayrollCalculator.buildPayrollCode(weekBounds.weekCode, idKey)
+                val existing = existingPayrolls.firstOrNull {
+                    it.payrollCode == payrollCode || (it.technicianId == tech.id && it.weekCode == weekBounds.weekCode)
+                }
+
+                // Aturan wajib: Minggu sudah DIBAYAR tidak pernah ditimpa/ubah ulang
+                if (existing != null && existing.status.equals(EmployeePayrollCalculator.PAYROLL_STATUS_PAID, ignoreCase = true)) {
+                    continue
+                }
+
+                // Jika minggu sebelumnya masih TERTUTUP lalu dihitung ulang, pulihkan dulu potongan kasbon sebelumnya
+                if (existing != null && existing.kasbonDeductionsJson.isNotBlank() && existing.kasbonDeductionsJson != "[]") {
+                    try {
+                        val prevArr = JSONArray(existing.kasbonDeductionsJson)
+                        for (i in 0 until prevArr.length()) {
+                            val obj = prevArr.getJSONObject(i)
+                            val reqCode = obj.optString("requestCode", "")
+                            val amt = obj.optDouble("amount", 0.0)
+                            val prevReq = kasbonMutableMap[reqCode]
+                            if (prevReq != null && amt > 0.0) {
+                                val restoredRemaining = (prevReq.remainingAmount + amt).coerceAtMost(prevReq.requestedAmount)
+                                kasbonMutableMap[reqCode] = prevReq.copy(
+                                    remainingAmount = restoredRemaining,
+                                    status = EmployeePayrollCalculator.REQUEST_STATUS_APPROVED,
+                                    updatedAt = now
+                                )
+                                modifiedKasbonCodes.add(reqCode)
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+
+                val weekAtts = allAttendances.filter { att ->
+                    att.dateKey in weekBounds.dateKeys && (
+                        att.technicianId == tech.id ||
+                            (tech.userEmail.isNotBlank() && att.userEmail.equals(tech.userEmail, ignoreCase = true))
+                        )
+                }.distinctBy { it.dateKey }
+
+                val presentDateKeys = weekAtts.map { it.dateKey }.toSet()
+                val presentDays = presentDateKeys.size
+                val lateDays = weekAtts.count { it.isLate || it.status == EmployeePayrollCalculator.STATUS_ATTENDANCE_LATE }
+
+                val techRequests = kasbonMutableMap.values.filter { req ->
+                    req.technicianId == tech.id ||
+                        (tech.userEmail.isNotBlank() && req.userEmail.equals(tech.userEmail, ignoreCase = true))
+                }
+                val (paidLeaveDays, unpaidLeaveDays) = EmployeePayrollCalculator.countLeaveDaysInWeek(
+                    requests = techRequests,
+                    weekDateKeys = weekBounds.dateKeys,
+                    presentDateKeys = presentDateKeys
+                )
+                val absentDays = (weekBounds.dateKeys.size - presentDays - paidLeaveDays - unpaidLeaveDays).coerceAtLeast(0)
+
+                val techCompletedRepairs = allRepairs.filter { repair ->
+                    val techMatches = (repair.technicianId == tech.id) ||
+                        (repair.technicianId == null && repair.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
+                    val done = EmployeePayrollCalculator.isCompletedStatus(repair.status)
+                    val ts = repair.pointsAwardedAt ?: repair.completedAt ?: repair.updatedAt
+                    techMatches && done && ts in weekBounds.weekStartMillis..weekBounds.weekEndMillis
+                }
+                val totalPoints = techCompletedRepairs.sumOf { r ->
+                    if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
+                        difficulty = r.difficulty,
+                        pointsReward = r.pointsReward,
+                        isWarrantyClaim = false,
+                        hasTechnician = true,
+                        lowPoints = cfg.pointsLow,
+                        mediumPoints = cfg.pointsMedium,
+                        highPoints = cfg.pointsHigh
+                    ))
+                }
+                val completedServicesCount = techCompletedRepairs.size
+
+                val openKasbons = techRequests.filter {
+                    it.type == EmployeePayrollCalculator.REQUEST_TYPE_KASBON &&
+                        it.status == EmployeePayrollCalculator.REQUEST_STATUS_APPROVED &&
+                        it.remainingAmount > 0.0
+                }
+                val remainingKasbon = EmployeePayrollCalculator.totalRemainingKasbon(openKasbons)
+                val weeklyDeductionLimit = EmployeePayrollCalculator.totalConfiguredWeeklyDeduction(openKasbons)
+
+                val calc = EmployeePayrollCalculator.calculateWeeklyPayroll(
+                    PayrollCalculationInput(
+                        dailyRate = tech.dailyRate,
+                        presentDays = presentDays,
+                        paidLeaveDays = paidLeaveDays,
+                        totalPoints = totalPoints,
+                        pointValue = cfg.pointValue,
+                        targetPoints = cfg.targetPoints,
+                        targetBonusAmount = cfg.targetBonusAmount,
+                        kasbonRemainingBalance = remainingKasbon,
+                        configuredWeeklyKasbonDeduction = weeklyDeductionLimit
+                    )
+                )
+
+                val allocations = EmployeePayrollCalculator.allocateKasbonDeductions(
+                    openKasbons = openKasbons,
+                    totalDeductionApplied = calc.kasbonDeduction,
+                    nowMillis = now
+                )
+                val allocArray = JSONArray()
+                allocations.forEach { (updatedKasbon, cut) ->
+                    kasbonMutableMap[updatedKasbon.requestCode] = updatedKasbon
+                    modifiedKasbonCodes.add(updatedKasbon.requestCode)
+                    allocArray.put(
+                        JSONObject().apply {
+                            put("requestCode", updatedKasbon.requestCode)
+                            put("amount", cut)
+                        }
+                    )
+                }
+
+                val record = WeeklyPayrollRecord(
+                    id = existing?.id ?: 0,
+                    payrollCode = existing?.payrollCode ?: payrollCode,
+                    weekCode = weekBounds.weekCode,
+                    weekStartMillis = weekBounds.weekStartMillis,
+                    weekEndMillis = weekBounds.weekEndMillis,
+                    technicianId = tech.id,
+                    technicianName = tech.name,
+                    userEmail = tech.userEmail,
+                    snapshotDailyRate = tech.dailyRate,
+                    snapshotPointValue = cfg.pointValue,
+                    snapshotTargetPoints = cfg.targetPoints,
+                    snapshotTargetBonus = cfg.targetBonusAmount,
+                    presentDays = presentDays,
+                    lateDays = lateDays,
+                    paidLeaveDays = paidLeaveDays,
+                    unpaidLeaveDays = unpaidLeaveDays,
+                    absentDays = absentDays,
+                    totalPoints = totalPoints,
+                    completedServicesCount = completedServicesCount,
+                    baseSalary = calc.baseSalary,
+                    pointBonus = calc.pointBonus,
+                    targetBonus = calc.targetBonus,
+                    kasbonDeduction = calc.kasbonDeduction,
+                    totalPay = calc.totalPay,
+                    status = EmployeePayrollCalculator.PAYROLL_STATUS_CLOSED,
+                    kasbonDeductionsJson = allocArray.toString(),
+                    notes = notes.trim(),
+                    closedBy = activeUser?.name ?: "Admin",
+                    closedAt = now,
+                    paidBy = null,
+                    paidAt = null,
+                    updatedAt = now
+                )
+                savedRecords.add(record)
+            }
+
+            if (savedRecords.isEmpty()) {
+                return Result.failure(IllegalStateException("Semua slip minggu ${weekBounds.weekCode} sudah berstatus DIBAYAR."))
+            }
+
+            val updatedKasbons = modifiedKasbonCodes.mapNotNull { kasbonMutableMap[it] }
+            repository.closeWeeklyPayrollsAtomic(savedRecords, updatedKasbons)
+            savedRecords.forEach { firestoreSyncManager.pushWeeklyPayroll(it) }
+            updatedKasbons.forEach { firestoreSyncManager.pushEmployeeRequest(it) }
+
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "TUTUP_MINGGU_GAJI",
+                    details = "Menutup minggu ${weekBounds.weekCode} (${savedRecords.size} karyawan) • Total dibayar: ${formatCurrency(savedRecords.sumOf { it.totalPay })}",
+                    performedBy = activeUser?.name ?: "Admin"
+                )
+            )
+            Result.success(savedRecords)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markWeeklyPayrollPaid(record: WeeklyPayrollRecord): Result<WeeklyPayrollRecord> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionUsers != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat menandai gaji dibayar."))
+            }
+            if (record.status.equals(EmployeePayrollCalculator.PAYROLL_STATUS_PAID, ignoreCase = true)) {
+                return Result.success(record)
+            }
+            val now = System.currentTimeMillis()
+            val paid = record.copy(
+                status = EmployeePayrollCalculator.PAYROLL_STATUS_PAID,
+                paidBy = activeUser?.name ?: "Admin",
+                paidAt = now,
+                updatedAt = now
+            )
+            repository.insertWeeklyPayroll(paid)
+            firestoreSyncManager.pushWeeklyPayroll(paid)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "GAJI_MINGGUAN_DIBAYAR",
+                    details = "${paid.technicianName} (${paid.weekCode}) ditandai DIBAYAR: ${formatCurrency(paid.totalPay)}",
+                    performedBy = activeUser?.name ?: "Admin"
+                )
+            )
+            Result.success(paid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteEmployeeAttendance(att: EmployeeAttendance): Result<Unit> {
+        return try {
+            repository.deleteEmployeeAttendance(att)
+            firestoreSyncManager.deleteEmployeeAttendanceFromCloud(att)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "HAPUS_ABSENSI",
+                    details = "Menghapus absensi ${att.technicianName} (${att.dateKey})",
+                    performedBy = currentUser.value?.name ?: "Admin"
+                )
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteEmployeeRequest(req: EmployeeRequest): Result<Unit> {
+        return try {
+            repository.deleteEmployeeRequest(req)
+            firestoreSyncManager.deleteEmployeeRequestFromCloud(req)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "HAPUS_PENGAJUAN_KARYAWAN",
+                    details = "Menghapus pengajuan ${req.type} ${req.technicianName} (${req.requestCode})",
+                    performedBy = currentUser.value?.name ?: "Admin"
+                )
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteWeeklyPayroll(pay: WeeklyPayrollRecord): Result<Unit> {
+        return try {
+            if (pay.status.equals(EmployeePayrollCalculator.PAYROLL_STATUS_PAID, ignoreCase = true)) {
+                return Result.failure(IllegalStateException("Slip gaji berstatus DIBAYAR terkunci dan tidak dapat dihapus."))
+            }
+            if (pay.kasbonDeductionsJson.isNotBlank() && pay.kasbonDeductionsJson != "[]") {
+                try {
+                    val now = System.currentTimeMillis()
+                    val arr = JSONArray(pay.kasbonDeductionsJson)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val reqCode = obj.optString("requestCode", "")
+                        val amt = obj.optDouble("amount", 0.0)
+                        val prevReq = repository.getEmployeeRequestByCode(reqCode)
+                        if (prevReq != null && amt > 0.0) {
+                            val restoredRemaining = (prevReq.remainingAmount + amt).coerceAtMost(prevReq.requestedAmount)
+                            val restoredReq = prevReq.copy(
+                                remainingAmount = restoredRemaining,
+                                status = EmployeePayrollCalculator.REQUEST_STATUS_APPROVED,
+                                updatedAt = now
+                            )
+                            repository.insertEmployeeRequest(restoredReq)
+                            firestoreSyncManager.pushEmployeeRequest(restoredReq)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            repository.deleteWeeklyPayroll(pay)
+            firestoreSyncManager.deleteWeeklyPayrollFromCloud(pay)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "HAPUS_SLIP_GAJI",
+                    details = "Menghapus slip minggu ${pay.weekCode} untuk ${pay.technicianName}",
+                    performedBy = currentUser.value?.name ?: "Admin"
+                )
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     // === Helper: Format Currency ===
     fun formatCurrency(amount: Double): String {
         val format = NumberFormat.getCurrencyInstance(Locale("id", "ID"))
@@ -943,6 +2195,7 @@ class AppViewModel @JvmOverloads constructor(
             RepairStatus.DIBATALKAN -> "Halo *{nama}*, perbaikan HP *{hp}* Anda dibatalkan sesuai kesepakatan (Status: *Dibatalkan*). Silakan mengambil unit Anda kembali di toko kami. Terima kasih."
             RepairStatus.DISETUJUI -> "Halo *{nama}*, terima kasih atas konfirmasinya. Perbaikan HP *{hp}* Anda telah disetujui (Status: *Disetujui*) dan akan segera dikerjakan oleh teknisi kami."
             RepairStatus.DIKERJAKAN -> "Halo *{nama}*, HP *{hp}* Anda saat ini sedang dalam proses perbaikan oleh teknisi kami (Status: *Dikerjakan*)."
+            RepairStatus.MENUNGGU_SPAREPART -> "Halo *{nama}*, proses perbaikan HP *{hp}* Anda sedang menunggu ketersediaan suku cadang/sparepart (Status: *Menunggu Sparepart*). Kami akan segera mengabari saat proses perbaikan dilanjutkan. Terima kasih!"
             RepairStatus.SELESAI -> "Halo *{nama}*, kabar baik! HP *{hp}* Anda telah *Selesai Diperbaiki* dan siap diambil. \n\nTotal Biaya: *{total}*\n\nSilakan kunjungi toko kami untuk pengambilan barang. Terima kasih!"
             RepairStatus.DIAMBIL -> "Halo *{nama}*, terima kasih telah melakukan perbaikan HP *{hp}* di toko kami. Unit telah diserahkan dan pembayaran lunas. Semoga awet! Terima kasih atas kepercayaannya."
             RepairStatus.TIDAK_BISA -> "Halo *{nama}*, mohon maaf, HP *{hp}* Anda tidak dapat diperbaiki (Status: *Tidak Bisa*). Silakan mengambil unit Anda kembali di toko kami. Terima kasih."
@@ -1825,6 +3078,9 @@ class AppViewModel @JvmOverloads constructor(
             obj.put("name", t.name)
             obj.put("phone", t.phone)
             obj.put("isAvailable", t.isAvailable)
+            obj.put("userEmail", t.userEmail)
+            obj.put("dailyRate", t.dailyRate)
+            obj.put("updatedAt", t.updatedAt)
             techArray.put(obj)
         }
         root.put("technicians", techArray)
@@ -1864,7 +3120,12 @@ class AppViewModel @JvmOverloads constructor(
             obj.put("serviceFee", r.serviceFee)
             obj.put("usedPartsJson", r.usedPartsJson)
             obj.put("totalPrice", r.totalPrice)
+            obj.put("difficulty", r.difficulty)
             obj.put("notes", r.notes)
+            obj.put("pointsReward", r.pointsReward ?: -1)
+            obj.put("isWarrantyClaim", r.isWarrantyClaim)
+            obj.put("awardedPoints", r.awardedPoints ?: -1)
+            obj.put("pointsAwardedAt", r.pointsAwardedAt ?: -1L)
             obj.put("createdAt", r.createdAt)
             obj.put("updatedAt", r.updatedAt)
             obj.put("completedAt", r.completedAt ?: -1L)
@@ -1919,6 +3180,147 @@ class AppViewModel @JvmOverloads constructor(
         }
         root.put("users", usersArray)
 
+        // Payroll Config
+        val pCfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+        val pCfgObj = JSONObject().apply {
+            put("workStartHour", pCfg.workStartHour)
+            put("workStartMinute", pCfg.workStartMinute)
+            put("lateToleranceMinutes", pCfg.lateToleranceMinutes)
+            put("pointValue", pCfg.pointValue)
+            put("targetPoints", pCfg.targetPoints)
+            put("targetBonusAmount", pCfg.targetBonusAmount)
+            put("pointsLow", pCfg.pointsLow)
+            put("pointsMedium", pCfg.pointsMedium)
+            put("pointsHigh", pCfg.pointsHigh)
+            put("updatedAt", pCfg.updatedAt)
+        }
+        root.put("payroll_config", pCfgObj)
+
+        // Employee Attendances
+        val attList = repository.allEmployeeAttendances.first()
+        val attArray = JSONArray()
+        attList.forEach { a ->
+            attArray.put(
+                JSONObject().apply {
+                    put("id", a.id)
+                    put("attendanceCode", a.attendanceCode)
+                    put("technicianId", a.technicianId)
+                    put("technicianName", a.technicianName)
+                    put("userEmail", a.userEmail)
+                    put("dateKey", a.dateKey)
+                    put("weekCode", a.weekCode)
+                    put("checkInAt", a.checkInAt)
+                    put("checkOutAt", a.checkOutAt ?: -1L)
+                    put("isLate", a.isLate)
+                    put("lateMinutes", a.lateMinutes)
+                    put("status", a.status)
+                    put("notes", a.notes)
+                    put("updatedAt", a.updatedAt)
+                }
+            )
+        }
+        root.put("employee_attendances", attArray)
+
+        // Employee Requests
+        val reqList = repository.allEmployeeRequests.first()
+        val reqArray = JSONArray()
+        reqList.forEach { r ->
+            reqArray.put(
+                JSONObject().apply {
+                    put("id", r.id)
+                    put("requestCode", r.requestCode)
+                    put("technicianId", r.technicianId)
+                    put("technicianName", r.technicianName)
+                    put("userEmail", r.userEmail)
+                    put("type", r.type)
+                    put("status", r.status)
+                    put("startDateKey", r.startDateKey)
+                    put("endDateKey", r.endDateKey)
+                    put("isPaidLeave", r.isPaidLeave)
+                    put("requestedAmount", r.requestedAmount)
+                    put("approvedWeeklyDeduction", r.approvedWeeklyDeduction)
+                    put("remainingAmount", r.remainingAmount)
+                    put("reason", r.reason)
+                    put("adminNote", r.adminNote)
+                    put("reviewedBy", r.reviewedBy ?: "")
+                    put("reviewedAt", r.reviewedAt ?: -1L)
+                    put("createdAt", r.createdAt)
+                    put("updatedAt", r.updatedAt)
+                    put("subType", r.subType)
+                    put("targetDateKey", r.targetDateKey)
+                    put("proposedCheckInAt", r.proposedCheckInAt ?: -1L)
+                    put("proposedCheckOutAt", r.proposedCheckOutAt ?: -1L)
+                    put("proposedAttendanceStatus", r.proposedAttendanceStatus)
+                    put("targetRepairId", r.targetRepairId ?: -1)
+                    put("proposedPoints", r.proposedPoints ?: -1)
+                    put("proposedWeekCode", r.proposedWeekCode)
+                }
+            )
+        }
+        root.put("employee_requests", reqArray)
+
+        // Employee Announcements
+        val annList = repository.allEmployeeAnnouncements.first()
+        val annArray = JSONArray()
+        annList.forEach { a ->
+            annArray.put(
+                JSONObject().apply {
+                    put("id", a.id)
+                    put("announcementCode", a.announcementCode)
+                    put("title", a.title)
+                    put("message", a.message)
+                    put("isPinned", a.isPinned)
+                    put("createdBy", a.createdBy)
+                    put("createdAt", a.createdAt)
+                    put("updatedAt", a.updatedAt)
+                }
+            )
+        }
+        root.put("employee_announcements", annArray)
+
+        // Weekly Payrolls
+        val payList = repository.allWeeklyPayrolls.first()
+        val payArray = JSONArray()
+        payList.forEach { p ->
+            payArray.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("payrollCode", p.payrollCode)
+                    put("weekCode", p.weekCode)
+                    put("weekStartMillis", p.weekStartMillis)
+                    put("weekEndMillis", p.weekEndMillis)
+                    put("technicianId", p.technicianId)
+                    put("technicianName", p.technicianName)
+                    put("userEmail", p.userEmail)
+                    put("snapshotDailyRate", p.snapshotDailyRate)
+                    put("snapshotPointValue", p.snapshotPointValue)
+                    put("snapshotTargetPoints", p.snapshotTargetPoints)
+                    put("snapshotTargetBonus", p.snapshotTargetBonus)
+                    put("presentDays", p.presentDays)
+                    put("lateDays", p.lateDays)
+                    put("paidLeaveDays", p.paidLeaveDays)
+                    put("unpaidLeaveDays", p.unpaidLeaveDays)
+                    put("absentDays", p.absentDays)
+                    put("totalPoints", p.totalPoints)
+                    put("completedServicesCount", p.completedServicesCount)
+                    put("baseSalary", p.baseSalary)
+                    put("pointBonus", p.pointBonus)
+                    put("targetBonus", p.targetBonus)
+                    put("kasbonDeduction", p.kasbonDeduction)
+                    put("totalPay", p.totalPay)
+                    put("status", p.status)
+                    put("kasbonDeductionsJson", p.kasbonDeductionsJson)
+                    put("notes", p.notes)
+                    put("closedBy", p.closedBy)
+                    put("closedAt", p.closedAt)
+                    put("paidBy", p.paidBy ?: "")
+                    put("paidAt", p.paidAt ?: -1L)
+                    put("updatedAt", p.updatedAt)
+                }
+            )
+        }
+        root.put("weekly_payrolls", payArray)
+
         return root.toString(4)
     }
 
@@ -1929,7 +3331,8 @@ class AppViewModel @JvmOverloads constructor(
         restoreParts: Boolean,
         restoreRepairs: Boolean,
         restoreTransactions: Boolean,
-        restoreUsers: Boolean
+        restoreUsers: Boolean,
+        restoreEmployeeData: Boolean = true
     ): Boolean {
         return try {
             val root = JSONObject(jsonStr)
@@ -1984,17 +3387,37 @@ class AppViewModel @JvmOverloads constructor(
                     val oldId = obj.getInt("id")
                     val name = obj.getString("name")
                     val phone = obj.optString("phone", "")
+                    val userEmail = obj.optString("userEmail", "").trim().lowercase(Locale.ROOT)
+                    val dailyRate = obj.optDouble("dailyRate", 0.0).coerceAtLeast(0.0)
+                    val updatedAt = obj.optLong("updatedAt", 0L)
 
-                    val match = existingTechs.find { it.name.equals(name, ignoreCase = true) }
+                    val match = existingTechs.find {
+                        (userEmail.isNotBlank() && it.userEmail.equals(userEmail, ignoreCase = true)) ||
+                            it.name.equals(name, ignoreCase = true)
+                    }
                     if (match != null) {
                         techMap[oldId] = match.id
+                        if ((userEmail.isNotBlank() && match.userEmail.isBlank()) ||
+                            (dailyRate > 0.0 && match.dailyRate == 0.0)
+                        ) {
+                            repository.insertTechnician(
+                                match.copy(
+                                    userEmail = match.userEmail.ifBlank { userEmail },
+                                    dailyRate = if (match.dailyRate > 0.0) match.dailyRate else dailyRate,
+                                    updatedAt = maxOf(match.updatedAt, updatedAt)
+                                )
+                            )
+                        }
                     } else {
                         val newId = repository.insertTechnician(
                             Technician(
                                 id = 0, // Auto-generate
                                 name = name,
                                 phone = phone,
-                                isAvailable = obj.optBoolean("isAvailable", true)
+                                isAvailable = obj.optBoolean("isAvailable", true),
+                                userEmail = userEmail,
+                                dailyRate = dailyRate,
+                                updatedAt = updatedAt
                             )
                         )
                         techMap[oldId] = newId.toInt()
@@ -2066,6 +3489,25 @@ class AppViewModel @JvmOverloads constructor(
                     if (match != null) {
                         repairMap[oldId] = match.id
                     } else {
+                        val status = Converters().toRepairStatus(obj.optString("status", "Baru"))
+                        val difficulty = obj.optString("difficulty", "Sedang").ifBlank { "Sedang" }
+                        val pointsReward = obj.optInt("pointsReward", -1).takeIf { it > 0 }
+                        val isWarrantyClaim = obj.optBoolean("isWarrantyClaim", false)
+                        val completedAtVal = obj.optLong("completedAt", -1L).let { if (it <= 0L) null else it }
+                        val rawAwarded = obj.optInt("awardedPoints", -1).let { if (it < 0) null else it }
+                        val rawAwardedAt = obj.optLong("pointsAwardedAt", -1L).let { if (it <= 0L) null else it }
+                        val techNameVal = obj.optString("technicianName").let { if (it.isEmpty()) null else it }
+                        val resolvedAwarded = if (rawAwarded != null) {
+                            if (isWarrantyClaim) 0 else rawAwarded
+                        } else if (EmployeePayrollCalculator.isCompletedStatus(status)) {
+                            EmployeePayrollCalculator.calculateServicePoints(
+                                difficulty = difficulty,
+                                pointsReward = pointsReward,
+                                isWarrantyClaim = isWarrantyClaim,
+                                hasTechnician = (newTechId != null && newTechId > 0) || !techNameVal.isNullOrBlank()
+                            )
+                        } else null
+
                         val newId = repository.insertRepairRecord(
                             RepairRecord(
                                 id = 0, // Auto-generate
@@ -2075,16 +3517,21 @@ class AppViewModel @JvmOverloads constructor(
                                 deviceModel = deviceModel,
                                 serialOrImei = obj.optString("serialOrImei", ""),
                                 damageDescription = obj.getString("damageDescription"),
-                                status = Converters().toRepairStatus(obj.optString("status", "Baru")),
+                                status = status,
                                 technicianId = newTechId,
-                                technicianName = obj.optString("technicianName").let { if (it.isEmpty()) null else it },
+                                technicianName = techNameVal,
                                 serviceFee = obj.optDouble("serviceFee", 0.0),
                                 usedPartsJson = mappedUsedPartsJson,
                                 totalPrice = obj.optDouble("totalPrice", 0.0),
+                                difficulty = difficulty,
                                 notes = obj.optString("notes", ""),
+                                pointsReward = pointsReward,
                                 createdAt = createdAtVal,
                                 updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
-                                completedAt = obj.optLong("completedAt", -1L).let { if (it == -1L) null else it }
+                                completedAt = completedAtVal,
+                                isWarrantyClaim = isWarrantyClaim,
+                                awardedPoints = resolvedAwarded,
+                                pointsAwardedAt = rawAwardedAt ?: if (resolvedAwarded != null) completedAtVal else null
                             )
                         )
                         repairMap[oldId] = newId.toInt()
@@ -2184,6 +3631,215 @@ class AppViewModel @JvmOverloads constructor(
                                 createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                             )
                         )
+                    }
+                }
+            }
+
+            // 7. Employee, Attendance, Requests & Payroll Data
+            if (restoreEmployeeData) {
+                val refreshedTechs = repository.allTechnicians.first()
+                suspend fun resolveImportedTechId(oldTechId: Int, techName: String, userEmail: String): Int? {
+                    techMap[oldTechId]?.let { return it }
+                    val cleanEmail = userEmail.trim().lowercase(Locale.ROOT)
+                    if (cleanEmail.isNotBlank()) {
+                        refreshedTechs.firstOrNull { it.userEmail.equals(cleanEmail, ignoreCase = true) }?.let { return it.id }
+                    }
+                    if (techName.isNotBlank()) {
+                        refreshedTechs.firstOrNull { it.name.equals(techName, ignoreCase = true) }?.let { return it.id }
+                    }
+                    return refreshedTechs.firstOrNull { it.id == oldTechId }?.id
+                }
+
+                if (root.has("payroll_config")) {
+                    val cObj = root.getJSONObject("payroll_config")
+                    val remoteUpdatedAt = cObj.optLong("updatedAt", 0L)
+                    val existingCfg = repository.getPayrollConfigOnce()
+                    if (existingCfg == null || remoteUpdatedAt > existingCfg.updatedAt) {
+                        repository.insertPayrollConfig(
+                            PayrollConfig(
+                                id = 1,
+                                workStartHour = cObj.optInt("workStartHour", EmployeePayrollCalculator.DEFAULT_WORK_START_HOUR),
+                                workStartMinute = cObj.optInt("workStartMinute", EmployeePayrollCalculator.DEFAULT_WORK_START_MINUTE),
+                                lateToleranceMinutes = cObj.optInt("lateToleranceMinutes", EmployeePayrollCalculator.DEFAULT_TOLERANCE_MINUTES),
+                                pointValue = cObj.optDouble("pointValue", EmployeePayrollCalculator.DEFAULT_POINT_VALUE),
+                                targetPoints = cObj.optInt("targetPoints", EmployeePayrollCalculator.DEFAULT_TARGET_POINTS),
+                                targetBonusAmount = cObj.optDouble("targetBonusAmount", EmployeePayrollCalculator.DEFAULT_TARGET_BONUS),
+                                pointsLow = cObj.optInt("pointsLow", EmployeePayrollCalculator.DEFAULT_POINTS_LOW),
+                                pointsMedium = cObj.optInt("pointsMedium", EmployeePayrollCalculator.DEFAULT_POINTS_MEDIUM),
+                                pointsHigh = cObj.optInt("pointsHigh", EmployeePayrollCalculator.DEFAULT_POINTS_HIGH),
+                                updatedAt = remoteUpdatedAt
+                            )
+                        )
+                    }
+                }
+
+                if (root.has("employee_attendances")) {
+                    val arr = root.getJSONArray("employee_attendances")
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val oldTechId = obj.optInt("technicianId", 0)
+                        val techName = obj.optString("technicianName", "Karyawan")
+                        val email = obj.optString("userEmail", "")
+                        val resolvedTechId = resolveImportedTechId(oldTechId, techName, email) ?: continue
+                        val dateKey = obj.optString("dateKey", "")
+                        if (dateKey.isBlank()) continue
+                        val code = obj.optString("attendanceCode", "").ifBlank {
+                            EmployeePayrollCalculator.buildAttendanceCode(
+                                EmployeePayrollCalculator.identityKey(email, techName),
+                                dateKey
+                            )
+                        }
+                        val existingByDay = repository.getAttendanceForTechnicianAndDate(resolvedTechId, dateKey)
+                        val existingByCode = repository.getAttendanceByCode(code)
+                        if (existingByDay == null && existingByCode == null) {
+                            val checkInAt = obj.optLong("checkInAt", System.currentTimeMillis())
+                            repository.insertAttendanceIfAbsent(
+                                EmployeeAttendance(
+                                    id = 0,
+                                    attendanceCode = code,
+                                    technicianId = resolvedTechId,
+                                    technicianName = techName,
+                                    userEmail = email,
+                                    dateKey = dateKey,
+                                    weekCode = obj.optString("weekCode", EmployeePayrollCalculator.getWorkWeekBounds(checkInAt).weekCode),
+                                    checkInAt = checkInAt,
+                                    checkOutAt = obj.optLong("checkOutAt", -1L).let { if (it <= 0L) null else it },
+                                    isLate = obj.optBoolean("isLate", false),
+                                    lateMinutes = obj.optInt("lateMinutes", 0),
+                                    status = obj.optString("status", EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT),
+                                    notes = obj.optString("notes", ""),
+                                    updatedAt = obj.optLong("updatedAt", checkInAt)
+                                )
+                            )
+                        }
+                    }
+                }
+
+                if (root.has("employee_requests")) {
+                    val arr = root.getJSONArray("employee_requests")
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val oldTechId = obj.optInt("technicianId", 0)
+                        val techName = obj.optString("technicianName", "Karyawan")
+                        val email = obj.optString("userEmail", "")
+                        val resolvedTechId = resolveImportedTechId(oldTechId, techName, email) ?: continue
+                        val reqCode = obj.optString("requestCode", "")
+                        if (reqCode.isBlank()) continue
+                        val existingReq = repository.getEmployeeRequestByCode(reqCode)
+                        val reqUpdatedAt = obj.optLong("updatedAt", 0L)
+                        if (existingReq == null || reqUpdatedAt > existingReq.updatedAt) {
+                            repository.insertEmployeeRequest(
+                                EmployeeRequest(
+                                    id = existingReq?.id ?: 0,
+                                    requestCode = reqCode,
+                                    technicianId = resolvedTechId,
+                                    technicianName = techName,
+                                    userEmail = email,
+                                    type = obj.optString("type", EmployeePayrollCalculator.REQUEST_TYPE_LEAVE),
+                                    status = obj.optString("status", EmployeePayrollCalculator.REQUEST_STATUS_PENDING),
+                                    startDateKey = obj.optString("startDateKey", ""),
+                                    endDateKey = obj.optString("endDateKey", ""),
+                                    isPaidLeave = obj.optBoolean("isPaidLeave", false),
+                                    requestedAmount = obj.optDouble("requestedAmount", 0.0),
+                                    approvedWeeklyDeduction = obj.optDouble("approvedWeeklyDeduction", 0.0),
+                                    remainingAmount = obj.optDouble("remainingAmount", 0.0),
+                                    reason = obj.optString("reason", ""),
+                                    adminNote = obj.optString("adminNote", ""),
+                                    reviewedBy = obj.optString("reviewedBy", "").ifBlank { null },
+                                    reviewedAt = obj.optLong("reviewedAt", -1L).let { if (it <= 0L) null else it },
+                                    createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                                    updatedAt = reqUpdatedAt,
+                                    subType = obj.optString("subType", ""),
+                                    targetDateKey = obj.optString("targetDateKey", ""),
+                                    proposedCheckInAt = obj.optLong("proposedCheckInAt", -1L).let { if (it <= 0L) null else it },
+                                    proposedCheckOutAt = obj.optLong("proposedCheckOutAt", -1L).let { if (it <= 0L) null else it },
+                                    proposedAttendanceStatus = obj.optString("proposedAttendanceStatus", ""),
+                                    targetRepairId = obj.optInt("targetRepairId", -1).let { if (it <= 0) null else it },
+                                    proposedPoints = obj.optInt("proposedPoints", -1).let { if (it < 0) null else it },
+                                    proposedWeekCode = obj.optString("proposedWeekCode", "")
+                                )
+                            )
+                        }
+                    }
+                }
+
+                if (root.has("employee_announcements")) {
+                    val arr = root.getJSONArray("employee_announcements")
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val code = obj.optString("announcementCode", "")
+                        if (code.isBlank()) continue
+                        val existing = repository.getEmployeeAnnouncementByCode(code)
+                        val updatedAt = obj.optLong("updatedAt", 0L)
+                        if (existing == null || updatedAt > existing.updatedAt) {
+                            repository.insertEmployeeAnnouncement(
+                                EmployeeAnnouncement(
+                                    id = existing?.id ?: 0,
+                                    announcementCode = code,
+                                    title = obj.optString("title", ""),
+                                    message = obj.optString("message", ""),
+                                    isPinned = obj.optBoolean("isPinned", false),
+                                    createdBy = obj.optString("createdBy", "Admin"),
+                                    createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                                    updatedAt = updatedAt
+                                )
+                            )
+                        }
+                    }
+                }
+
+                if (root.has("weekly_payrolls")) {
+                    val arr = root.getJSONArray("weekly_payrolls")
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val oldTechId = obj.optInt("technicianId", 0)
+                        val techName = obj.optString("technicianName", "Karyawan")
+                        val email = obj.optString("userEmail", "")
+                        val resolvedTechId = resolveImportedTechId(oldTechId, techName, email) ?: continue
+                        val payCode = obj.optString("payrollCode", "")
+                        val weekCode = obj.optString("weekCode", "")
+                        if (payCode.isBlank() || weekCode.isBlank()) continue
+                        val existingPay = repository.getWeeklyPayrollByCode(payCode)
+                        val remoteStatus = obj.optString("status", EmployeePayrollCalculator.PAYROLL_STATUS_CLOSED)
+                        val remoteUpdatedAt = obj.optLong("updatedAt", 0L)
+                        if (EmployeePayrollCalculator.shouldAcceptRemotePayroll(existingPay, remoteStatus, remoteUpdatedAt)) {
+                            repository.insertWeeklyPayroll(
+                                WeeklyPayrollRecord(
+                                    id = existingPay?.id ?: 0,
+                                    payrollCode = payCode,
+                                    weekCode = weekCode,
+                                    weekStartMillis = obj.optLong("weekStartMillis", 0L),
+                                    weekEndMillis = obj.optLong("weekEndMillis", 0L),
+                                    technicianId = resolvedTechId,
+                                    technicianName = techName,
+                                    userEmail = email,
+                                    snapshotDailyRate = obj.optDouble("snapshotDailyRate", 0.0),
+                                    snapshotPointValue = obj.optDouble("snapshotPointValue", EmployeePayrollCalculator.DEFAULT_POINT_VALUE),
+                                    snapshotTargetPoints = obj.optInt("snapshotTargetPoints", EmployeePayrollCalculator.DEFAULT_TARGET_POINTS),
+                                    snapshotTargetBonus = obj.optDouble("snapshotTargetBonus", EmployeePayrollCalculator.DEFAULT_TARGET_BONUS),
+                                    presentDays = obj.optInt("presentDays", 0),
+                                    lateDays = obj.optInt("lateDays", 0),
+                                    paidLeaveDays = obj.optInt("paidLeaveDays", 0),
+                                    unpaidLeaveDays = obj.optInt("unpaidLeaveDays", 0),
+                                    absentDays = obj.optInt("absentDays", 0),
+                                    totalPoints = obj.optInt("totalPoints", 0),
+                                    completedServicesCount = obj.optInt("completedServicesCount", 0),
+                                    baseSalary = obj.optDouble("baseSalary", 0.0),
+                                    pointBonus = obj.optDouble("pointBonus", 0.0),
+                                    targetBonus = obj.optDouble("targetBonus", 0.0),
+                                    kasbonDeduction = obj.optDouble("kasbonDeduction", 0.0),
+                                    totalPay = obj.optDouble("totalPay", 0.0),
+                                    status = remoteStatus,
+                                    kasbonDeductionsJson = obj.optString("kasbonDeductionsJson", "[]"),
+                                    notes = obj.optString("notes", ""),
+                                    closedBy = obj.optString("closedBy", "Admin"),
+                                    closedAt = obj.optLong("closedAt", 0L),
+                                    paidBy = obj.optString("paidBy", "").ifBlank { null },
+                                    paidAt = obj.optLong("paidAt", -1L).let { if (it <= 0L) null else it },
+                                    updatedAt = remoteUpdatedAt
+                                )
+                            )
+                        }
                     }
                 }
             }

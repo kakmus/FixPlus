@@ -4,6 +4,44 @@ Catatan kronologis setiap pekerjaan yang telah selesai dikerjakan pada proyek **
 
 ---
 
+## 2026-12-15
+
+### [WL-048] Fitur Karyawan (Absensi, Poin Servis, Gaji Mingguan, Izin/Kasbon & Rekap Admin)
+- **Permintaan**: Membangun modul karyawan & penggajian lengkap (Senin–Sabtu, dibayar Sabtu, aturan keterlambatan + toleransi, sistem poin servis tetap saat status `SELESAI` & bebas klaim garansi, bonus target tunggal, potongan kasbon, snapshot mingguan, migrasi Room eksplisit 18 -> 19, sinkronisasi multi-device, backup JSON, isolasi privasi karyawan, serta rekap Admin di laporan & pengaturan).
+- **Ringkasan Perubahan**:
+  - Membuat domain kalkulator murni `EmployeePayrollCalculator.kt` (`calculateWeeklyPayroll`, `calculateLateStatus`, `calculateServicePoints`, `applyServicePointTransition`, `countLeaveDaysInWeek`, `allocateKasbonDeductions`, `shouldAcceptRemotePayroll`, serta navigator minggu kerja `Senin–Sabtu`). Pilihan bisnis poin: diberikan sekali saat status mencapai **`SELESAI`** (atau `DIAMBIL` langsung), tetap terkunci saat bolak-balik `SELESAI <-> DIAMBIL`, serta direset bila status mundur di bawah `SELESAI`.
+  - Memperluas entitas & DAO Room (`Technician` + `userEmail`, `dailyRate`, `updatedAt`; `RepairRecord` + `isWarrantyClaim`, `awardedPoints`, `pointsAwardedAt`; tabel baru `payroll_configs`, `employee_attendances`, `employee_requests`, `weekly_payrolls`), menaikkan versi `AppDatabase` ke `19` dengan **`MIGRATION_18_19`** yang menjaga ID teknisi lama serta mengisi ulang `awardedPoints` & `pointsAwardedAt` untuk servis selesai lama yang bukan klaim garansi.
+  - Memperbarui `firebase-blueprint.json` dan `FirestoreSyncManager.kt` untuk sinkronisasi real-time dua arah (listener, push, pull, dan tombstone penghapusan) seluruh data baru termasuk aturan konflik: minggu `DIBAYAR` tidak pernah ditimpa data cloud yang belum `DIBAYAR` serta penjagaan unik 1 absensi per teknisi per hari (`technicianId, dateKey`).
+  - Memperbarui `AppViewModel.kt` dengan aksi absen masuk/pulang, pengajuan & persetujuan izin (`isPaidLeave`) dan kasbon (`approvedWeeklyDeduction`), penutupan minggu atomik (`closeWorkWeek` lengkap dengan snapshot aturan dan alokasi/pemulihan kasbon), pelunasan (`markWeeklyPayrollPaid`), serta dukungan ekspor/impor JSON penuh.
+  - Memperbarui `RepairSection.kt` untuk pilihan tingkat kesulitan (`Rendah/Sedang/Tinggi`), `Poin Manual`, toggle `Klaim Garansi (0 Poin)`, lencana poin di kartu/detail servis, serta dialog rekap poin Admin.
+  - Membangun modul UI Material 3 `EmployeeScreen.kt` (tab top di dalam 1 bottom-bar tab **Karyawan** tanpa nested bottom bar), `EmployeeAttendanceTab.kt`, `EmployeePayrollTab.kt`, `EmployeeRequestsAndSettingsTab.kt`, dan `EmployeePayrollReportComponents.kt`, serta mengintegrasikan rekap Admin di `ReportSection.kt` (Ringkasan & sub-tab **Karyawan**), `SettingsSection.kt` (`PeriodicReportTab`, `UserManagementSettings`, dan restore JSON `DatabaseSettings`), `MainLayout.kt`, dan `BentoTechnicianPointsCard.kt`.
+  - Menambahkan pengujian unit & Robolectric lengkap (`EmployeePayrollTest.kt`) mencakup kasus uji wajib **A–E**, batas toleransi terlambat, siklus hidup poin servis, cicilan kasbon, aturan konflik `DIBAYAR`, duplikasi absen harian, serta pengujian migrasi SQLite eksplisit v18 -> v19 tanpa `fallbackToDestructiveMigration`.
+- **Area Terdampak**: `EmployeePayrollCalculator.kt`, `Entities.kt`, `Daos.kt`, `AppDatabase.kt`, `AppRepository.kt`, `firebase-blueprint.json`, `FirestoreSyncManager.kt`, `AppViewModel.kt`, `RepairSection.kt`, `EmployeeScreen.kt`, `EmployeeAttendanceTab.kt`, `EmployeePayrollTab.kt`, `EmployeeRequestsAndSettingsTab.kt`, `EmployeePayrollReportComponents.kt`, `MainLayout.kt`, `ReportSection.kt`, `BentoTechnicianPointsCard.kt`, `SettingsSection.kt`, `EmployeePayrollTest.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`) dan seluruh pengujian `EmployeePayrollTest` & `CashDrawerTest` lulus (`./gradlew :app:testDebugUnitTest`).
+
+### [WL-047] Rekap Kas Laci pada Menu Laporan
+- **Permintaan**: Menambahkan rekap fitur **Buka & Tutup Kas Laci** ke halaman **Laporan**.
+- **Ringkasan Perubahan**:
+  - Menambahkan `CashDrawerPeriodRecap`, `calculateCashDrawerPeriodRecap`, dan `buildCashDrawerPeriodReportText` di `CashDrawerCalculator.kt` untuk merangkum shift dalam rentang waktu tertentu (jumlah shift, status aktif/pas/lebih/kurang, total modal awal, penjualan tunai & non-tunai, kas masuk/keluar manual, uang fisik vs estimasi, serta total selisih khusus shift yang sudah ditutup).
+  - Membuka akses `internal` helper kartu shift/mutasi (`ShiftSummaryDetailCard`, `CashMovementItemCard`, `SummaryAmountRow`, `shareCashDrawerText`) di `CashDrawerComponents.kt` agar dapat dipakai ulang secara konsisten.
+  - Membuat `CashDrawerReportComponents.kt` (`CashDrawerDashboardSummaryCard`, `CashDrawerReportTabContent`, `PeriodicCashDrawerRecapCard`, serta dialog detail shift beserta fitur salin & bagikan rekap teks).
+  - Mengintegrasikan kartu ringkasan **Rekap Kas Laci (Bulan Ini)** di tab **Ringkasan** dan menambahkan sub-tab **Kas Laci** (dengan filter **Hari Ini**, **Minggu Ini**, **Bulan Ini**, **Semua**) di `ReportSection.kt`, serta menyertakan `PeriodicCashDrawerRecapCard` pada sub-tab **Grafik** (`PeriodicReportTab` di `SettingsSection.kt`) mengikuti periode Harian/Bulanan/Tahunan/Kustom.
+  - Menambahkan pengujian unit `calculateCashDrawerPeriodRecap` dan `buildCashDrawerPeriodReportText` di `CashDrawerTest.kt`.
+- **Area Terdampak**: `CashDrawerCalculator.kt`, `CashDrawerComponents.kt`, `CashDrawerReportComponents.kt`, `ReportSection.kt`, `SettingsSection.kt`, `CashDrawerTest.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`) dan seluruh pengujian `CashDrawerTest` lulus (`BUILD SUCCESSFUL`).
+
+### [WL-046] Fitur Buka & Tutup Kas Laci (Shift Kasir)
+- **Permintaan**: Menambahkan fitur **Buka & Tutup Kas Laci** untuk mencatat modal awal kasir saat membuka shift, mutasi kas masuk/keluar manual, kalkulasi saldo laci otomatis dari transaksi tunai, penghitungan uang fisik saat tutup kasir, serta sinkronisasi multi-device.
+- **Ringkasan Perubahan**:
+  - Menambahkan entitas Room `CashDrawerSession` (`cash_drawer_sessions`) dan `CashDrawerMovement` (`cash_drawer_movements`) di `Entities.kt`, metode DAO di `Daos.kt`, `MIGRATION_17_18` (`version = 18`) di `AppDatabase.kt`, serta metode repositori di `AppRepository.kt`. Memakai `sessionCode` (`KAS-<timestamp>`) sebagai penghubung antar tabel agar relasi aman saat sinkronisasi multi-device.
+  - Memperbarui `firebase-blueprint.json` dan `FirestoreSyncManager.kt` untuk sinkronisasi real-time dua arah (listener, push, pull, dan penghapusan dengan tombstone) bagi sesi kas laci dan mutasi kas manual.
+  - Membuat `CashDrawerCalculator.kt` dengan `calculateCashDrawerShiftSummary` (menghitung penjualan tunai riil lewat `calculateEffectiveCashReceived` termasuk DP sebagian/piutang, pemisahan non-tunai Transfer/E-Wallet/Kartu, pengecualian transaksi void, mutasi kas manual `IN`/`OUT`, dan saldo seharusnya) serta `buildCashDrawerShiftReportText`.
+  - Menambahkan state & operasi (`openCashDrawer`, `addCashDrawerMovement`, `closeCashDrawer`, `deleteCashDrawerSession`) lengkap dengan pencatatan `AuditLog` di `AppViewModel.kt`.
+  - Membangun `CashDrawerComponents.kt` (`CashDrawerStatusCard`, `OpenCashDrawerDialog` dengan preset modal awal, `CashMovementDialog`, `CloseCashDrawerDialog` dengan kalkulator pecahan Rupiah dan indikator selisih real-time, serta `CashDrawerManagerDialog` untuk tab Shift Aktif, Riwayat Shift, detail, salin/bagikan rekap teks, dan hapus riwayat khusus Admin) dan mengintegrasikannya ke `CashierSection.kt` (kartu status di riwayat kasir, opsi FAB menu, serta banner pengingat non-blokir di mode Kasir POS).
+  - Menambahkan unit & Robolectric test `CashDrawerTest.kt`.
+- **Area Terdampak**: `Entities.kt`, `Daos.kt`, `AppDatabase.kt`, `AppRepository.kt`, `firebase-blueprint.json`, `FirestoreSyncManager.kt`, `CashDrawerCalculator.kt`, `AppViewModel.kt`, `CashDrawerComponents.kt`, `CashierSection.kt`, `CashDrawerTest.kt`.
+- **Status Verifikasi**: Kompilasi berhasil (`compile_applet` — `Build succeeded`) dan seluruh pengujian `CashDrawerTest` lulus (`BUILD SUCCESSFUL`).
+
 ## 2026-12-13
 
 ### [WL-045] Pengecualian Backup SharedPreferences & Penyelarasan Rumus Keuangan Laporan Web

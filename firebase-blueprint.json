@@ -38,6 +38,112 @@
         "grandTotal": "number",
         "timestamp": "timestamp"
       }
+    },
+    "CashDrawerSession": {
+      "collection": "cash_drawer_sessions",
+      "fields": {
+        "sessionCode": "string",
+        "status": "string",
+        "openedBy": "string",
+        "openedAt": "timestamp",
+        "openingCash": "number",
+        "closedBy": "string",
+        "closedAt": "timestamp",
+        "expectedCash": "number",
+        "actualCash": "number",
+        "discrepancy": "number"
+      }
+    },
+    "CashDrawerMovement": {
+      "collection": "cash_drawer_movements",
+      "fields": {
+        "sessionCode": "string",
+        "type": "string",
+        "amount": "number",
+        "category": "string",
+        "notes": "string",
+        "createdBy": "string",
+        "createdAt": "timestamp"
+      }
+    },
+    "PayrollConfig": {
+      "collection": "payroll_configs",
+      "fields": {
+        "workStartHour": "number",
+        "workStartMinute": "number",
+        "lateToleranceMinutes": "number",
+        "pointValue": "number",
+        "targetPoints": "number",
+        "targetBonusAmount": "number",
+        "pointsLow": "number",
+        "pointsMedium": "number",
+        "pointsHigh": "number",
+        "updatedAt": "timestamp"
+      }
+    },
+    "EmployeeAttendance": {
+      "collection": "employee_attendances",
+      "fields": {
+        "attendanceCode": "string",
+        "technicianName": "string",
+        "userEmail": "string",
+        "dateKey": "string",
+        "weekCode": "string",
+        "checkInAt": "timestamp",
+        "checkOutAt": "timestamp",
+        "isLate": "boolean",
+        "status": "string",
+        "updatedAt": "timestamp"
+      }
+    },
+    "EmployeeRequest": {
+      "collection": "employee_requests",
+      "fields": {
+        "requestCode": "string",
+        "technicianName": "string",
+        "userEmail": "string",
+        "type": "string",
+        "status": "string",
+        "startDateKey": "string",
+        "endDateKey": "string",
+        "isPaidLeave": "boolean",
+        "requestedAmount": "number",
+        "approvedWeeklyDeduction": "number",
+        "remainingAmount": "number",
+        "subType": "string",
+        "targetDateKey": "string",
+        "proposedAttendanceStatus": "string",
+        "proposedPoints": "number",
+        "updatedAt": "timestamp"
+      }
+    },
+    "EmployeeAnnouncement": {
+      "collection": "employee_announcements",
+      "fields": {
+        "announcementCode": "string",
+        "title": "string",
+        "message": "string",
+        "isPinned": "boolean",
+        "createdBy": "string",
+        "createdAt": "timestamp",
+        "updatedAt": "timestamp"
+      }
+    },
+    "WeeklyPayrollRecord": {
+      "collection": "weekly_payrolls",
+      "fields": {
+        "payrollCode": "string",
+        "weekCode": "string",
+        "technicianName": "string",
+        "userEmail": "string",
+        "baseSalary": "number",
+        "pointBonus": "number",
+        "targetBonus": "number",
+        "kasbonDeduction": "number",
+        "totalPay": "number",
+        "status": "string",
+        "updatedAt": "timestamp"
+      }
     }
   }
 }

@@ -282,6 +282,13 @@ class FirestoreSyncManager(
     fun preOrderDocId(o: PreOrder): String = "po_${o.createdAt}"
     fun requestedItemDocId(i: RequestedItem): String = "req_${i.createdAt}"
     fun noteDocId(n: NoteReminder): String = "note_${n.createdAt}"
+    fun cashDrawerSessionDocId(s: CashDrawerSession): String = sanitizeDocId(s.sessionCode)
+    fun cashDrawerMovementDocId(m: CashDrawerMovement): String = "cdm_${m.createdAt}"
+    fun payrollConfigDocId(): String = "default"
+    fun employeeAttendanceDocId(a: EmployeeAttendance): String = sanitizeDocId(a.attendanceCode)
+    fun employeeRequestDocId(r: EmployeeRequest): String = sanitizeDocId(r.requestCode)
+    fun employeeAnnouncementDocId(ann: EmployeeAnnouncement): String = sanitizeDocId(ann.announcementCode.ifBlank { "ann_${ann.createdAt}" })
+    fun weeklyPayrollDocId(p: WeeklyPayrollRecord): String = sanitizeDocId(p.payrollCode)
 
     fun serviceProductDocId(s: ServiceProduct): String =
         sanitizeDocId("sp_" + s.name.lowercase().trim().replace("\\s+".toRegex(), "_"))
@@ -480,6 +487,27 @@ class FirestoreSyncManager(
                 "service_products" -> appDao.getAllServiceProductsList()
                     .filter { serviceProductDocId(it) == docId }
                     .forEach { appDao.deleteServiceProduct(it) }
+                "cash_drawer_sessions" -> appDao.getAllCashDrawerSessionsList()
+                    .filter { cashDrawerSessionDocId(it) == docId }
+                    .forEach { appDao.deleteCashDrawerSession(it) }
+                "cash_drawer_movements" -> appDao.getAllCashDrawerMovementsList()
+                    .filter { cashDrawerMovementDocId(it) == docId }
+                    .forEach { appDao.deleteCashDrawerMovement(it) }
+                "employee_attendances" -> appDao.getAllEmployeeAttendancesList()
+                    .filter { employeeAttendanceDocId(it) == docId }
+                    .forEach { appDao.deleteEmployeeAttendance(it) }
+                "employee_requests" -> appDao.getAllEmployeeRequestsList()
+                    .filter { employeeRequestDocId(it) == docId }
+                    .forEach { appDao.deleteEmployeeRequest(it) }
+                "employee_announcements" -> appDao.getAllEmployeeAnnouncementsList()
+                    .filter { employeeAnnouncementDocId(it) == docId }
+                    .forEach { appDao.deleteEmployeeAnnouncement(it) }
+                "weekly_payrolls" -> appDao.getAllWeeklyPayrollsList()
+                    .filter {
+                        weeklyPayrollDocId(it) == docId &&
+                            !it.status.equals(com.example.domain.EmployeePayrollCalculator.PAYROLL_STATUS_PAID, ignoreCase = true)
+                    }
+                    .forEach { appDao.deleteWeeklyPayroll(it) }
                 "users" -> appDao.getAllUsers().first()
                     .filter { !isOwnerEmail(it.username) && userDocId(it).equals(docId, ignoreCase = true) }
                     .forEach { appDao.deleteUser(it) }
@@ -603,6 +631,13 @@ class FirestoreSyncManager(
             registerCollectionListener(db, "requested_items", ::applyRemoteRequestedItem)
             registerCollectionListener(db, "note_reminders", ::applyRemoteNoteReminder)
             registerCollectionListener(db, "service_products", ::applyRemoteServiceProduct)
+            registerCollectionListener(db, "cash_drawer_sessions", ::applyRemoteCashDrawerSession)
+            registerCollectionListener(db, "cash_drawer_movements", ::applyRemoteCashDrawerMovement)
+            registerCollectionListener(db, "payroll_configs", ::applyRemotePayrollConfig)
+            registerCollectionListener(db, "employee_attendances", ::applyRemoteEmployeeAttendance)
+            registerCollectionListener(db, "employee_requests", ::applyRemoteEmployeeRequest)
+            registerCollectionListener(db, "employee_announcements", ::applyRemoteEmployeeAnnouncement)
+            registerCollectionListener(db, "weekly_payrolls", ::applyRemoteWeeklyPayroll)
             registerCollectionListener(db, "users", ::applyRemoteUser)
             registerHeartbeat(db)
         }
@@ -710,7 +745,10 @@ class FirestoreSyncManager(
                 createdAt = createdAt,
                 updatedAt = updatedAt,
                 completedAt = (data["completedAt"] as? Number)?.toLong(),
-                warrantyDays = (data["warrantyDays"] as? Number)?.toInt() ?: 0
+                warrantyDays = (data["warrantyDays"] as? Number)?.toInt() ?: 0,
+                isWarrantyClaim = data["isWarrantyClaim"] as? Boolean ?: false,
+                awardedPoints = (data["awardedPoints"] as? Number)?.toInt(),
+                pointsAwardedAt = (data["pointsAwardedAt"] as? Number)?.toLong()
             )
         )
     }
@@ -834,13 +872,20 @@ class FirestoreSyncManager(
         if (isTombstoned("technicians", doc.id)) return
         val data = doc.data ?: return
         val name = data["name"] as? String ?: return
-        val existing = appDao.getTechnicianByName(name)
+        val email = (data["userEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val remoteUpdatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+        val existing = (if (email.isNotBlank()) appDao.getTechnicianByEmail(email) else null)
+            ?: appDao.getTechnicianByName(name)
+        if (existing != null && existing.updatedAt > remoteUpdatedAt && remoteUpdatedAt > 0L) return
         appDao.insertTechnician(
             Technician(
                 id = existing?.id ?: 0,
                 name = name,
-                phone = data["phone"] as? String ?: "",
-                isAvailable = data["isAvailable"] as? Boolean ?: true
+                phone = data["phone"] as? String ?: existing?.phone ?: "",
+                isAvailable = data["isAvailable"] as? Boolean ?: existing?.isAvailable ?: true,
+                userEmail = email.ifBlank { existing?.userEmail ?: "" },
+                dailyRate = (data["dailyRate"] as? Number)?.toDouble() ?: existing?.dailyRate ?: 0.0,
+                updatedAt = remoteUpdatedAt
             )
         )
     }
@@ -911,6 +956,267 @@ class FirestoreSyncManager(
                 linkedEntityRef = data["linkedEntityRef"] as? String ?: "",
                 createdBy = data["createdBy"] as? String ?: "Admin",
                 createdAt = createdAt,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
+    private suspend fun applyRemoteCashDrawerSession(doc: DocumentSnapshot) {
+        if (isTombstoned("cash_drawer_sessions", doc.id)) return
+        val data = doc.data ?: return
+        val sessionCode = (data["sessionCode"] as? String)?.takeIf { it.isNotBlank() } ?: doc.id
+        val openedAt = (data["openedAt"] as? Number)?.toLong() ?: return
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: openedAt
+        val existing = appDao.getCashDrawerSessionByCode(sessionCode)
+        if (existing != null && existing.updatedAt >= updatedAt) return
+        appDao.insertCashDrawerSession(
+            CashDrawerSession(
+                id = existing?.id ?: 0,
+                sessionCode = sessionCode,
+                status = data["status"] as? String ?: "OPEN",
+                openedBy = data["openedBy"] as? String ?: "Kasir",
+                openedByEmail = data["openedByEmail"] as? String ?: "",
+                openedAt = openedAt,
+                openingCash = (data["openingCash"] as? Number)?.toDouble() ?: 0.0,
+                openingNotes = data["openingNotes"] as? String ?: "",
+                closedBy = data["closedBy"] as? String,
+                closedAt = (data["closedAt"] as? Number)?.toLong(),
+                expectedCash = (data["expectedCash"] as? Number)?.toDouble(),
+                actualCash = (data["actualCash"] as? Number)?.toDouble(),
+                discrepancy = (data["discrepancy"] as? Number)?.toDouble(),
+                closingNotes = data["closingNotes"] as? String ?: "",
+                updatedAt = updatedAt
+            )
+        )
+    }
+
+    private suspend fun applyRemoteCashDrawerMovement(doc: DocumentSnapshot) {
+        if (isTombstoned("cash_drawer_movements", doc.id)) return
+        val data = doc.data ?: return
+        val sessionCode = (data["sessionCode"] as? String)?.takeIf { it.isNotBlank() } ?: return
+        val createdAt = (data["createdAt"] as? Number)?.toLong() ?: return
+        val existing = appDao.getCashDrawerMovementByCreatedAt(createdAt)
+        if (existing != null) return
+        appDao.insertCashDrawerMovement(
+            CashDrawerMovement(
+                id = 0,
+                sessionCode = sessionCode,
+                type = data["type"] as? String ?: "IN",
+                amount = (data["amount"] as? Number)?.toDouble() ?: 0.0,
+                category = data["category"] as? String ?: "Lainnya",
+                notes = data["notes"] as? String ?: "",
+                createdBy = data["createdBy"] as? String ?: "Admin",
+                createdAt = createdAt
+            )
+        )
+    }
+
+    private suspend fun resolveLocalTechnicianIdForRemote(
+        userEmail: String,
+        technicianName: String
+    ): Int {
+        val cleanEmail = userEmail.trim().lowercase(Locale.ROOT)
+        val cleanName = technicianName.trim().ifBlank { cleanEmail.substringBefore("@").ifBlank { "Teknisi" } }
+        val existing = (if (cleanEmail.isNotBlank()) appDao.getTechnicianByEmail(cleanEmail) else null)
+            ?: appDao.getTechnicianByName(cleanName)
+        if (existing != null) {
+            if (cleanEmail.isNotBlank() && existing.userEmail.isBlank()) {
+                appDao.insertTechnician(existing.copy(userEmail = cleanEmail))
+            }
+            return existing.id
+        }
+        val insertedId = appDao.insertTechnician(
+            Technician(
+                id = 0,
+                name = cleanName,
+                phone = "",
+                isAvailable = true,
+                userEmail = cleanEmail,
+                dailyRate = 0.0,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return insertedId.toInt()
+    }
+
+    private suspend fun applyRemotePayrollConfig(doc: DocumentSnapshot) {
+        val data = doc.data ?: return
+        val remoteUpdatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+        val existing = appDao.getPayrollConfigOnce()
+        if (existing != null && existing.updatedAt >= remoteUpdatedAt) return
+        appDao.insertPayrollConfig(
+            PayrollConfig(
+                id = 1,
+                workStartHour = (data["workStartHour"] as? Number)?.toInt() ?: 9,
+                workStartMinute = (data["workStartMinute"] as? Number)?.toInt() ?: 0,
+                lateToleranceMinutes = (data["lateToleranceMinutes"] as? Number)?.toInt() ?: 15,
+                pointValue = (data["pointValue"] as? Number)?.toDouble() ?: 2000.0,
+                targetPoints = (data["targetPoints"] as? Number)?.toInt() ?: 50,
+                targetBonusAmount = (data["targetBonusAmount"] as? Number)?.toDouble() ?: 50000.0,
+                pointsLow = (data["pointsLow"] as? Number)?.toInt() ?: 10,
+                pointsMedium = (data["pointsMedium"] as? Number)?.toInt() ?: 25,
+                pointsHigh = (data["pointsHigh"] as? Number)?.toInt() ?: 50,
+                updatedAt = remoteUpdatedAt
+            )
+        )
+    }
+
+    private suspend fun applyRemoteEmployeeAttendance(doc: DocumentSnapshot) {
+        if (isTombstoned("employee_attendances", doc.id)) return
+        val data = doc.data ?: return
+        val attendanceCode = (data["attendanceCode"] as? String)?.takeIf { it.isNotBlank() } ?: doc.id
+        val dateKey = (data["dateKey"] as? String)?.takeIf { it.isNotBlank() } ?: return
+        val techName = data["technicianName"] as? String ?: "Karyawan"
+        val email = (data["userEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val checkInAt = (data["checkInAt"] as? Number)?.toLong() ?: return
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: checkInAt
+
+        val localTechId = resolveLocalTechnicianIdForRemote(email, techName)
+        val existingByCode = appDao.getAttendanceByCode(attendanceCode)
+        val existingByPersonDay = appDao.getAttendanceForTechnicianAndDate(localTechId, dateKey)
+        val existing = existingByCode ?: existingByPersonDay
+        if (existing != null && existing.updatedAt >= updatedAt) return
+
+        val record = EmployeeAttendance(
+            id = existing?.id ?: 0,
+            attendanceCode = existing?.attendanceCode ?: attendanceCode,
+            technicianId = localTechId,
+            technicianName = techName,
+            userEmail = email.ifBlank { existing?.userEmail ?: "" },
+            dateKey = dateKey,
+            weekCode = (data["weekCode"] as? String)?.takeIf { it.isNotBlank() }
+                ?: com.example.domain.EmployeePayrollCalculator.getWorkWeekBounds(checkInAt).weekCode,
+            checkInAt = minOf(checkInAt, existing?.checkInAt ?: checkInAt),
+            checkOutAt = (data["checkOutAt"] as? Number)?.toLong() ?: existing?.checkOutAt,
+            isLate = data["isLate"] as? Boolean ?: false,
+            lateMinutes = (data["lateMinutes"] as? Number)?.toInt() ?: 0,
+            status = data["status"] as? String ?: "HADIR",
+            notes = data["notes"] as? String ?: "",
+            updatedAt = updatedAt
+        )
+        appDao.upsertAttendance(record)
+    }
+
+    private suspend fun applyRemoteEmployeeRequest(doc: DocumentSnapshot) {
+        if (isTombstoned("employee_requests", doc.id)) return
+        val data = doc.data ?: return
+        val requestCode = (data["requestCode"] as? String)?.takeIf { it.isNotBlank() } ?: doc.id
+        val createdAt = (data["createdAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: createdAt
+        val existing = appDao.getEmployeeRequestByCode(requestCode)
+        if (existing != null && existing.updatedAt >= updatedAt) return
+
+        val techName = data["technicianName"] as? String ?: "Karyawan"
+        val email = (data["userEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val localTechId = resolveLocalTechnicianIdForRemote(email, techName)
+
+        appDao.insertEmployeeRequest(
+            EmployeeRequest(
+                id = existing?.id ?: 0,
+                requestCode = requestCode,
+                technicianId = localTechId,
+                technicianName = techName,
+                userEmail = email.ifBlank { existing?.userEmail ?: "" },
+                type = data["type"] as? String ?: "IZIN",
+                status = data["status"] as? String ?: "PENDING",
+                startDateKey = data["startDateKey"] as? String ?: "",
+                endDateKey = data["endDateKey"] as? String ?: "",
+                isPaidLeave = data["isPaidLeave"] as? Boolean ?: false,
+                requestedAmount = (data["requestedAmount"] as? Number)?.toDouble() ?: 0.0,
+                approvedWeeklyDeduction = (data["approvedWeeklyDeduction"] as? Number)?.toDouble() ?: 0.0,
+                remainingAmount = (data["remainingAmount"] as? Number)?.toDouble() ?: 0.0,
+                reason = data["reason"] as? String ?: "",
+                adminNote = data["adminNote"] as? String ?: "",
+                reviewedBy = data["reviewedBy"] as? String,
+                reviewedAt = (data["reviewedAt"] as? Number)?.toLong(),
+                createdAt = createdAt,
+                updatedAt = updatedAt,
+                subType = data["subType"] as? String ?: "",
+                targetDateKey = data["targetDateKey"] as? String ?: "",
+                proposedCheckInAt = (data["proposedCheckInAt"] as? Number)?.toLong(),
+                proposedCheckOutAt = (data["proposedCheckOutAt"] as? Number)?.toLong(),
+                proposedAttendanceStatus = data["proposedAttendanceStatus"] as? String ?: "",
+                targetRepairId = (data["targetRepairId"] as? Number)?.toInt(),
+                proposedPoints = (data["proposedPoints"] as? Number)?.toInt(),
+                proposedWeekCode = data["proposedWeekCode"] as? String ?: ""
+            )
+        )
+    }
+
+    private suspend fun applyRemoteEmployeeAnnouncement(doc: DocumentSnapshot) {
+        if (isTombstoned("employee_announcements", doc.id)) return
+        val data = doc.data ?: return
+        val announcementCode = (data["announcementCode"] as? String)?.takeIf { it.isNotBlank() } ?: doc.id
+        val createdAt = (data["createdAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: createdAt
+        val existing = appDao.getEmployeeAnnouncementByCode(announcementCode)
+        if (existing != null && existing.updatedAt >= updatedAt) return
+
+        appDao.insertEmployeeAnnouncement(
+            EmployeeAnnouncement(
+                id = existing?.id ?: 0,
+                announcementCode = announcementCode,
+                title = data["title"] as? String ?: "",
+                message = data["message"] as? String ?: "",
+                isPinned = data["isPinned"] as? Boolean ?: false,
+                createdBy = data["createdBy"] as? String ?: "Admin",
+                createdAt = createdAt,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
+    private suspend fun applyRemoteWeeklyPayroll(doc: DocumentSnapshot) {
+        if (isTombstoned("weekly_payrolls", doc.id)) return
+        val data = doc.data ?: return
+        val payrollCode = (data["payrollCode"] as? String)?.takeIf { it.isNotBlank() } ?: doc.id
+        val weekCode = (data["weekCode"] as? String)?.takeIf { it.isNotBlank() } ?: return
+        val remoteStatus = data["status"] as? String ?: "TERTUTUP"
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+
+        val existing = appDao.getWeeklyPayrollByCode(payrollCode)
+        // ATURAN KONFLIK WAJIB: Minggu berstatus DIBAYAR tidak boleh ditimpa data cloud yang belum DIBAYAR
+        if (!com.example.domain.EmployeePayrollCalculator.shouldAcceptRemotePayroll(existing, remoteStatus, updatedAt)) {
+            return
+        }
+
+        val techName = data["technicianName"] as? String ?: "Karyawan"
+        val email = (data["userEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val localTechId = resolveLocalTechnicianIdForRemote(email, techName)
+
+        appDao.insertWeeklyPayroll(
+            WeeklyPayrollRecord(
+                id = existing?.id ?: 0,
+                payrollCode = payrollCode,
+                weekCode = weekCode,
+                weekStartMillis = (data["weekStartMillis"] as? Number)?.toLong() ?: 0L,
+                weekEndMillis = (data["weekEndMillis"] as? Number)?.toLong() ?: 0L,
+                technicianId = localTechId,
+                technicianName = techName,
+                userEmail = email.ifBlank { existing?.userEmail ?: "" },
+                snapshotDailyRate = (data["snapshotDailyRate"] as? Number)?.toDouble() ?: 0.0,
+                snapshotPointValue = (data["snapshotPointValue"] as? Number)?.toDouble() ?: 2000.0,
+                snapshotTargetPoints = (data["snapshotTargetPoints"] as? Number)?.toInt() ?: 50,
+                snapshotTargetBonus = (data["snapshotTargetBonus"] as? Number)?.toDouble() ?: 50000.0,
+                presentDays = (data["presentDays"] as? Number)?.toInt() ?: 0,
+                lateDays = (data["lateDays"] as? Number)?.toInt() ?: 0,
+                paidLeaveDays = (data["paidLeaveDays"] as? Number)?.toInt() ?: 0,
+                unpaidLeaveDays = (data["unpaidLeaveDays"] as? Number)?.toInt() ?: 0,
+                absentDays = (data["absentDays"] as? Number)?.toInt() ?: 0,
+                totalPoints = (data["totalPoints"] as? Number)?.toInt() ?: 0,
+                completedServicesCount = (data["completedServicesCount"] as? Number)?.toInt() ?: 0,
+                baseSalary = (data["baseSalary"] as? Number)?.toDouble() ?: 0.0,
+                pointBonus = (data["pointBonus"] as? Number)?.toDouble() ?: 0.0,
+                targetBonus = (data["targetBonus"] as? Number)?.toDouble() ?: 0.0,
+                kasbonDeduction = (data["kasbonDeduction"] as? Number)?.toDouble() ?: 0.0,
+                totalPay = (data["totalPay"] as? Number)?.toDouble() ?: 0.0,
+                status = remoteStatus,
+                kasbonDeductionsJson = data["kasbonDeductionsJson"] as? String ?: "[]",
+                notes = data["notes"] as? String ?: "",
+                closedBy = data["closedBy"] as? String ?: "Admin",
+                closedAt = (data["closedAt"] as? Number)?.toLong() ?: 0L,
+                paidBy = data["paidBy"] as? String,
+                paidAt = (data["paidAt"] as? Number)?.toLong(),
                 updatedAt = updatedAt
             )
         )
@@ -1134,6 +1440,27 @@ class FirestoreSyncManager(
                 for (sp in appDao.getAllServiceProductsList()) {
                     if (pushDocInternal(db, "service_products", serviceProductDocId(sp), serviceProductToMap(sp), isUserMutation = false)) syncedCount++
                 }
+                for (session in appDao.getAllCashDrawerSessionsList()) {
+                    if (pushDocInternal(db, "cash_drawer_sessions", cashDrawerSessionDocId(session), cashDrawerSessionToMap(session), isUserMutation = false)) syncedCount++
+                }
+                for (movement in appDao.getAllCashDrawerMovementsList()) {
+                    if (pushDocInternal(db, "cash_drawer_movements", cashDrawerMovementDocId(movement), cashDrawerMovementToMap(movement), isUserMutation = false)) syncedCount++
+                }
+                appDao.getPayrollConfigOnce()?.let { cfg ->
+                    if (pushDocInternal(db, "payroll_configs", payrollConfigDocId(), payrollConfigToMap(cfg), isUserMutation = false)) syncedCount++
+                }
+                for (att in appDao.getAllEmployeeAttendancesList()) {
+                    if (pushDocInternal(db, "employee_attendances", employeeAttendanceDocId(att), employeeAttendanceToMap(att), isUserMutation = false)) syncedCount++
+                }
+                for (req in appDao.getAllEmployeeRequestsList()) {
+                    if (pushDocInternal(db, "employee_requests", employeeRequestDocId(req), employeeRequestToMap(req), isUserMutation = false)) syncedCount++
+                }
+                for (ann in appDao.getAllEmployeeAnnouncementsList()) {
+                    if (pushDocInternal(db, "employee_announcements", employeeAnnouncementDocId(ann), employeeAnnouncementToMap(ann), isUserMutation = false)) syncedCount++
+                }
+                for (pay in appDao.getAllWeeklyPayrollsList()) {
+                    if (pushDocInternal(db, "weekly_payrolls", weeklyPayrollDocId(pay), weeklyPayrollToMap(pay), isUserMutation = false)) syncedCount++
+                }
                 for (user in appDao.getAllUsers().first().filter { it.username.contains("@") }) {
                     if (pushDocInternal(db, "users", userDocId(user), userToMap(user), isUserMutation = false)) syncedCount++
                 }
@@ -1149,6 +1476,13 @@ class FirestoreSyncManager(
                     pullCollection(db, "requested_items", ::applyRemoteRequestedItem)
                     pullCollection(db, "note_reminders", ::applyRemoteNoteReminder)
                     pullCollection(db, "service_products", ::applyRemoteServiceProduct)
+                    pullCollection(db, "cash_drawer_sessions", ::applyRemoteCashDrawerSession)
+                    pullCollection(db, "cash_drawer_movements", ::applyRemoteCashDrawerMovement)
+                    pullCollection(db, "payroll_configs", ::applyRemotePayrollConfig)
+                    pullCollection(db, "employee_attendances", ::applyRemoteEmployeeAttendance)
+                    pullCollection(db, "employee_requests", ::applyRemoteEmployeeRequest)
+                    pullCollection(db, "employee_announcements", ::applyRemoteEmployeeAnnouncement)
+                    pullCollection(db, "weekly_payrolls", ::applyRemoteWeeklyPayroll)
                     pullCollection(db, "users", ::applyRemoteUser)
                 }
 
@@ -1253,6 +1587,9 @@ class FirestoreSyncManager(
         "updatedAt" to repair.updatedAt,
         "completedAt" to repair.completedAt,
         "warrantyDays" to repair.warrantyDays,
+        "isWarrantyClaim" to repair.isWarrantyClaim,
+        "awardedPoints" to repair.awardedPoints,
+        "pointsAwardedAt" to repair.pointsAwardedAt,
         "sourceDeviceId" to deviceId,
         "syncUpdatedAt" to System.currentTimeMillis()
     )
@@ -1307,6 +1644,9 @@ class FirestoreSyncManager(
         "name" to tech.name,
         "phone" to tech.phone,
         "isAvailable" to tech.isAvailable,
+        "userEmail" to tech.userEmail,
+        "dailyRate" to tech.dailyRate,
+        "updatedAt" to tech.updatedAt,
         "sourceDeviceId" to deviceId,
         "syncUpdatedAt" to System.currentTimeMillis()
     )
@@ -1364,6 +1704,146 @@ class FirestoreSyncManager(
         "syncUpdatedAt" to System.currentTimeMillis()
     )
 
+    private fun cashDrawerSessionToMap(s: CashDrawerSession) = mapOf(
+        "sessionCode" to s.sessionCode,
+        "status" to s.status,
+        "openedBy" to s.openedBy,
+        "openedByEmail" to s.openedByEmail,
+        "openedAt" to s.openedAt,
+        "openingCash" to s.openingCash,
+        "openingNotes" to s.openingNotes,
+        "closedBy" to s.closedBy,
+        "closedAt" to s.closedAt,
+        "expectedCash" to s.expectedCash,
+        "actualCash" to s.actualCash,
+        "discrepancy" to s.discrepancy,
+        "closingNotes" to s.closingNotes,
+        "updatedAt" to s.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun cashDrawerMovementToMap(m: CashDrawerMovement) = mapOf(
+        "sessionCode" to m.sessionCode,
+        "type" to m.type,
+        "amount" to m.amount,
+        "category" to m.category,
+        "notes" to m.notes,
+        "createdBy" to m.createdBy,
+        "createdAt" to m.createdAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun payrollConfigToMap(c: PayrollConfig) = mapOf(
+        "workStartHour" to c.workStartHour,
+        "workStartMinute" to c.workStartMinute,
+        "lateToleranceMinutes" to c.lateToleranceMinutes,
+        "pointValue" to c.pointValue,
+        "targetPoints" to c.targetPoints,
+        "targetBonusAmount" to c.targetBonusAmount,
+        "pointsLow" to c.pointsLow,
+        "pointsMedium" to c.pointsMedium,
+        "pointsHigh" to c.pointsHigh,
+        "updatedAt" to c.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun employeeAttendanceToMap(a: EmployeeAttendance) = mapOf(
+        "attendanceCode" to a.attendanceCode,
+        "technicianName" to a.technicianName,
+        "userEmail" to a.userEmail,
+        "dateKey" to a.dateKey,
+        "weekCode" to a.weekCode,
+        "checkInAt" to a.checkInAt,
+        "checkOutAt" to a.checkOutAt,
+        "isLate" to a.isLate,
+        "lateMinutes" to a.lateMinutes,
+        "status" to a.status,
+        "notes" to a.notes,
+        "updatedAt" to a.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun employeeRequestToMap(r: EmployeeRequest) = mapOf(
+        "requestCode" to r.requestCode,
+        "technicianName" to r.technicianName,
+        "userEmail" to r.userEmail,
+        "type" to r.type,
+        "status" to r.status,
+        "startDateKey" to r.startDateKey,
+        "endDateKey" to r.endDateKey,
+        "isPaidLeave" to r.isPaidLeave,
+        "requestedAmount" to r.requestedAmount,
+        "approvedWeeklyDeduction" to r.approvedWeeklyDeduction,
+        "remainingAmount" to r.remainingAmount,
+        "reason" to r.reason,
+        "adminNote" to r.adminNote,
+        "reviewedBy" to r.reviewedBy,
+        "reviewedAt" to r.reviewedAt,
+        "createdAt" to r.createdAt,
+        "updatedAt" to r.updatedAt,
+        "subType" to r.subType,
+        "targetDateKey" to r.targetDateKey,
+        "proposedCheckInAt" to r.proposedCheckInAt,
+        "proposedCheckOutAt" to r.proposedCheckOutAt,
+        "proposedAttendanceStatus" to r.proposedAttendanceStatus,
+        "targetRepairId" to r.targetRepairId,
+        "proposedPoints" to r.proposedPoints,
+        "proposedWeekCode" to r.proposedWeekCode,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun employeeAnnouncementToMap(a: EmployeeAnnouncement) = mapOf(
+        "announcementCode" to a.announcementCode,
+        "title" to a.title,
+        "message" to a.message,
+        "isPinned" to a.isPinned,
+        "createdBy" to a.createdBy,
+        "createdAt" to a.createdAt,
+        "updatedAt" to a.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun weeklyPayrollToMap(p: WeeklyPayrollRecord) = mapOf(
+        "payrollCode" to p.payrollCode,
+        "weekCode" to p.weekCode,
+        "weekStartMillis" to p.weekStartMillis,
+        "weekEndMillis" to p.weekEndMillis,
+        "technicianName" to p.technicianName,
+        "userEmail" to p.userEmail,
+        "snapshotDailyRate" to p.snapshotDailyRate,
+        "snapshotPointValue" to p.snapshotPointValue,
+        "snapshotTargetPoints" to p.snapshotTargetPoints,
+        "snapshotTargetBonus" to p.snapshotTargetBonus,
+        "presentDays" to p.presentDays,
+        "lateDays" to p.lateDays,
+        "paidLeaveDays" to p.paidLeaveDays,
+        "unpaidLeaveDays" to p.unpaidLeaveDays,
+        "absentDays" to p.absentDays,
+        "totalPoints" to p.totalPoints,
+        "completedServicesCount" to p.completedServicesCount,
+        "baseSalary" to p.baseSalary,
+        "pointBonus" to p.pointBonus,
+        "targetBonus" to p.targetBonus,
+        "kasbonDeduction" to p.kasbonDeduction,
+        "totalPay" to p.totalPay,
+        "status" to p.status,
+        "kasbonDeductionsJson" to p.kasbonDeductionsJson,
+        "notes" to p.notes,
+        "closedBy" to p.closedBy,
+        "closedAt" to p.closedAt,
+        "paidBy" to p.paidBy,
+        "paidAt" to p.paidAt,
+        "updatedAt" to p.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
     private fun userToMap(user: User): Map<String, Any?> {
         val email = user.username.trim().lowercase(Locale.ROOT)
         val owner = isOwnerEmail(email)
@@ -1400,6 +1880,13 @@ class FirestoreSyncManager(
     fun pushRequestedItem(item: RequestedItem) = launchUserPush("requested_items", requestedItemDocId(item), requestedItemToMap(item))
     fun pushNoteReminder(note: NoteReminder) = launchUserPush("note_reminders", noteDocId(note), noteToMap(note))
     fun pushServiceProduct(sp: ServiceProduct) = launchUserPush("service_products", serviceProductDocId(sp), serviceProductToMap(sp))
+    fun pushCashDrawerSession(session: CashDrawerSession) = launchUserPush("cash_drawer_sessions", cashDrawerSessionDocId(session), cashDrawerSessionToMap(session))
+    fun pushCashDrawerMovement(movement: CashDrawerMovement) = launchUserPush("cash_drawer_movements", cashDrawerMovementDocId(movement), cashDrawerMovementToMap(movement))
+    fun pushPayrollConfig(config: PayrollConfig) = launchUserPush("payroll_configs", payrollConfigDocId(), payrollConfigToMap(config))
+    fun pushEmployeeAttendance(att: EmployeeAttendance) = launchUserPush("employee_attendances", employeeAttendanceDocId(att), employeeAttendanceToMap(att))
+    fun pushEmployeeRequest(req: EmployeeRequest) = launchUserPush("employee_requests", employeeRequestDocId(req), employeeRequestToMap(req))
+    fun pushEmployeeAnnouncement(ann: EmployeeAnnouncement) = launchUserPush("employee_announcements", employeeAnnouncementDocId(ann), employeeAnnouncementToMap(ann))
+    fun pushWeeklyPayroll(pay: WeeklyPayrollRecord) = launchUserPush("weekly_payrolls", weeklyPayrollDocId(pay), weeklyPayrollToMap(pay))
 
     fun pushUser(user: User) {
         if (!user.username.contains("@")) return
@@ -1531,6 +2018,49 @@ class FirestoreSyncManager(
         primaryDocId = noteDocId(note)
     ) { doc ->
         (doc.get("createdAt") as? Number)?.toLong() == note.createdAt
+    }
+
+    fun deleteCashDrawerSessionFromCloud(session: CashDrawerSession) = deleteMatchingFromCloud(
+        collectionName = "cash_drawer_sessions",
+        primaryDocId = cashDrawerSessionDocId(session)
+    ) { doc ->
+        (doc.getString("sessionCode") == session.sessionCode) ||
+            ((doc.get("openedAt") as? Number)?.toLong() == session.openedAt)
+    }
+
+    fun deleteCashDrawerMovementFromCloud(movement: CashDrawerMovement) = deleteMatchingFromCloud(
+        collectionName = "cash_drawer_movements",
+        primaryDocId = cashDrawerMovementDocId(movement)
+    ) { doc ->
+        (doc.get("createdAt") as? Number)?.toLong() == movement.createdAt
+    }
+
+    fun deleteEmployeeAttendanceFromCloud(att: EmployeeAttendance) = deleteMatchingFromCloud(
+        collectionName = "employee_attendances",
+        primaryDocId = employeeAttendanceDocId(att)
+    ) { doc ->
+        doc.getString("attendanceCode") == att.attendanceCode
+    }
+
+    fun deleteEmployeeRequestFromCloud(req: EmployeeRequest) = deleteMatchingFromCloud(
+        collectionName = "employee_requests",
+        primaryDocId = employeeRequestDocId(req)
+    ) { doc ->
+        doc.getString("requestCode") == req.requestCode
+    }
+
+    fun deleteEmployeeAnnouncementFromCloud(ann: EmployeeAnnouncement) = deleteMatchingFromCloud(
+        collectionName = "employee_announcements",
+        primaryDocId = employeeAnnouncementDocId(ann)
+    ) { doc ->
+        doc.getString("announcementCode") == ann.announcementCode
+    }
+
+    fun deleteWeeklyPayrollFromCloud(pay: WeeklyPayrollRecord) = deleteMatchingFromCloud(
+        collectionName = "weekly_payrolls",
+        primaryDocId = weeklyPayrollDocId(pay)
+    ) { doc ->
+        doc.getString("payrollCode") == pay.payrollCode
     }
 
     /**

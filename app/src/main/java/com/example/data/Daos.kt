@@ -41,6 +41,12 @@ interface AppDao {
     @Query("SELECT * FROM technicians WHERE LOWER(name) = LOWER(:name) LIMIT 1")
     suspend fun getTechnicianByName(name: String): Technician?
 
+    @Query("SELECT * FROM technicians WHERE LOWER(userEmail) = LOWER(:email) AND userEmail != '' LIMIT 1")
+    suspend fun getTechnicianByEmail(email: String): Technician?
+
+    @Query("SELECT * FROM technicians WHERE id = :id LIMIT 1")
+    suspend fun getTechnicianById(id: Int): Technician?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTechnician(technician: Technician): Long
 
@@ -93,6 +99,9 @@ interface AppDao {
 
     @Query("SELECT * FROM repair_records WHERE status = :status ORDER BY updatedAt DESC")
     fun getRepairsByStatus(status: RepairStatus): Flow<List<RepairRecord>>
+
+    @Query("SELECT * FROM repair_records WHERE technicianId = :technicianId OR (technicianId IS NULL AND LOWER(TRIM(COALESCE(technicianName, ''))) = LOWER(TRIM(:technicianName))) ORDER BY updatedAt DESC")
+    fun getRepairsForTechnician(technicianId: Int, technicianName: String): Flow<List<RepairRecord>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRepairRecord(repair: RepairRecord): Long
@@ -209,6 +218,141 @@ interface AppDao {
     @Query("UPDATE note_reminders SET isCompleted = :completed, completedAt = :completedAt, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markNoteReminderCompleted(id: Int, completed: Boolean, completedAt: Long?, updatedAt: Long)
 
+    // === CASH DRAWER SESSIONS & MOVEMENTS ===
+    @Query("SELECT * FROM cash_drawer_sessions ORDER BY openedAt DESC")
+    fun getAllCashDrawerSessions(): Flow<List<CashDrawerSession>>
+
+    @Query("SELECT * FROM cash_drawer_sessions ORDER BY openedAt DESC")
+    suspend fun getAllCashDrawerSessionsList(): List<CashDrawerSession>
+
+    @Query("SELECT * FROM cash_drawer_sessions WHERE sessionCode = :sessionCode LIMIT 1")
+    suspend fun getCashDrawerSessionByCode(sessionCode: String): CashDrawerSession?
+
+    @Query("SELECT * FROM cash_drawer_sessions WHERE status = 'OPEN' ORDER BY openedAt DESC LIMIT 1")
+    suspend fun getOpenCashDrawerSession(): CashDrawerSession?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCashDrawerSession(session: CashDrawerSession): Long
+
+    @Delete
+    suspend fun deleteCashDrawerSession(session: CashDrawerSession)
+
+    @Query("SELECT * FROM cash_drawer_movements ORDER BY createdAt DESC")
+    fun getAllCashDrawerMovements(): Flow<List<CashDrawerMovement>>
+
+    @Query("SELECT * FROM cash_drawer_movements ORDER BY createdAt DESC")
+    suspend fun getAllCashDrawerMovementsList(): List<CashDrawerMovement>
+
+    @Query("SELECT * FROM cash_drawer_movements WHERE sessionCode = :sessionCode ORDER BY createdAt DESC")
+    suspend fun getCashDrawerMovementsForSession(sessionCode: String): List<CashDrawerMovement>
+
+    @Query("SELECT * FROM cash_drawer_movements WHERE createdAt = :createdAt LIMIT 1")
+    suspend fun getCashDrawerMovementByCreatedAt(createdAt: Long): CashDrawerMovement?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCashDrawerMovement(movement: CashDrawerMovement): Long
+
+    @Delete
+    suspend fun deleteCashDrawerMovement(movement: CashDrawerMovement)
+
+
+    // === PAYROLL CONFIG ===
+    @Query("SELECT * FROM payroll_configs WHERE id = 1 LIMIT 1")
+    fun getPayrollConfig(): Flow<PayrollConfig?>
+
+    @Query("SELECT * FROM payroll_configs WHERE id = 1 LIMIT 1")
+    suspend fun getPayrollConfigOnce(): PayrollConfig?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPayrollConfig(config: PayrollConfig): Long
+
+    // === EMPLOYEE ATTENDANCES ===
+    @Query("SELECT * FROM employee_attendances ORDER BY checkInAt DESC")
+    fun getAllEmployeeAttendances(): Flow<List<EmployeeAttendance>>
+
+    @Query("SELECT * FROM employee_attendances WHERE technicianId = :technicianId OR (userEmail != '' AND LOWER(TRIM(userEmail)) = LOWER(TRIM(:userEmail))) ORDER BY checkInAt DESC")
+    fun getAttendancesForTechnician(technicianId: Int, userEmail: String): Flow<List<EmployeeAttendance>>
+
+    @Query("SELECT * FROM employee_attendances ORDER BY checkInAt DESC")
+    suspend fun getAllEmployeeAttendancesList(): List<EmployeeAttendance>
+
+    @Query("SELECT * FROM employee_attendances WHERE attendanceCode = :code LIMIT 1")
+    suspend fun getAttendanceByCode(code: String): EmployeeAttendance?
+
+    @Query("SELECT * FROM employee_attendances WHERE technicianId = :technicianId AND dateKey = :dateKey LIMIT 1")
+    suspend fun getAttendanceForTechnicianAndDate(technicianId: Int, dateKey: String): EmployeeAttendance?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAttendanceIfAbsent(attendance: EmployeeAttendance): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAttendance(attendance: EmployeeAttendance): Long
+
+    @Delete
+    suspend fun deleteEmployeeAttendance(attendance: EmployeeAttendance)
+
+    // === EMPLOYEE REQUESTS (IZIN, KASBON & KOREKSI) ===
+    @Query("SELECT * FROM employee_requests ORDER BY createdAt DESC")
+    fun getAllEmployeeRequests(): Flow<List<EmployeeRequest>>
+
+    @Query("SELECT * FROM employee_requests WHERE technicianId = :technicianId OR (userEmail != '' AND LOWER(TRIM(userEmail)) = LOWER(TRIM(:userEmail))) ORDER BY createdAt DESC")
+    fun getRequestsForTechnician(technicianId: Int, userEmail: String): Flow<List<EmployeeRequest>>
+
+    @Query("SELECT * FROM employee_requests ORDER BY createdAt DESC")
+    suspend fun getAllEmployeeRequestsList(): List<EmployeeRequest>
+
+    @Query("SELECT * FROM employee_requests WHERE requestCode = :code LIMIT 1")
+    suspend fun getEmployeeRequestByCode(code: String): EmployeeRequest?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEmployeeRequest(request: EmployeeRequest): Long
+
+    @Delete
+    suspend fun deleteEmployeeRequest(request: EmployeeRequest)
+
+    // === EMPLOYEE ANNOUNCEMENTS ===
+    @Query("SELECT * FROM employee_announcements ORDER BY isPinned DESC, createdAt DESC")
+    fun getAllEmployeeAnnouncements(): Flow<List<EmployeeAnnouncement>>
+
+    @Query("SELECT * FROM employee_announcements ORDER BY isPinned DESC, createdAt DESC")
+    suspend fun getAllEmployeeAnnouncementsList(): List<EmployeeAnnouncement>
+
+    @Query("SELECT * FROM employee_announcements WHERE announcementCode = :code LIMIT 1")
+    suspend fun getEmployeeAnnouncementByCode(code: String): EmployeeAnnouncement?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEmployeeAnnouncement(announcement: EmployeeAnnouncement): Long
+
+    @Delete
+    suspend fun deleteEmployeeAnnouncement(announcement: EmployeeAnnouncement)
+
+    // === WEEKLY PAYROLLS ===
+    @Query("SELECT * FROM weekly_payrolls ORDER BY weekStartMillis DESC, technicianName ASC")
+    fun getAllWeeklyPayrolls(): Flow<List<WeeklyPayrollRecord>>
+
+    @Query("SELECT * FROM weekly_payrolls WHERE technicianId = :technicianId OR (userEmail != '' AND LOWER(TRIM(userEmail)) = LOWER(TRIM(:userEmail))) ORDER BY weekStartMillis DESC")
+    fun getWeeklyPayrollsForTechnician(technicianId: Int, userEmail: String): Flow<List<WeeklyPayrollRecord>>
+
+    @Query("SELECT * FROM weekly_payrolls ORDER BY weekStartMillis DESC, technicianName ASC")
+    suspend fun getAllWeeklyPayrollsList(): List<WeeklyPayrollRecord>
+
+    @Query("SELECT * FROM weekly_payrolls WHERE payrollCode = :code LIMIT 1")
+    suspend fun getWeeklyPayrollByCode(code: String): WeeklyPayrollRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWeeklyPayroll(record: WeeklyPayrollRecord): Long
+
+    @Delete
+    suspend fun deleteWeeklyPayroll(record: WeeklyPayrollRecord)
+
+    @androidx.room.Transaction
+    suspend fun closeWeeklyPayrollsAtomic(
+        records: List<WeeklyPayrollRecord>,
+        updatedKasbons: List<EmployeeRequest>
+    ) {
+        records.forEach { insertWeeklyPayroll(it) }
+        updatedKasbons.forEach { insertEmployeeRequest(it) }
+    }
 
     @androidx.room.Transaction
     suspend fun executeCheckoutTransaction(
@@ -247,14 +391,29 @@ interface AppDao {
         if (repairRecordId != null) {
             val repair = getRepairById(repairRecordId)
             if (repair != null) {
+                val now = System.currentTimeMillis()
+                val config = getPayrollConfigOnce() ?: PayrollConfig()
+                val pointResult = com.example.domain.EmployeePayrollCalculator.applyServicePointTransition(
+                    previous = repair,
+                    nextStatus = RepairStatus.DIAMBIL,
+                    technicianId = repair.technicianId,
+                    technicianName = repair.technicianName,
+                    difficulty = repair.difficulty,
+                    pointsReward = repair.pointsReward,
+                    isWarrantyClaim = repair.isWarrantyClaim,
+                    config = config,
+                    nowMillis = now
+                )
                 val updatedRepair = repair.copy(
                     status = RepairStatus.DIAMBIL,
                     serviceFee = adjustedServiceFee ?: repair.serviceFee,
                     usedPartsJson = usedPartsJson ?: repair.usedPartsJson,
                     totalPrice = adjustedTotalPrice ?: ((adjustedServiceFee ?: repair.serviceFee) + (usedPartsPrice ?: 0.0)),
                     warrantyDays = warrantyDays,
-                    updatedAt = System.currentTimeMillis(),
-                    completedAt = System.currentTimeMillis()
+                    updatedAt = now,
+                    completedAt = pointResult.completedAt ?: now,
+                    awardedPoints = pointResult.awardedPoints,
+                    pointsAwardedAt = pointResult.pointsAwardedAt
                 )
                 insertRepairRecord(updatedRepair)
             }

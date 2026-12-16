@@ -13,6 +13,9 @@ interface AppRepository {
 
     // === Technicians ===
     val allTechnicians: Flow<List<Technician>>
+    suspend fun getTechnicianById(id: Int): Technician?
+    suspend fun getTechnicianByName(name: String): Technician?
+    suspend fun getTechnicianByEmail(email: String): Technician?
     suspend fun insertTechnician(technician: Technician): Long
     suspend fun deleteTechnician(technician: Technician)
 
@@ -29,6 +32,7 @@ interface AppRepository {
     val allRepairs: Flow<List<RepairRecord>>
     suspend fun getRepairById(id: Int): RepairRecord?
     fun getRepairsByStatus(status: RepairStatus): Flow<List<RepairRecord>>
+    fun getRepairsForTechnician(technicianId: Int, technicianName: String): Flow<List<RepairRecord>>
     suspend fun insertRepairRecord(repair: RepairRecord): Long
     suspend fun deleteRepairRecord(repair: RepairRecord)
 
@@ -75,6 +79,48 @@ interface AppRepository {
     suspend fun insertNoteReminder(item: NoteReminder): Long
     suspend fun deleteNoteReminder(item: NoteReminder)
     suspend fun markNoteReminderCompleted(id: Int, completed: Boolean, completedAt: Long?, updatedAt: Long)
+
+    // === Cash Drawer Sessions & Movements ===
+    val allCashDrawerSessions: Flow<List<CashDrawerSession>>
+    val allCashDrawerMovements: Flow<List<CashDrawerMovement>>
+    suspend fun getOpenCashDrawerSession(): CashDrawerSession?
+    suspend fun getCashDrawerSessionByCode(sessionCode: String): CashDrawerSession?
+    suspend fun insertCashDrawerSession(session: CashDrawerSession): Long
+    suspend fun deleteCashDrawerSession(session: CashDrawerSession)
+    suspend fun getCashDrawerMovementsForSession(sessionCode: String): List<CashDrawerMovement>
+    suspend fun insertCashDrawerMovement(movement: CashDrawerMovement): Long
+    suspend fun deleteCashDrawerMovement(movement: CashDrawerMovement)
+
+    // === Employee Attendance, Requests, Payroll & Config ===
+    val payrollConfig: Flow<PayrollConfig?>
+    suspend fun getPayrollConfigOnce(): PayrollConfig?
+    suspend fun insertPayrollConfig(config: PayrollConfig): Long
+
+    val allEmployeeAttendances: Flow<List<EmployeeAttendance>>
+    fun getAttendancesForTechnician(technicianId: Int, userEmail: String): Flow<List<EmployeeAttendance>>
+    suspend fun getAttendanceByCode(code: String): EmployeeAttendance?
+    suspend fun getAttendanceForTechnicianAndDate(technicianId: Int, dateKey: String): EmployeeAttendance?
+    suspend fun insertAttendanceIfAbsent(attendance: EmployeeAttendance): Long
+    suspend fun upsertAttendance(attendance: EmployeeAttendance): Long
+    suspend fun deleteEmployeeAttendance(attendance: EmployeeAttendance)
+
+    val allEmployeeRequests: Flow<List<EmployeeRequest>>
+    fun getRequestsForTechnician(technicianId: Int, userEmail: String): Flow<List<EmployeeRequest>>
+    suspend fun getEmployeeRequestByCode(code: String): EmployeeRequest?
+    suspend fun insertEmployeeRequest(request: EmployeeRequest): Long
+    suspend fun deleteEmployeeRequest(request: EmployeeRequest)
+
+    val allEmployeeAnnouncements: Flow<List<EmployeeAnnouncement>>
+    suspend fun getEmployeeAnnouncementByCode(code: String): EmployeeAnnouncement?
+    suspend fun insertEmployeeAnnouncement(announcement: EmployeeAnnouncement): Long
+    suspend fun deleteEmployeeAnnouncement(announcement: EmployeeAnnouncement)
+
+    val allWeeklyPayrolls: Flow<List<WeeklyPayrollRecord>>
+    fun getWeeklyPayrollsForTechnician(technicianId: Int, userEmail: String): Flow<List<WeeklyPayrollRecord>>
+    suspend fun getWeeklyPayrollByCode(code: String): WeeklyPayrollRecord?
+    suspend fun insertWeeklyPayroll(record: WeeklyPayrollRecord): Long
+    suspend fun deleteWeeklyPayroll(record: WeeklyPayrollRecord)
+    suspend fun closeWeeklyPayrollsAtomic(records: List<WeeklyPayrollRecord>, updatedKasbons: List<EmployeeRequest>)
 }
 
 class RoomAppRepository(private val appDao: AppDao) : AppRepository {
@@ -88,6 +134,9 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
 
     // === Technicians ===
     override val allTechnicians: Flow<List<Technician>> = appDao.getAllTechnicians()
+    override suspend fun getTechnicianById(id: Int) = appDao.getTechnicianById(id)
+    override suspend fun getTechnicianByName(name: String) = appDao.getTechnicianByName(name)
+    override suspend fun getTechnicianByEmail(email: String) = appDao.getTechnicianByEmail(email)
     override suspend fun insertTechnician(technician: Technician) = appDao.insertTechnician(technician)
     override suspend fun deleteTechnician(technician: Technician) = appDao.deleteTechnician(technician)
 
@@ -104,6 +153,8 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
     override val allRepairs: Flow<List<RepairRecord>> = appDao.getAllRepairs()
     override suspend fun getRepairById(id: Int) = appDao.getRepairById(id)
     override fun getRepairsByStatus(status: RepairStatus) = appDao.getRepairsByStatus(status)
+    override fun getRepairsForTechnician(technicianId: Int, technicianName: String) =
+        appDao.getRepairsForTechnician(technicianId, technicianName)
     override suspend fun insertRepairRecord(repair: RepairRecord) = appDao.insertRepairRecord(repair)
     override suspend fun deleteRepairRecord(repair: RepairRecord) = appDao.deleteRepairRecord(repair)
 
@@ -151,4 +202,51 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
     override suspend fun deleteNoteReminder(item: NoteReminder) = appDao.deleteNoteReminder(item)
     override suspend fun markNoteReminderCompleted(id: Int, completed: Boolean, completedAt: Long?, updatedAt: Long) =
         appDao.markNoteReminderCompleted(id, completed, completedAt, updatedAt)
+
+    // === Cash Drawer Sessions & Movements ===
+    override val allCashDrawerSessions: Flow<List<CashDrawerSession>> = appDao.getAllCashDrawerSessions()
+    override val allCashDrawerMovements: Flow<List<CashDrawerMovement>> = appDao.getAllCashDrawerMovements()
+    override suspend fun getOpenCashDrawerSession() = appDao.getOpenCashDrawerSession()
+    override suspend fun getCashDrawerSessionByCode(sessionCode: String) = appDao.getCashDrawerSessionByCode(sessionCode)
+    override suspend fun insertCashDrawerSession(session: CashDrawerSession) = appDao.insertCashDrawerSession(session)
+    override suspend fun deleteCashDrawerSession(session: CashDrawerSession) = appDao.deleteCashDrawerSession(session)
+    override suspend fun getCashDrawerMovementsForSession(sessionCode: String) = appDao.getCashDrawerMovementsForSession(sessionCode)
+    override suspend fun insertCashDrawerMovement(movement: CashDrawerMovement) = appDao.insertCashDrawerMovement(movement)
+    override suspend fun deleteCashDrawerMovement(movement: CashDrawerMovement) = appDao.deleteCashDrawerMovement(movement)
+
+    // === Employee Attendance, Requests, Payroll & Config ===
+    override val payrollConfig: Flow<PayrollConfig?> = appDao.getPayrollConfig()
+    override suspend fun getPayrollConfigOnce() = appDao.getPayrollConfigOnce()
+    override suspend fun insertPayrollConfig(config: PayrollConfig) = appDao.insertPayrollConfig(config)
+
+    override val allEmployeeAttendances: Flow<List<EmployeeAttendance>> = appDao.getAllEmployeeAttendances()
+    override fun getAttendancesForTechnician(technicianId: Int, userEmail: String) =
+        appDao.getAttendancesForTechnician(technicianId, userEmail)
+    override suspend fun getAttendanceByCode(code: String) = appDao.getAttendanceByCode(code)
+    override suspend fun getAttendanceForTechnicianAndDate(technicianId: Int, dateKey: String) =
+        appDao.getAttendanceForTechnicianAndDate(technicianId, dateKey)
+    override suspend fun insertAttendanceIfAbsent(attendance: EmployeeAttendance) = appDao.insertAttendanceIfAbsent(attendance)
+    override suspend fun upsertAttendance(attendance: EmployeeAttendance) = appDao.upsertAttendance(attendance)
+    override suspend fun deleteEmployeeAttendance(attendance: EmployeeAttendance) = appDao.deleteEmployeeAttendance(attendance)
+
+    override val allEmployeeRequests: Flow<List<EmployeeRequest>> = appDao.getAllEmployeeRequests()
+    override fun getRequestsForTechnician(technicianId: Int, userEmail: String) =
+        appDao.getRequestsForTechnician(technicianId, userEmail)
+    override suspend fun getEmployeeRequestByCode(code: String) = appDao.getEmployeeRequestByCode(code)
+    override suspend fun insertEmployeeRequest(request: EmployeeRequest) = appDao.insertEmployeeRequest(request)
+    override suspend fun deleteEmployeeRequest(request: EmployeeRequest) = appDao.deleteEmployeeRequest(request)
+
+    override val allEmployeeAnnouncements: Flow<List<EmployeeAnnouncement>> = appDao.getAllEmployeeAnnouncements()
+    override suspend fun getEmployeeAnnouncementByCode(code: String) = appDao.getEmployeeAnnouncementByCode(code)
+    override suspend fun insertEmployeeAnnouncement(announcement: EmployeeAnnouncement) = appDao.insertEmployeeAnnouncement(announcement)
+    override suspend fun deleteEmployeeAnnouncement(announcement: EmployeeAnnouncement) = appDao.deleteEmployeeAnnouncement(announcement)
+
+    override val allWeeklyPayrolls: Flow<List<WeeklyPayrollRecord>> = appDao.getAllWeeklyPayrolls()
+    override fun getWeeklyPayrollsForTechnician(technicianId: Int, userEmail: String) =
+        appDao.getWeeklyPayrollsForTechnician(technicianId, userEmail)
+    override suspend fun getWeeklyPayrollByCode(code: String) = appDao.getWeeklyPayrollByCode(code)
+    override suspend fun insertWeeklyPayroll(record: WeeklyPayrollRecord) = appDao.insertWeeklyPayroll(record)
+    override suspend fun deleteWeeklyPayroll(record: WeeklyPayrollRecord) = appDao.deleteWeeklyPayroll(record)
+    override suspend fun closeWeeklyPayrollsAtomic(records: List<WeeklyPayrollRecord>, updatedKasbons: List<EmployeeRequest>) =
+        appDao.closeWeeklyPayrollsAtomic(records, updatedKasbons)
 }

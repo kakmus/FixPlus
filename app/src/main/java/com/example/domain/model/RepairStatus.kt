@@ -6,6 +6,7 @@ enum class RepairStatus(val label: String) {
     KONFIRMASI("Konfirmasi"),
     DISETUJUI("Disetujui Pelanggan"),
     DIKERJAKAN("Dikerjakan"),
+    MENUNGGU_SPAREPART("Menunggu Sparepart"),
     SELESAI("Selesai"),
     DIAMBIL("Diambil"),
     DIBATALKAN("Dibatalkan Pelanggan"),
@@ -16,7 +17,7 @@ enum class RepairStatus(val label: String) {
         DIAGNOSA -> KONFIRMASI
         KONFIRMASI -> DISETUJUI
         DISETUJUI -> DIKERJAKAN
-        DIKERJAKAN -> SELESAI
+        DIKERJAKAN, MENUNGGU_SPAREPART -> SELESAI
         SELESAI -> DIAMBIL
         else -> null
     }

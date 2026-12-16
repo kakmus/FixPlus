@@ -3,6 +3,9 @@ import com.example.ui.theme.*
 import com.example.ui.components.EmptyState
 
 import com.example.ui.*
+import com.example.domain.EmployeePayrollCalculator
+import com.example.ui.feature.employee.AdminEmployeeRecapSection
+import com.example.ui.feature.employee.EmployeePayrollDashboardSummaryCard
 import com.example.ui.feature.settings.PeriodicReportTab
 
 import android.app.DatePickerDialog
@@ -98,6 +101,14 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     val currentUser by viewModel.currentUser.collectAsState()
     val preOrders by viewModel.preOrders.collectAsState()
     val requestedItems by viewModel.requestedItems.collectAsState()
+    val cashDrawerSessions by viewModel.cashDrawerSessions.collectAsState()
+    val cashDrawerMovements by viewModel.cashDrawerMovements.collectAsState()
+    val activeCashDrawerSession by viewModel.activeCashDrawerSession.collectAsState()
+    val payrollConfig by viewModel.payrollConfig.collectAsState()
+    val employeeAttendances by viewModel.employeeAttendances.collectAsState()
+    val employeeRequests by viewModel.employeeRequests.collectAsState()
+    val weeklyPayrolls by viewModel.weeklyPayrolls.collectAsState()
+    val shopName by viewModel.shopName.collectAsState()
 
     val activeTransactions = remember(transactions) { transactions.filter { !it.isVoided } }
     val startOfMonth = remember { Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
@@ -107,16 +118,27 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     val monthCapitalCost = transactionsThisMonth.sumOf { t -> parseReceiptItems(t.itemsJson).sumOf { it.costPrice * it.qty } }
     val monthNetProfit = monthRevenue - monthCapitalCost
     val monthNpm = if (monthRevenue > 0) (monthNetProfit / monthRevenue) * 100.0 else 0.0
+    val monthCashDrawerRecap = remember(cashDrawerSessions, activeTransactions, cashDrawerMovements, startOfMonth, monthLabel) {
+        calculateCashDrawerPeriodRecap(
+            sessions = cashDrawerSessions,
+            transactions = activeTransactions,
+            movements = cashDrawerMovements,
+            startTimestamp = startOfMonth,
+            endTimestamp = null,
+            periodLabel = monthLabel
+        )
+    }
 
     val isUserAdmin = currentUser?.role == "Admin"
-    val matchingTech = technicians.find { it.name.equals(currentUser?.name, ignoreCase = true) }
+    val matchingTech = viewModel.findTechnicianForUser(currentUser, technicians)
     
     // Filter active/assigned tasks based on user identity for non-admins
     val myRepairs = if (isUserAdmin) repairs else repairs.filter { 
-        it.technicianId == matchingTech?.id || it.technicianName.equals(currentUser?.name, ignoreCase = true) 
+        (matchingTech != null && it.technicianId == matchingTech.id) ||
+            (it.technicianId == null && it.technicianName.equals(currentUser?.name, ignoreCase = true))
     }
 
-    var reportSubTab by remember { mutableStateOf(0) } // 0 = Ringkasan Dashboard, 1 = Laporan Keuangan, 2 = Grafik & Detail
+    var reportSubTab by remember { mutableStateOf(0) } // 0 = Ringkasan Dashboard, 1 = Laporan Keuangan, 2 = Grafik & Detail, 3 = Rekap Kas Laci
 
     // State variables for Tab 2 (Detailed Graphics & Periodic Report)
     var periodType by remember { mutableStateOf("Bulanan") } // "Harian", "Bulanan", "Tahunan", "Kustom"
@@ -185,8 +207,18 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
 
     // Points and performance for non-admin technician
     val myCompletedRepairs = myRepairs.filter { it.status == RepairStatus.SELESAI || it.status == RepairStatus.DIAMBIL }
-    val myTotalPoints = myCompletedRepairs.sumOf { it.difficultyPoints }
-    val myCommissionValue = myTotalPoints * 5000.0 // Poin-based commission: 5000 IDR per difficulty point
+    val myTotalPoints = myCompletedRepairs.sumOf { r ->
+        if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
+            difficulty = r.difficulty,
+            pointsReward = r.pointsReward,
+            isWarrantyClaim = false,
+            hasTechnician = true,
+            lowPoints = payrollConfig.pointsLow,
+            mediumPoints = payrollConfig.pointsMedium,
+            highPoints = payrollConfig.pointsHigh
+        ))
+    }
+    val myCommissionValue = myTotalPoints * payrollConfig.pointValue
 
     // Best technician calculation
     val techCompletedCounts = repairs.filter { it.status == RepairStatus.SELESAI || it.status == RepairStatus.DIAMBIL }
@@ -212,7 +244,9 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         !isUserAdmin -> "DASHBOARD"
                         reportSubTab == 0 -> "DASHBOARD"
                         reportSubTab == 1 -> "LAPORAN KEUANGAN"
-                        else -> "ANALISIS GRAFIK & DETAIL"
+                        reportSubTab == 2 -> "ANALISIS GRAFIK & DETAIL"
+                        reportSubTab == 3 -> "REKAP KAS LACI & SHIFT"
+                        else -> "REKAP TIM & GAJI"
                     },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = FontWeight.Bold,
@@ -243,7 +277,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("Ringkasan", "Keuangan (SAK)", "Grafik & Detail").forEachIndexed { index, title ->
+                    listOf("Ringkasan", "Keuangan", "Grafik", "Kas Laci", "Karyawan").forEachIndexed { index, title ->
                         val isSelected = reportSubTab == index
                         Box(
                             modifier = Modifier
@@ -251,7 +285,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 .clip(RadiusMedium)
                                 .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
                                 .clickable { reportSubTab = index }
-                                .padding(vertical = 10.dp),
+                                .padding(vertical = 10.dp)
+                                .testTag("report_subtab_$index"),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -330,7 +365,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     completedCount = myCompletedRepairs.size,
                                     commissionValue = myCommissionValue,
                                     modifier = Modifier.weight(1.2f),
-                                    viewModel = viewModel
+                                    viewModel = viewModel,
+                                    onClick = { onNavigateToTab(ShopTab.KARYAWAN) }
                                 )
                             }
                         }
@@ -391,7 +427,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 completedCount = myCompletedRepairs.size,
                                 commissionValue = myCommissionValue,
                                 modifier = Modifier.fillMaxWidth(),
-                                viewModel = viewModel
+                                viewModel = viewModel,
+                                onClick = { onNavigateToTab(ShopTab.KARYAWAN) }
                             )
                         }
                     }
@@ -936,6 +973,36 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             }
                         }
                     }
+
+                    // 5. STATISTIK & REKAP KAS LACI (SHIFT KASIR)
+                    CashDrawerDashboardSummaryCard(
+                        monthRecap = monthCashDrawerRecap,
+                        activeSession = activeCashDrawerSession,
+                        isUserAdmin = isUserAdmin,
+                        formatCurrency = viewModel::formatCurrency,
+                        onActionClick = {
+                            if (isUserAdmin) {
+                                reportSubTab = 3
+                            } else {
+                                onNavigateToTab(ShopTab.KASIR)
+                            }
+                        }
+                    )
+
+                    // 6. REKAP KARYAWAN & GAJI MINGGUAN (KHUSUS ADMIN)
+                    if (isUserAdmin) {
+                        EmployeePayrollDashboardSummaryCard(
+                            technicians = technicians,
+                            attendances = employeeAttendances,
+                            requests = employeeRequests,
+                            weeklyPayrolls = weeklyPayrolls,
+                            repairs = repairs,
+                            payrollConfig = payrollConfig,
+                            formatCurrency = viewModel::formatCurrency,
+                            onOpenKaryawanTab = { onNavigateToTab(ShopTab.KARYAWAN) },
+                            onOpenRecapSubTab = { reportSubTab = 4 }
+                        )
+                    }
                 }
             }
         } else if (reportSubTab == 1) {
@@ -1333,6 +1400,29 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     isTablet = isTablet,
                     transactions = activeTransactions,
                     repairs = repairs
+                )
+            }
+        } else if (reportSubTab == 3) {
+            item {
+                CashDrawerReportTabContent(
+                    sessions = cashDrawerSessions,
+                    movements = cashDrawerMovements,
+                    transactions = activeTransactions,
+                    shopName = shopName,
+                    formatCurrency = viewModel::formatCurrency
+                )
+            }
+        } else if (reportSubTab == 4 && isUserAdmin) {
+            item {
+                AdminEmployeeRecapSection(
+                    technicians = technicians,
+                    attendances = employeeAttendances,
+                    requests = employeeRequests,
+                    weeklyPayrolls = weeklyPayrolls,
+                    repairs = repairs,
+                    payrollConfig = payrollConfig,
+                    formatCurrency = viewModel::formatCurrency,
+                    onOpenKaryawanTab = { onNavigateToTab(ShopTab.KARYAWAN) }
                 )
             }
         }

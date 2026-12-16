@@ -91,6 +91,7 @@ import android.widget.Toast
 import android.content.ClipboardManager
 import android.content.ClipData
 import com.example.data.*
+import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.model.RepairStatus
 import org.json.JSONArray
 import org.json.JSONObject
@@ -129,6 +130,7 @@ fun RepairSection(
     val technicians by viewModel.technicians.collectAsState()
     val appUsers by viewModel.users.collectAsState()
     val spareParts by viewModel.spareParts.collectAsState()
+    val payrollConfig by viewModel.payrollConfig.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var searchRepairQuery by remember { mutableStateOf("") }
@@ -136,6 +138,7 @@ fun RepairSection(
     var isSearchExpanded by remember { mutableStateOf(false) }
     var selectedRepairDetail by remember { mutableStateOf<RepairRecord?>(null) }
     var deleteConfirmRepair by remember { mutableStateOf<RepairRecord?>(null) }
+    var showPointsRecapDialog by remember { mutableStateOf(false) }
 
     val statuses = remember { RepairStatus.values().toList() }
     val visibleStatuses = remember(repairsToShow) {
@@ -181,6 +184,8 @@ fun RepairSection(
     var showCustomerSelectDialog by remember { mutableStateOf(false) }
     var isQuickService by remember { mutableStateOf(false) }
     var inputDifficulty by remember { mutableStateOf("Sedang") }
+    var inputPointsReward by remember { mutableStateOf("") }
+    var inputIsWarrantyClaim by remember { mutableStateOf(false) }
     var inputEstimatedCost by remember { mutableStateOf("") }
     var inputDownPayment by remember { mutableStateOf("") }
     var inputEstimatedCompletionTime by remember { mutableStateOf("") }
@@ -209,6 +214,8 @@ fun RepairSection(
             newCustomerPhone = ""
             isQuickService = false
             inputDifficulty = "Sedang"
+            inputPointsReward = ""
+            inputIsWarrantyClaim = false
             showAddDialog = true
             viewModel.showAddRepairFormTrigger.value = false
         }
@@ -363,23 +370,50 @@ fun RepairSection(
                 Spacer(modifier = Modifier.width(8.dp))
                 
                 var showEstimationDialog by remember { mutableStateOf(false) }
-                
+
+                if (isUserAdmin && !isSearchExpanded) {
+                    OutlinedButton(
+                        onClick = { showPointsRecapDialog = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        shape = RadiusSmall,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_repair_points_recap")
+                    ) {
+                        Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Poin", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+
                 Button(
                     onClick = { showEstimationDialog = true },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    shape = RadiusSmall
+                    shape = RadiusSmall,
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Cek Estimasi", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                
+
                 if (showEstimationDialog) {
                     PriceEstimationDialog(
                         viewModel = viewModel,
                         repairs = repairs,
                         onDismiss = { showEstimationDialog = false }
+                    )
+                }
+
+                if (showPointsRecapDialog && isUserAdmin) {
+                    RepairPointsRecapDialog(
+                        repairs = repairsInPeriod,
+                        technicians = technicians,
+                        payrollConfig = payrollConfig,
+                        periodLabel = selectedDatePeriod.label,
+                        onDismiss = { showPointsRecapDialog = false }
                     )
                 }
             }
@@ -560,7 +594,9 @@ fun RepairSection(
                                         inputTechnicianName = repair.technicianName ?: ""
                                         inputServiceFee = repair.serviceFee.toInt().toString()
                                         inputNotes = repair.notes
-                                        inputDifficulty = repair.difficulty
+                                        inputDifficulty = repair.difficulty.ifBlank { "Sedang" }
+                                        inputPointsReward = repair.pointsReward?.takeIf { it > 0 }?.toString() ?: ""
+                                        inputIsWarrantyClaim = repair.isWarrantyClaim
                                         inputEstimatedCost = if (repair.estimatedCost != null && repair.estimatedCost!! > 0.0) repair.estimatedCost!!.toInt().toString() else ""
                                         inputDownPayment = if (repair.downPayment != null && repair.downPayment!! > 0.0) repair.downPayment!!.toInt().toString() else ""
                                         inputEstimatedCompletionTime = repair.estimatedCompletionTime
@@ -638,6 +674,8 @@ fun RepairSection(
                 newCustomerPhone = ""
                 isQuickService = false
                 inputDifficulty = "Sedang"
+                inputPointsReward = ""
+                inputIsWarrantyClaim = false
                 showAddDialog = true
             },
             modifier = Modifier
@@ -1057,7 +1095,96 @@ fun RepairSection(
                                         )
                                     }
 
-                                    Divider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+
+                                    // Tingkat Kesulitan, Poin & Klaim Garansi
+                                    Text(
+                                        text = "Tingkat Kesulitan & Poin Teknisi",
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    val difficultyOptions = listOf(
+                                        "Rendah" to payrollConfig.pointsLow,
+                                        "Sedang" to payrollConfig.pointsMedium,
+                                        "Tinggi" to payrollConfig.pointsHigh
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        difficultyOptions.forEach { (level, pts) ->
+                                            val isSelected = inputDifficulty.equals(level, ignoreCase = true)
+                                            FilterChip(
+                                                selected = isSelected,
+                                                onClick = { inputDifficulty = level },
+                                                label = {
+                                                    Text(
+                                                        text = "$level ($pts)",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("chip_difficulty_${level.lowercase()}")
+                                            )
+                                        }
+                                    }
+
+                                    OutlinedTextField(
+                                        value = inputPointsReward,
+                                        onValueChange = { raw ->
+                                            inputPointsReward = raw.filter { it.isDigit() }
+                                        },
+                                        label = { Text("Poin Manual (Opsional, menimpa tabel)") },
+                                        placeholder = { Text("Kosongkan untuk pakai tabel ($inputDifficulty)") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        enabled = !inputIsWarrantyClaim,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("input_repair_manual_points"),
+                                        shape = RadiusMedium
+                                    )
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RadiusMedium)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                            .clickable { inputIsWarrantyClaim = !inputIsWarrantyClaim }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(
+                                                text = "Klaim Garansi (0 Poin)",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "Servis klaim garansi tidak memberikan poin teknisi",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Switch(
+                                            checked = inputIsWarrantyClaim,
+                                            onCheckedChange = { inputIsWarrantyClaim = it },
+                                            modifier = Modifier.testTag("switch_repair_warranty_claim")
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
 
                                     // Spare parts checklist
                                     Text("Sparepart Terpakai", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
@@ -1407,12 +1534,15 @@ fun RepairSection(
                                                 serviceFee = finalServiceFee,
                                                 usedPartsJson = partsArray.toString(),
                                                 totalPrice = totalCost,
-                                                difficulty = "Sedang",
+                                                difficulty = inputDifficulty,
                                                 notes = inputNotes,
                                                 estimatedCost = inputEstimatedCost.toDoubleOrNull(),
                                                 downPayment = inputDownPayment.toDoubleOrNull(),
                                                 estimatedCompletionTime = inputEstimatedCompletionTime,
-                                                createdByUser = currentLoggedUser
+                                                createdByUser = currentLoggedUser,
+                                                pointsReward = inputPointsReward.toIntOrNull()?.takeIf { it > 0 },
+                                                isWarrantyClaim = inputIsWarrantyClaim,
+                                                clearPointsReward = (editRepairId != 0)
                                             )
                                             if (editRepairId == 0 && isQuickService) {
                                                 onCheckoutRepair(newRepair)
@@ -1539,7 +1669,10 @@ fun RepairSection(
                                 serviceFee = updatedRepair.serviceFee,
                                 usedPartsJson = updatedRepair.usedPartsJson,
                                 totalPrice = updatedRepair.totalPrice,
-                                notes = updatedRepair.notes
+                                difficulty = updatedRepair.difficulty,
+                                notes = updatedRepair.notes,
+                                pointsReward = updatedRepair.pointsReward,
+                                isWarrantyClaim = updatedRepair.isWarrantyClaim
                             )
                             showStandardConfirmDialog = false
                         }
@@ -1880,7 +2013,10 @@ fun RepairSection(
                                         serviceFee = serviceFeeVal,
                                         usedPartsJson = partsArray.toString(),
                                         totalPrice = totalCost,
-                                        notes = diagNotes.trim()
+                                        difficulty = repair.difficulty,
+                                        notes = diagNotes.trim(),
+                                        pointsReward = repair.pointsReward,
+                                        isWarrantyClaim = repair.isWarrantyClaim
                                     )
                                     
                                     if (repair.customerPhone.isBlank()) {
@@ -1947,7 +2083,10 @@ fun RepairSection(
                                     serviceFee = updatedRepair.serviceFee,
                                     usedPartsJson = updatedRepair.usedPartsJson,
                                     totalPrice = updatedRepair.totalPrice,
-                                    notes = updatedRepair.notes
+                                    difficulty = updatedRepair.difficulty,
+                                    notes = updatedRepair.notes,
+                                    pointsReward = updatedRepair.pointsReward,
+                                    isWarrantyClaim = updatedRepair.isWarrantyClaim
                                 )
                                 showConfirmationStatusDialog = false
                             },
@@ -1981,7 +2120,10 @@ fun RepairSection(
                                     serviceFee = updatedRepair.serviceFee,
                                     usedPartsJson = updatedRepair.usedPartsJson,
                                     totalPrice = updatedRepair.totalPrice,
-                                    notes = updatedRepair.notes
+                                    difficulty = updatedRepair.difficulty,
+                                    notes = updatedRepair.notes,
+                                    pointsReward = updatedRepair.pointsReward,
+                                    isWarrantyClaim = updatedRepair.isWarrantyClaim
                                 )
                                 showConfirmationStatusDialog = false
                             },
@@ -2022,7 +2164,9 @@ fun RepairSection(
                     inputTechnicianName = repair.technicianName ?: ""
                     inputServiceFee = repair.serviceFee.toInt().toString()
                     inputNotes = repair.notes
-                    inputDifficulty = repair.difficulty
+                    inputDifficulty = repair.difficulty.ifBlank { "Sedang" }
+                    inputPointsReward = repair.pointsReward?.takeIf { it > 0 }?.toString() ?: ""
+                    inputIsWarrantyClaim = repair.isWarrantyClaim
                     inputEstimatedCost = if (repair.estimatedCost != null && repair.estimatedCost!! > 0.0) repair.estimatedCost!!.toInt().toString() else ""
                     inputDownPayment = if (repair.downPayment != null && repair.downPayment!! > 0.0) repair.downPayment!!.toInt().toString() else ""
                     inputEstimatedCompletionTime = repair.estimatedCompletionTime
@@ -2175,18 +2319,55 @@ fun RepairItemCard(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = buildAnnotatedString {
-                    append("Pelanggan: ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) {
-                        append(repair.customerName)
-                    }
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = buildAnnotatedString {
+                        append("Pelanggan: ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) {
+                            append(repair.customerName)
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                val badgeText = when {
+                    repair.isWarrantyClaim -> "Garansi • 0 poin"
+                    repair.awardedPoints != null -> "+${repair.awardedPoints} poin"
+                    else -> "${repair.difficulty} • ${repair.difficultyPoints} poin"
+                }
+                val badgeBg = if (repair.isWarrantyClaim) {
+                    MaterialTheme.extendedColors.warningContainer
+                } else if (repair.awardedPoints != null) {
+                    MaterialTheme.extendedColors.successContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                }
+                val badgeFg = if (repair.isWarrantyClaim) {
+                    MaterialTheme.extendedColors.onWarningContainer
+                } else if (repair.awardedPoints != null) {
+                    MaterialTheme.extendedColors.onSuccessContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
+                Surface(shape = RadiusSmall, color = badgeBg) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -2317,7 +2498,8 @@ fun RepairDetailDialog(
                             downPayment = repair.downPayment,
                             estimatedCompletionTime = repair.estimatedCompletionTime,
                             createdByUser = repair.createdByUser,
-                            pointsReward = repair.pointsReward
+                            pointsReward = repair.pointsReward,
+                            isWarrantyClaim = repair.isWarrantyClaim
                         )
                         showAssignWorkerDialog = false
                     },
@@ -2480,6 +2662,25 @@ fun RepairDetailDialog(
                                     Text(repair.createdByUser, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
                                 }
                             }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Kesulitan & Poin", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+                                val ptsDesc = when {
+                                    repair.isWarrantyClaim -> "Klaim Garansi (0 poin)"
+                                    repair.awardedPoints != null -> "${repair.difficulty} • ${repair.awardedPoints} poin (Tercatat)"
+                                    repair.pointsReward != null && repair.pointsReward!! > 0 -> "${repair.difficulty} • ${repair.pointsReward} poin (Manual)"
+                                    else -> "${repair.difficulty} • ${repair.difficultyPoints} poin (Estimasi)"
+                                }
+                                Text(
+                                    text = ptsDesc,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (repair.isWarrantyClaim) MaterialTheme.extendedColors.warning else MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
                         }
                     }
                 }
@@ -2499,12 +2700,15 @@ fun RepairDetailDialog(
                                     val price = part.optDouble("sellPrice")
                                     val costPrice = part.optDouble("costPrice", 0.0)
                                     val isExternal = part.optBoolean("isExternal", false) || part.optInt("partId", 0) <= 0
+                                    val isTechnicianRole = viewModel.currentUser.value?.let { it.role == "Teknisi" && !it.permissionCashier && !it.permissionSettings } ?: false
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("$qty x $name", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                                            Text(viewModel.formatCurrency(price * qty), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
+                                            if (!isTechnicianRole) {
+                                                Text(viewModel.formatCurrency(price * qty), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
+                                            }
                                         }
-                                        if (isExternal) {
+                                        if (isExternal && !isTechnicianRole) {
                                             Text(
                                                 text = "Beli: ${viewModel.formatCurrency(costPrice)}/pcs | Jual: ${viewModel.formatCurrency(price)}/pcs",
                                                 style = MaterialTheme.typography.labelSmall,
@@ -2520,35 +2724,38 @@ fun RepairDetailDialog(
                     }
                 }
 
-                // Financial Breakdown
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text = "Rincian Biaya", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Jasa Servis", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                                Text(viewModel.formatCurrency(repair.serviceFee), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
-                            }
-                            if (partsSum > 0) {
+                // Financial Breakdown (Admin & Kasir only)
+                val isTechnicianOnly = viewModel.currentUser.value?.let { it.role == "Teknisi" && !it.permissionCashier && !it.permissionSettings } ?: false
+                if (!isTechnicianOnly) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(text = "Rincian Biaya", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Total Sparepart", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                                    Text(viewModel.formatCurrency(partsSum), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
+                                    Text("Jasa Servis", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                                    Text(viewModel.formatCurrency(repair.serviceFee), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
                                 }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Total Biaya", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                                Text(
-                                    text = viewModel.formatCurrency(repair.serviceFee + partsSum),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                if (partsSum > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Total Sparepart", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                                        Text(viewModel.formatCurrency(partsSum), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Total Biaya", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                                    Text(
+                                        text = viewModel.formatCurrency(repair.serviceFee + partsSum),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
@@ -4631,10 +4838,215 @@ private fun repairStatusColors(status: RepairStatus): Pair<Color, Color> {
         RepairStatus.DIBATALKAN, RepairStatus.TIDAK_BISA -> ext.errorContainer to ext.onErrorContainer
         RepairStatus.DISETUJUI -> ext.infoContainer to ext.onInfoContainer
         RepairStatus.DIKERJAKAN -> cs.tertiaryContainer to cs.onTertiaryContainer
+        RepairStatus.MENUNGGU_SPAREPART -> ext.warningContainer to ext.onWarningContainer
         RepairStatus.SELESAI -> ext.successContainer to ext.onSuccessContainer
         RepairStatus.DIAMBIL -> cs.surfaceContainerHighest to cs.onSurfaceVariant
     }
 }
+
+@Composable
+private fun RepairPointsRecapDialog(
+    repairs: List<RepairRecord>,
+    technicians: List<Technician>,
+    payrollConfig: PayrollConfig,
+    periodLabel: String,
+    onDismiss: () -> Unit
+) {
+    val completedRepairs = remember(repairs) {
+        repairs.filter { EmployeePayrollCalculator.isCompletedStatus(it.status) }
+    }
+    data class TechPointRow(
+        val name: String,
+        val completedCount: Int,
+        val warrantyCount: Int,
+        val totalPoints: Int
+    )
+    val summaryRows = remember(completedRepairs, technicians, payrollConfig) {
+        val grouped = linkedMapOf<String, TechPointRow>()
+        technicians.forEach { t ->
+            grouped[t.name.trim().lowercase()] = TechPointRow(
+                name = t.name,
+                completedCount = 0,
+                warrantyCount = 0,
+                totalPoints = 0
+            )
+        }
+        completedRepairs.forEach { r ->
+            val keyName = r.technicianName?.trim().takeIf { !it.isNullOrBlank() }
+                ?: technicians.firstOrNull { it.id == r.technicianId }?.name
+                ?: "Tanpa Teknisi"
+            val mapKey = keyName.lowercase()
+            val prev = grouped[mapKey] ?: TechPointRow(keyName, 0, 0, 0)
+            val pts = if (r.isWarrantyClaim) {
+                0
+            } else {
+                r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
+                    difficulty = r.difficulty,
+                    pointsReward = r.pointsReward,
+                    isWarrantyClaim = false,
+                    hasTechnician = !r.technicianName.isNullOrBlank() || (r.technicianId != null && r.technicianId > 0),
+                    lowPoints = payrollConfig.pointsLow,
+                    mediumPoints = payrollConfig.pointsMedium,
+                    highPoints = payrollConfig.pointsHigh
+                )
+            }
+            grouped[mapKey] = prev.copy(
+                completedCount = prev.completedCount + 1,
+                warrantyCount = prev.warrantyCount + if (r.isWarrantyClaim) 1 else 0,
+                totalPoints = prev.totalPoints + pts
+            )
+        }
+        grouped.values
+            .filter { it.completedCount > 0 || technicians.any { t -> t.name.equals(it.name, ignoreCase = true) } }
+            .sortedByDescending { it.totalPoints }
+    }
+    val grandTotalPoints = remember(summaryRows) { summaryRows.sumOf { it.totalPoints } }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Rekap Poin Servis",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Periode: $periodLabel",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Tutup")
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    shape = RadiusMedium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Total Poin Tercatat",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "${completedRepairs.size} servis selesai",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                        Text(
+                            text = "$grandTotalPoints poin",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                if (summaryRows.isEmpty()) {
+                    Text(
+                        text = "Belum ada servis selesai atau data teknisi di periode ini.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    summaryRows.forEach { row ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RadiusMedium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = row.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            append("${row.completedCount} unit selesai")
+                                            if (row.warrantyCount > 0) {
+                                                append(" • ${row.warrantyCount} garansi (0 poin)")
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    shape = RadiusSmall,
+                                    color = MaterialTheme.extendedColors.successContainer
+                                ) {
+                                    Text(
+                                        text = "${row.totalPoints} pt",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.extendedColors.onSuccessContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("btn_close_points_recap")
+            ) {
+                Text("Tutup")
+            }
+        }
+    )
+}
+
 
 
 
