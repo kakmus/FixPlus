@@ -77,6 +77,7 @@ import com.example.data.PayrollConfig
 import com.example.data.Technician
 import com.example.data.User
 import com.example.domain.EmployeePayrollCalculator
+import com.example.domain.PayrollMode
 import com.example.ui.AppViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.theme.RadiusLarge
@@ -93,7 +94,8 @@ fun EmployeeRequestsTab(
     currentUser: User,
     myTech: Technician?,
     requests: List<EmployeeRequest>,
-    isAdmin: Boolean
+    isAdmin: Boolean,
+    isBaseOnly: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -545,22 +547,26 @@ fun EmployeeRequestsTab(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = correctionType == "Absen",
-                            onClick = { correctionType = "Absen" },
-                            label = { Text("Koreksi Absen") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilterChip(
-                            selected = correctionType == "Poin",
-                            onClick = { correctionType = "Poin" },
-                            label = { Text("Koreksi Poin") },
-                            modifier = Modifier.weight(1f)
-                        )
+                    if (!isBaseOnly) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = correctionType == "Absen",
+                                onClick = { correctionType = "Absen" },
+                                label = { Text("Koreksi Absen") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = correctionType == "Poin",
+                                onClick = { correctionType = "Poin" },
+                                label = { Text("Koreksi Poin") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    } else {
+                        correctionType = "Absen"
                     }
 
                     if (correctionType == "Absen") {
@@ -1303,6 +1309,15 @@ fun EmployeeTeamAndConfigTab(
         }
 
         items(technicians, key = { it.id }) { tech ->
+            val matchedUser = users.firstOrNull {
+                tech.userEmail.isNotBlank() && it.username.trim().equals(tech.userEmail.trim(), ignoreCase = true)
+            }
+            val techMode = viewModel.payrollModeFor(tech, users)
+            val roleLabel = when (techMode) {
+                PayrollMode.OWNER -> "Pemilik (gaji tetap)"
+                PayrollMode.BASE_ONLY -> "Kasir"
+                PayrollMode.FULL -> matchedUser?.role?.takeIf { it.isNotBlank() } ?: "Teknisi"
+            }
             Card(
                 shape = RadiusLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1318,16 +1333,47 @@ fun EmployeeTeamAndConfigTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "${tech.name} (ID #${tech.id})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Surface(
+                                shape = RadiusSmall,
+                                color = when (techMode) {
+                                    PayrollMode.OWNER -> MaterialTheme.colorScheme.tertiaryContainer
+                                    PayrollMode.BASE_ONLY -> MaterialTheme.colorScheme.secondaryContainer
+                                    PayrollMode.FULL -> MaterialTheme.colorScheme.primaryContainer
+                                }
+                            ) {
+                                Text(
+                                    text = roleLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = when (techMode) {
+                                        PayrollMode.OWNER -> MaterialTheme.colorScheme.onTertiaryContainer
+                                        PayrollMode.BASE_ONLY -> MaterialTheme.colorScheme.onSecondaryContainer
+                                        PayrollMode.FULL -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    },
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
+                        }
                         Text(
-                            text = "${tech.name} (ID #${tech.id})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Tarif: ${viewModel.formatCurrency(tech.dailyRate)}/hari",
+                            text = if (techMode == PayrollMode.OWNER) {
+                                "Tarif: ${viewModel.formatCurrency(tech.dailyRate)}/hari • dibayar 6 hari per minggu"
+                            } else {
+                                "Tarif: ${viewModel.formatCurrency(tech.dailyRate)}/hari"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -1380,10 +1426,17 @@ fun EmployeeTeamAndConfigTab(
                         shape = RadiusMedium,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    val dialogMatchedUser = users.firstOrNull {
+                        techEmail.isNotBlank() && it.username.trim().equals(techEmail.trim(), ignoreCase = true)
+                    }
+                    val isDialogOwner = dialogMatchedUser?.role?.trim().equals("Admin", ignoreCase = true)
                     OutlinedTextField(
                         value = techDailyRate,
                         onValueChange = { techDailyRate = it.filter { c -> c.isDigit() } },
                         label = { Text("Tarif Gaji Harian (Rp)") },
+                        supportingText = if (isDialogOwner) {
+                            { Text("Pemilik (gaji tetap): dibayar 6 hari per minggu") }
+                        } else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         shape = RadiusMedium,
@@ -1409,8 +1462,9 @@ fun EmployeeTeamAndConfigTab(
                         )
                         DropdownMenu(expanded = showEmailPicker, onDismissRequest = { showEmailPicker = false }) {
                             users.forEach { u ->
+                                val uRoleDisplay = if (u.role.equals("Admin", ignoreCase = true)) "Pemilik (gaji tetap)" else u.role
                                 DropdownMenuItem(
-                                    text = { Text("${u.name} (${u.username})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    text = { Text("${u.name} (${u.username}) • $uRoleDisplay", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     onClick = {
                                         techEmail = u.username.trim().lowercase(Locale.ROOT)
                                         if (techName.isBlank()) techName = u.name

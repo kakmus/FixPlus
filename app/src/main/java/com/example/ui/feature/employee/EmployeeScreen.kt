@@ -55,6 +55,7 @@ import com.example.data.RepairRecord
 import com.example.data.Technician
 import com.example.data.User
 import com.example.domain.EmployeePayrollCalculator
+import com.example.domain.PayrollMode
 import com.example.domain.model.RepairStatus
 import com.example.ui.AppViewModel
 import com.example.ui.components.EmptyState
@@ -87,15 +88,25 @@ fun EmployeeScreen(
     val myTech = remember(user, technicians) {
         viewModel.findTechnicianForUser(user, technicians)
     }
-
-    val topTabs = remember(isAdmin) {
-        if (isAdmin) {
-            listOf("Absensi Tim", "Penggajian", "Pengajuan", "Tim & Aturan")
+    val myMode = remember(myTech, users, user) {
+        if (myTech != null && myTech.userEmail.isNotBlank() &&
+            users.any { it.username.trim().equals(myTech.userEmail.trim(), ignoreCase = true) }
+        ) {
+            viewModel.payrollModeFor(myTech, users)
         } else {
-            listOf("Absensi", "Pekerjaan", "Pendapatan", "Pengajuan")
+            viewModel.payrollModeForUser(user)
         }
     }
-    var selectedTopTab by rememberSaveable(isAdmin) { mutableStateOf(0) }
+    val isBaseOnly = !isAdmin && myMode == PayrollMode.BASE_ONLY
+
+    val topTabs = remember(isAdmin, isBaseOnly) {
+        when {
+            isAdmin -> listOf("Absensi Tim", "Penggajian", "Pengajuan", "Tim & Aturan")
+            isBaseOnly -> listOf("Absensi", "Pendapatan", "Pengajuan")
+            else -> listOf("Absensi", "Pekerjaan", "Pendapatan", "Pengajuan")
+        }
+    }
+    var selectedTopTab by rememberSaveable(isAdmin, isBaseOnly) { mutableStateOf(0) }
     if (selectedTopTab !in topTabs.indices) {
         selectedTopTab = 0
     }
@@ -170,6 +181,7 @@ fun EmployeeScreen(
                             currentUser = user,
                             myTech = myTech,
                             technicians = technicians,
+                            users = users,
                             attendances = attendances,
                             requests = requests,
                             repairs = repairs,
@@ -189,6 +201,40 @@ fun EmployeeScreen(
                             technicians = technicians,
                             users = users,
                             payrollConfig = payrollConfig
+                        )
+                    }
+                } else if (isBaseOnly) {
+                    when (selectedTopTab) {
+                        0 -> EmployeeAttendanceTab(
+                            viewModel = viewModel,
+                            currentUser = user,
+                            myTech = myTech,
+                            technicians = technicians,
+                            attendances = attendances,
+                            requests = requests,
+                            payrollConfig = payrollConfig,
+                            isAdmin = false
+                        )
+                        1 -> EmployeePayrollTab(
+                            viewModel = viewModel,
+                            currentUser = user,
+                            myTech = myTech,
+                            technicians = technicians,
+                            users = users,
+                            attendances = attendances,
+                            requests = requests,
+                            repairs = repairs,
+                            weeklyPayrolls = weeklyPayrolls,
+                            payrollConfig = payrollConfig,
+                            isAdmin = false
+                        )
+                        else -> EmployeeRequestsTab(
+                            viewModel = viewModel,
+                            currentUser = user,
+                            myTech = myTech,
+                            requests = requests,
+                            isAdmin = false,
+                            isBaseOnly = true
                         )
                     }
                 } else {
@@ -214,6 +260,7 @@ fun EmployeeScreen(
                             currentUser = user,
                             myTech = myTech,
                             technicians = technicians,
+                            users = users,
                             attendances = attendances,
                             requests = requests,
                             repairs = repairs,
@@ -226,7 +273,8 @@ fun EmployeeScreen(
                             currentUser = user,
                             myTech = myTech,
                             requests = requests,
-                            isAdmin = false
+                            isAdmin = false,
+                            isBaseOnly = false
                         )
                     }
                 }

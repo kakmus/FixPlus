@@ -4,6 +4,7 @@ import com.example.ui.components.EmptyState
 
 import com.example.ui.*
 import com.example.domain.EmployeePayrollCalculator
+import com.example.domain.PayrollMode
 import com.example.ui.feature.employee.AdminEmployeeRecapSection
 import com.example.ui.feature.employee.EmployeePayrollDashboardSummaryCard
 import com.example.ui.feature.settings.PeriodicReportTab
@@ -108,6 +109,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     val employeeAttendances by viewModel.employeeAttendances.collectAsState()
     val employeeRequests by viewModel.employeeRequests.collectAsState()
     val weeklyPayrolls by viewModel.weeklyPayrolls.collectAsState()
+    val users by viewModel.users.collectAsState()
     val shopName by viewModel.shopName.collectAsState()
 
     val activeTransactions = remember(transactions) { transactions.filter { !it.isVoided } }
@@ -131,6 +133,15 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
 
     val isUserAdmin = currentUser?.role == "Admin"
     val matchingTech = viewModel.findTechnicianForUser(currentUser, technicians)
+    val myPayrollMode = remember(matchingTech, users, currentUser) {
+        if (matchingTech != null && matchingTech.userEmail.isNotBlank() &&
+            users.any { it.username.trim().equals(matchingTech.userEmail.trim(), ignoreCase = true) }
+        ) {
+            viewModel.payrollModeFor(matchingTech, users)
+        } else {
+            viewModel.payrollModeForUser(currentUser)
+        }
+    }
     
     // Filter active/assigned tasks based on user identity for non-admins
     val myRepairs = if (isUserAdmin) repairs else repairs.filter { 
@@ -188,6 +199,53 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     val totalOperatingExpenses = 0.0
     val accountingNetProfit = grossProfit - totalOperatingExpenses
 
+    val monthEndMillis = remember(startOfMonth) {
+        Calendar.getInstance().apply {
+            timeInMillis = startOfMonth
+            set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+    }
+    val periodPayrolls = remember(weeklyPayrolls, startOfMonth, monthEndMillis) {
+        weeklyPayrolls.filter {
+            (it.weekEndMillis >= startOfMonth && it.weekStartMillis <= monthEndMillis) ||
+                it.closedAt in startOfMonth..monthEndMillis
+        }
+    }
+    val isOwnerSlip: (WeeklyPayrollRecord) -> Boolean = remember(users, technicians) {
+        { slip ->
+            val userByEmail = slip.userEmail.trim().takeIf { it.isNotBlank() }?.let { email ->
+                users.firstOrNull { it.username.trim().equals(email, ignoreCase = true) }
+            }
+            val mode = if (userByEmail != null) {
+                viewModel.payrollModeForUser(userByEmail)
+            } else {
+                val tech = technicians.firstOrNull { it.id == slip.technicianId }
+                if (tech != null) viewModel.payrollModeFor(tech, users) else PayrollMode.FULL
+            }
+            mode == PayrollMode.OWNER
+        }
+    }
+    val employeePayrollPeriodTotal = remember(periodPayrolls, isOwnerSlip) {
+        periodPayrolls.filter { !isOwnerSlip(it) }.sumOf { it.totalPay }
+    }
+    val ownerPayrollPeriodTotal = remember(periodPayrolls, isOwnerSlip, cashDrawerMovements, startOfMonth, monthEndMillis) {
+        val ownerSlips = periodPayrolls.filter { isOwnerSlip(it) }
+        if (ownerSlips.isNotEmpty()) {
+            ownerSlips.sumOf { it.totalPay }
+        } else {
+            cashDrawerMovements.filter {
+                it.type.equals("OUT", ignoreCase = true) &&
+                    it.category.equals("Gaji Owner", ignoreCase = true) &&
+                    it.createdAt in startOfMonth..monthEndMillis
+            }.sumOf { it.amount }
+        }
+    }
+    val profitAfterOwnerSalary = accountingNetProfit - ownerPayrollPeriodTotal
+
     val gpmRatio = if (netRevenueCalculated > 0) (grossProfit / netRevenueCalculated) * 100.0 else 0.0
     val npmRatio = if (netRevenueCalculated > 0) (accountingNetProfit / netRevenueCalculated) * 100.0 else 0.0
     val oerRatio = if (netRevenueCalculated > 0) (totalOperatingExpenses / netRevenueCalculated) * 100.0 else 0.0
@@ -205,27 +263,33 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     // Active repairs list for showing customer avatars
     val activeRepairsList = myRepairs.filter { it.status != RepairStatus.DIAMBIL && it.status != RepairStatus.DIBATALKAN && it.status != RepairStatus.TIDAK_BISA }
 
-    // Points and performance for non-admin technician
+    // Points and performance for non-admin technician (FULL mode only)
     val myCompletedRepairs = myRepairs.filter { it.status == RepairStatus.SELESAI || it.status == RepairStatus.DIAMBIL }
-    val myTotalPoints = myCompletedRepairs.sumOf { r ->
-        if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-            difficulty = r.difficulty,
-            pointsReward = r.pointsReward,
-            isWarrantyClaim = false,
-            hasTechnician = true,
-            lowPoints = payrollConfig.pointsLow,
-            mediumPoints = payrollConfig.pointsMedium,
-            highPoints = payrollConfig.pointsHigh
-        ))
+    val myTotalPoints = if (myPayrollMode == PayrollMode.FULL) {
+        myCompletedRepairs.sumOf { r ->
+            if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
+                difficulty = r.difficulty,
+                pointsReward = r.pointsReward,
+                isWarrantyClaim = false,
+                hasTechnician = true,
+                lowPoints = payrollConfig.pointsLow,
+                mediumPoints = payrollConfig.pointsMedium,
+                highPoints = payrollConfig.pointsHigh
+            ))
+        }
+    } else {
+        0
     }
     val myCommissionValue = myTotalPoints * payrollConfig.pointValue
 
-    // Best technician calculation
-    val techCompletedCounts = repairs.filter { it.status == RepairStatus.SELESAI || it.status == RepairStatus.DIAMBIL }
-        .groupBy { it.technicianId }
-        .mapValues { it.value.size }
-    val bestTechId = techCompletedCounts.maxByOrNull { it.value }?.key
-    val bestTechName = technicians.find { it.id == bestTechId }?.name ?: "Andi R."
+    // Best technician calculation (FULL mode only; Owner & Kasir excluded)
+    val bestTechName = remember(repairs, technicians, users) {
+        EmployeePayrollCalculator.findBestFullModeTechnicianName(
+            repairs = repairs,
+            technicians = technicians,
+            users = users
+        ) ?: "-"
+    }
 
     // Group transaction methods
     val paymentMethodCounts = activeTransactions.groupBy { it.paymentMethod }
@@ -338,6 +402,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            val showPointsCard = !isUserAdmin && myPayrollMode == PayrollMode.FULL
                             BentoSmallActionCard(
                                 title = "Kasir POS",
                                 value = "Buka Kas",
@@ -348,7 +413,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                                 buttonColor = MaterialTheme.colorScheme.surface,
                                 buttonTextColor = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(0.8f),
+                                modifier = if (isUserAdmin || showPointsCard) Modifier.weight(0.8f) else Modifier.fillMaxWidth(),
                                 onActionClick = { onNavigateToTab(ShopTab.KASIR) }
                             )
                             if (isUserAdmin) {
@@ -359,7 +424,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     modifier = Modifier.weight(1.2f),
                                     viewModel = viewModel
                                 )
-                            } else {
+                            } else if (showPointsCard) {
                                 BentoTechnicianPointsCard(
                                     totalPoints = myTotalPoints,
                                     completedCount = myCompletedRepairs.size,
@@ -412,7 +477,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             )
                         }
 
-                        // 3. Large Revenue or Points card
+                        // 3. Large Revenue or Points card (Points card only for FULL mode technicians)
                         if (isUserAdmin) {
                             BentoRevenueCard(
                                 totalRevenue = monthRevenue,
@@ -421,7 +486,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 modifier = Modifier.fillMaxWidth(),
                                 viewModel = viewModel
                             )
-                        } else {
+                        } else if (myPayrollMode == PayrollMode.FULL) {
                             BentoTechnicianPointsCard(
                                 totalPoints = myTotalPoints,
                                 completedCount = myCompletedRepairs.size,
@@ -1000,7 +1065,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             payrollConfig = payrollConfig,
                             formatCurrency = viewModel::formatCurrency,
                             onOpenKaryawanTab = { onNavigateToTab(ShopTab.KARYAWAN) },
-                            onOpenRecapSubTab = { reportSubTab = 4 }
+                            onOpenRecapSubTab = { reportSubTab = 4 },
+                            users = users
                         )
                     }
                 }
@@ -1133,6 +1199,35 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 textColor = if (accountingNetProfit >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                             )
                         }
+
+                        Divider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
+                        Text(
+                            text = "INFORMASI GAJI (DI LUAR RUMUS LABA OPERASIONAL)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        AccountingLineItem(
+                            label = "Gaji karyawan periode ini",
+                            value = viewModel.formatCurrency(employeePayrollPeriodTotal),
+                            isIndent = true
+                        )
+                        AccountingLineItem(
+                            label = "Gaji owner periode ini",
+                            value = viewModel.formatCurrency(ownerPayrollPeriodTotal),
+                            isIndent = true
+                        )
+                        AccountingLineItem(
+                            label = "Laba setelah gaji owner",
+                            value = viewModel.formatCurrency(profitAfterOwnerSalary),
+                            isBold = true,
+                            textColor = if (profitAfterOwnerSalary >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            text = "= Laba bersih operasional - gaji owner",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -1422,7 +1517,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     repairs = repairs,
                     payrollConfig = payrollConfig,
                     formatCurrency = viewModel::formatCurrency,
-                    onOpenKaryawanTab = { onNavigateToTab(ShopTab.KARYAWAN) }
+                    onOpenKaryawanTab = { onNavigateToTab(ShopTab.KARYAWAN) },
+                    users = users
                 )
             }
         }

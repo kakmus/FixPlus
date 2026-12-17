@@ -4071,6 +4071,7 @@ fun PeriodicReportTab(
         val empReqVal by viewModel.employeeRequests.collectAsState()
         val weekPayVal by viewModel.weeklyPayrolls.collectAsState()
         val payCfgVal by viewModel.payrollConfig.collectAsState()
+        val usersVal by viewModel.users.collectAsState()
         if (currentUserVal?.role == "Admin") {
             com.example.ui.feature.employee.AdminEmployeeRecapSection(
                 technicians = techListVal,
@@ -4082,7 +4083,8 @@ fun PeriodicReportTab(
                 formatCurrency = viewModel::formatCurrency,
                 periodStartMillis = startTimestamp,
                 periodEndMillis = endTimestamp,
-                periodTitle = "Periode: $cashDrawerPeriodLabel"
+                periodTitle = "Periode: $cashDrawerPeriodLabel",
+                users = usersVal
             )
         }
     }

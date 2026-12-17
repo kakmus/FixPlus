@@ -3,14 +3,20 @@ package com.example.data.tracking
 import android.content.Context
 import android.util.Base64
 import android.util.Log
+import com.example.data.CashDrawerMovement
 import com.example.data.PaymentStatus
 import com.example.data.RepairRecord
 import com.example.data.SparePart
+import com.example.data.Technician
 import com.example.data.Transaction
+import com.example.data.User
+import com.example.data.WeeklyPayrollRecord
 import com.example.data.calculateEffectiveCashReceived
 import com.example.data.calculateReceiptBreakdown
 import com.example.data.parseReceiptItems
 import com.example.data.parseUsedParts
+import com.example.domain.EmployeePayrollCalculator
+import com.example.domain.PayrollMode
 import com.example.domain.model.RepairStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,7 +79,11 @@ class ReportPublisher(
         password: String,
         transactions: List<Transaction>,
         repairs: List<RepairRecord>,
-        spareParts: List<SparePart>
+        spareParts: List<SparePart>,
+        weeklyPayrolls: List<WeeklyPayrollRecord> = emptyList(),
+        technicians: List<Technician> = emptyList(),
+        users: List<User> = emptyList(),
+        cashDrawerMovements: List<CashDrawerMovement> = emptyList()
     ): Result<ReportPublishStatus> = withContext(Dispatchers.IO) {
         try {
             if (password.isBlank()) {
@@ -136,7 +146,11 @@ class ReportPublisher(
                 storeName = storeName,
                 transactions = transactions,
                 repairs = repairs,
-                spareParts = spareParts
+                spareParts = spareParts,
+                weeklyPayrolls = weeklyPayrolls,
+                technicians = technicians,
+                users = users,
+                cashDrawerMovements = cashDrawerMovements
             )
             val encryptedJson = encryptPayload(
                 plaintextJson = payloadJson,
@@ -1159,6 +1173,8 @@ class ReportPublisher(
         var grossProfit = omzet - cogs;
         var expense = Number(d.expense) || 0;
         var netProfit = grossProfit - expense;
+        var employeePayroll = Number(d.employeePayroll) || 0;
+        var ownerPayroll = Number(d.ownerPayroll) || 0;
         return {
           grossRev: grossRev,
           discount: discount,
@@ -1166,7 +1182,9 @@ class ReportPublisher(
           cogs: cogs,
           grossProfit: grossProfit,
           expense: expense,
-          netProfit: netProfit
+          netProfit: netProfit,
+          employeePayroll: employeePayroll,
+          ownerPayroll: ownerPayroll
         };
       }
 
@@ -1183,6 +1201,9 @@ class ReportPublisher(
           grossProfit: 0,
           expense: 0,
           netProfit: 0,
+          employeePayroll: 0,
+          ownerPayroll: 0,
+          profitAfterOwner: 0,
           cashReceived: 0,
           grossMarginPct: 0,
           marginPct: 0,
@@ -1221,6 +1242,8 @@ class ReportPublisher(
           sum.expense += fin.expense;
           sum.grossProfit += fin.grossProfit;
           sum.netProfit += fin.netProfit;
+          sum.employeePayroll += fin.employeePayroll;
+          sum.ownerPayroll += fin.ownerPayroll;
           sum.cashReceived += dayCash;
           sum.byMethod.Tunai += mTunai;
           sum.byMethod.Transfer += mTransfer;
@@ -1258,6 +1281,7 @@ class ReportPublisher(
         sum.grossRev = sum.revService + sum.revParts + sum.revOther;
         sum.grossProfit = sum.omzet - sum.cogs;
         sum.netProfit = sum.grossProfit - sum.expense;
+        sum.profitAfterOwner = sum.netProfit - sum.ownerPayroll;
         sum.grossMarginPct = sum.omzet > 0 ? (sum.grossProfit / sum.omzet) * 100 : 0;
         sum.marginPct = sum.omzet > 0 ? (sum.netProfit / sum.omzet) * 100 : 0;
         return sum;
@@ -1555,6 +1579,9 @@ class ReportPublisher(
         card.appendChild(expRow);
 
         card.appendChild(buildStmtRow("Laba Bersih (" + pctFmt.format(curr.marginPct) + "%)", fmtRp(curr.netProfit), "highlight"));
+        card.appendChild(buildStmtRow("Gaji karyawan periode ini", fmtRp(curr.employeePayroll), "indent"));
+        card.appendChild(buildStmtRow("Gaji owner periode ini", fmtRp(curr.ownerPayroll), "indent"));
+        card.appendChild(buildStmtRow("Laba setelah gaji owner (Laba Bersih - Gaji Owner)", fmtRp(curr.profitAfterOwner), "total"));
         frag.appendChild(card);
 
         // Daily horizontal scrollable P&L table
@@ -1896,6 +1923,8 @@ class ReportPublisher(
             var discount: Double = 0.0,
             var netRevenue: Double = 0.0,
             var cogs: Double = 0.0,
+            var employeePayroll: Double = 0.0,
+            var ownerPayroll: Double = 0.0,
             var methodTunai: Double = 0.0,
             var methodTransfer: Double = 0.0,
             var methodEWallet: Double = 0.0,
@@ -1911,7 +1940,11 @@ class ReportPublisher(
             repairs: List<RepairRecord>,
             spareParts: List<SparePart>,
             nowMillis: Long = System.currentTimeMillis(),
-            timeZone: TimeZone = TimeZone.getDefault()
+            timeZone: TimeZone = TimeZone.getDefault(),
+            weeklyPayrolls: List<WeeklyPayrollRecord> = emptyList(),
+            technicians: List<Technician> = emptyList(),
+            users: List<User> = emptyList(),
+            cashDrawerMovements: List<CashDrawerMovement> = emptyList()
         ): String {
             val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
                 this.timeZone = timeZone
@@ -1964,6 +1997,37 @@ class ReportPublisher(
                 }
             }
 
+            val ownerSlipWeekCodes = HashSet<String>()
+            for (slip in weeklyPayrolls) {
+                val userByEmail = slip.userEmail.trim().takeIf { it.isNotBlank() }?.let { email ->
+                    users.firstOrNull { it.username.trim().equals(email, ignoreCase = true) }
+                }
+                val mode = if (userByEmail != null) {
+                    EmployeePayrollCalculator.payrollModeForRole(userByEmail.role)
+                } else {
+                    val tech = technicians.firstOrNull { it.id == slip.technicianId }
+                    if (tech != null) EmployeePayrollCalculator.payrollModeFor(tech, users) else PayrollMode.FULL
+                }
+                val payrollTs = slip.paidAt?.takeIf { it > 0L }
+                    ?: slip.closedAt.takeIf { it > 0L }
+                    ?: slip.weekEndMillis
+                val bucket = bucketFor(payrollTs) ?: continue
+                if (mode == PayrollMode.OWNER) {
+                    bucket.ownerPayroll += slip.totalPay
+                    if (slip.weekCode.isNotBlank()) ownerSlipWeekCodes.add(slip.weekCode)
+                } else {
+                    bucket.employeePayroll += slip.totalPay
+                }
+            }
+
+            for (move in cashDrawerMovements) {
+                if (!move.type.equals("OUT", ignoreCase = true)) continue
+                if (!move.category.equals("Gaji Owner", ignoreCase = true)) continue
+                val weekCode = EmployeePayrollCalculator.getWorkWeekBounds(move.createdAt, timeZone).weekCode
+                if (weekCode in ownerSlipWeekCodes) continue
+                bucketFor(move.createdAt)?.let { it.ownerPayroll += move.amount }
+            }
+
             val sortedDays = dayMap.entries.toList().takeLast(MAX_DAYS)
             val daysArray = JSONArray()
             for ((dateStr, acc) in sortedDays) {
@@ -1988,6 +2052,8 @@ class ReportPublisher(
                         put("repairsDone", acc.repairsDone)
                         put("repairsCanceled", acc.repairsCanceled)
                         put("expense", 0.0)
+                        put("employeePayroll", acc.employeePayroll)
+                        put("ownerPayroll", acc.ownerPayroll)
                     }
                 )
             }

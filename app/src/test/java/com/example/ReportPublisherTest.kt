@@ -2,11 +2,16 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.CashDrawerMovement
 import com.example.data.PaymentStatus
 import com.example.data.RepairRecord
 import com.example.data.SparePart
+import com.example.data.Technician
 import com.example.data.Transaction
+import com.example.data.User
+import com.example.data.WeeklyPayrollRecord
 import com.example.data.tracking.ReportPublisher
+import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.model.RepairStatus
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -371,5 +376,153 @@ class ReportPublisherTest {
         assert(html.contains("Stok &amp; Piutang"))
         assert(html.contains("Belum dicatat"))
         assert(html.contains("Terakhir diterbitkan"))
+        assert(html.contains("Gaji karyawan periode ini"))
+        assert(html.contains("Gaji owner periode ini"))
+        assert(html.contains("Laba setelah gaji owner (Laba Bersih - Gaji Owner)"))
+    }
+
+    @Test
+    fun buildAggregatedPayloadJson_separatesEmployeeAndOwnerPayrollWithoutPiiOrDoubleCounting() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        val nowCal = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 16, 14, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val nowMillis = nowCal.timeInMillis
+        val weekBounds = EmployeePayrollCalculator.getWorkWeekBounds(nowMillis, tz)
+
+        val users = listOf(
+            User(id = 1, name = "Pemilik Rahasia", username = "owner@rahasia.id", role = "Admin", pin = "1111"),
+            User(id = 2, name = "Kasir Rahasia", username = "kasir@rahasia.id", role = "Kasir", pin = "2222"),
+            User(id = 3, name = "Teknisi Rahasia", username = "tech@rahasia.id", role = "Teknisi", pin = "3333")
+        )
+        val technicians = listOf(
+            Technician(id = 10, name = "Pemilik Rahasia", userEmail = "owner@rahasia.id", dailyRate = 100_000.0),
+            Technician(id = 11, name = "Kasir Rahasia", userEmail = "kasir@rahasia.id", dailyRate = 100_000.0),
+            Technician(id = 12, name = "Teknisi Rahasia", userEmail = "tech@rahasia.id", dailyRate = 100_000.0)
+        )
+        val slips = listOf(
+            WeeklyPayrollRecord(
+                payrollCode = "PAY_1",
+                weekCode = weekBounds.weekCode,
+                weekStartMillis = weekBounds.weekStartMillis,
+                weekEndMillis = weekBounds.weekEndMillis,
+                technicianId = 10,
+                technicianName = "Pemilik Rahasia",
+                userEmail = "owner@rahasia.id",
+                snapshotDailyRate = 100_000.0,
+                snapshotPointValue = 2_000.0,
+                snapshotTargetPoints = 50,
+                snapshotTargetBonus = 50_000.0,
+                presentDays = 0,
+                lateDays = 0,
+                paidLeaveDays = 0,
+                unpaidLeaveDays = 0,
+                absentDays = 0,
+                totalPoints = 0,
+                completedServicesCount = 0,
+                baseSalary = 600_000.0,
+                pointBonus = 0.0,
+                targetBonus = 0.0,
+                kasbonDeduction = 0.0,
+                totalPay = 600_000.0,
+                status = EmployeePayrollCalculator.PAYROLL_STATUS_PAID,
+                closedAt = nowMillis,
+                paidAt = nowMillis
+            ),
+            WeeklyPayrollRecord(
+                payrollCode = "PAY_2",
+                weekCode = weekBounds.weekCode,
+                weekStartMillis = weekBounds.weekStartMillis,
+                weekEndMillis = weekBounds.weekEndMillis,
+                technicianId = 11,
+                technicianName = "Kasir Rahasia",
+                userEmail = "kasir@rahasia.id",
+                snapshotDailyRate = 100_000.0,
+                snapshotPointValue = 2_000.0,
+                snapshotTargetPoints = 50,
+                snapshotTargetBonus = 50_000.0,
+                presentDays = 5,
+                lateDays = 0,
+                paidLeaveDays = 0,
+                unpaidLeaveDays = 0,
+                absentDays = 1,
+                totalPoints = 0,
+                completedServicesCount = 0,
+                baseSalary = 500_000.0,
+                pointBonus = 0.0,
+                targetBonus = 0.0,
+                kasbonDeduction = 30_000.0,
+                totalPay = 470_000.0,
+                status = EmployeePayrollCalculator.PAYROLL_STATUS_PAID,
+                closedAt = nowMillis,
+                paidAt = nowMillis
+            ),
+            WeeklyPayrollRecord(
+                payrollCode = "PAY_3",
+                weekCode = weekBounds.weekCode,
+                weekStartMillis = weekBounds.weekStartMillis,
+                weekEndMillis = weekBounds.weekEndMillis,
+                technicianId = 12,
+                technicianName = "Teknisi Rahasia",
+                userEmail = "tech@rahasia.id",
+                snapshotDailyRate = 100_000.0,
+                snapshotPointValue = 2_000.0,
+                snapshotTargetPoints = 50,
+                snapshotTargetBonus = 50_000.0,
+                presentDays = 5,
+                lateDays = 0,
+                paidLeaveDays = 0,
+                unpaidLeaveDays = 0,
+                absentDays = 1,
+                totalPoints = 55,
+                completedServicesCount = 3,
+                baseSalary = 500_000.0,
+                pointBonus = 110_000.0,
+                targetBonus = 50_000.0,
+                kasbonDeduction = 30_000.0,
+                totalPay = 630_000.0,
+                status = EmployeePayrollCalculator.PAYROLL_STATUS_PAID,
+                closedAt = nowMillis,
+                paidAt = nowMillis
+            )
+        )
+        // Same-week CashDrawerMovement "Gaji Owner" must NOT double count with the owner slip above
+        val drawerMoves = listOf(
+            CashDrawerMovement(
+                id = 1,
+                sessionCode = "SHIFT-1",
+                type = "OUT",
+                amount = 600_000.0,
+                category = "Gaji Owner",
+                createdBy = "Admin",
+                createdAt = nowMillis
+            )
+        )
+
+        val json = ReportPublisher.buildAggregatedPayloadJson(
+            storeName = "FixPlus Test",
+            transactions = emptyList(),
+            repairs = emptyList(),
+            spareParts = emptyList(),
+            nowMillis = nowMillis,
+            timeZone = tz,
+            weeklyPayrolls = slips,
+            technicians = technicians,
+            users = users,
+            cashDrawerMovements = drawerMoves
+        )
+
+        assertFalse(json.contains("Pemilik Rahasia"))
+        assertFalse(json.contains("Kasir Rahasia"))
+        assertFalse(json.contains("Teknisi Rahasia"))
+        assertFalse(json.contains("owner@rahasia.id"))
+
+        val days = JSONObject(json).getJSONArray("days")
+        assertEquals(1, days.length())
+        val day = days.getJSONObject(0)
+        assertEquals(1_100_000.0, day.getDouble("employeePayroll"), 0.01)
+        assertEquals(600_000.0, day.getDouble("ownerPayroll"), 0.01)
+        assertEquals(0.0, day.getDouble("expense"), 0.01)
     }
 }

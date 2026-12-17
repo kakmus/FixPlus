@@ -45,9 +45,11 @@ import com.example.data.EmployeeRequest
 import com.example.data.PayrollConfig
 import com.example.data.RepairRecord
 import com.example.data.Technician
+import com.example.data.User
 import com.example.data.WeeklyPayrollRecord
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.PayrollCalculationInput
+import com.example.domain.PayrollMode
 import com.example.domain.model.RepairStatus
 import com.example.ui.theme.RadiusLarge
 import com.example.ui.theme.RadiusMedium
@@ -78,6 +80,25 @@ internal fun formatDateKeyDisplay(dateKey: String): String {
     }
 }
 
+private fun resolveModeForSlip(
+    slip: WeeklyPayrollRecord,
+    technicians: List<Technician>,
+    users: List<User>
+): PayrollMode {
+    val matchedTech = technicians.firstOrNull {
+        it.id == slip.technicianId ||
+            (slip.userEmail.isNotBlank() && it.userEmail.equals(slip.userEmail, ignoreCase = true))
+    }
+    if (matchedTech != null) {
+        return EmployeePayrollCalculator.payrollModeFor(matchedTech, users)
+    }
+    if (slip.userEmail.isNotBlank()) {
+        val matchedUser = users.firstOrNull { it.username.trim().equals(slip.userEmail.trim(), ignoreCase = true) }
+        if (matchedUser != null) return EmployeePayrollCalculator.payrollModeForRole(matchedUser.role)
+    }
+    return PayrollMode.FULL
+}
+
 @Composable
 fun EmployeePayrollDashboardSummaryCard(
     technicians: List<Technician>,
@@ -88,10 +109,18 @@ fun EmployeePayrollDashboardSummaryCard(
     payrollConfig: PayrollConfig,
     formatCurrency: (Double) -> String,
     onOpenKaryawanTab: () -> Unit,
-    onOpenRecapSubTab: () -> Unit
+    onOpenRecapSubTab: () -> Unit,
+    users: List<User> = emptyList()
 ) {
     val todayKey = remember { EmployeePayrollCalculator.dateKeyForMillis(System.currentTimeMillis()) }
     val currentWeek = remember { EmployeePayrollCalculator.getWorkWeekBounds(System.currentTimeMillis()) }
+
+    val employeeTechs = remember(technicians, users) {
+        technicians.filter { EmployeePayrollCalculator.payrollModeFor(it, users) != PayrollMode.OWNER }
+    }
+    val ownerTechs = remember(technicians, users) {
+        technicians.filter { EmployeePayrollCalculator.payrollModeFor(it, users) == PayrollMode.OWNER }
+    }
 
     val todayAtts = remember(attendances, todayKey) {
         attendances.filter { it.dateKey == todayKey }
@@ -112,13 +141,24 @@ fun EmployeePayrollDashboardSummaryCard(
     val weekPayrolls = remember(weeklyPayrolls, currentWeek.weekCode) {
         weeklyPayrolls.filter { it.weekCode == currentWeek.weekCode }
     }
-    val paidWeekTotal = weekPayrolls.filter { it.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID }.sumOf { it.totalPay }
-    val closedWeekTotal = weekPayrolls.sumOf { it.totalPay }
-    val estimatedWeekTotal = remember(technicians, attendances, requests, repairs, payrollConfig, currentWeek, weekPayrolls) {
+    val employeeWeekPayrolls = remember(weekPayrolls, technicians, users) {
+        weekPayrolls.filter { resolveModeForSlip(it, technicians, users) != PayrollMode.OWNER }
+    }
+    val ownerWeekPayrolls = remember(weekPayrolls, technicians, users) {
+        weekPayrolls.filter { resolveModeForSlip(it, technicians, users) == PayrollMode.OWNER }
+    }
+    val paidEmployeeWeekTotal = employeeWeekPayrolls
+        .filter { it.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID }
+        .sumOf { it.totalPay }
+    val closedEmployeeWeekTotal = employeeWeekPayrolls.sumOf { it.totalPay }
+    val closedOwnerWeekTotal = ownerWeekPayrolls.sumOf { it.totalPay }
+
+    val estimatedEmployeeWeekTotal = remember(employeeTechs, attendances, requests, repairs, payrollConfig, currentWeek, weekPayrolls, users) {
         if (weekPayrolls.isNotEmpty()) {
-            closedWeekTotal
+            closedEmployeeWeekTotal
         } else {
-            technicians.sumOf { tech ->
+            employeeTechs.sumOf { tech ->
+                val mode = EmployeePayrollCalculator.payrollModeFor(tech, users)
                 val techAtts = attendances.filter { att ->
                     att.dateKey in currentWeek.dateKeys && (
                         att.technicianId == tech.id ||
@@ -134,21 +174,25 @@ fun EmployeePayrollDashboardSummaryCard(
                     weekDateKeys = currentWeek.dateKeys,
                     presentDateKeys = techAtts.map { it.dateKey }.toSet()
                 )
-                val pts = repairs.filter { r ->
-                    val techMatch = r.technicianId == tech.id ||
-                        (r.technicianId == null && r.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
-                    val ts = r.pointsAwardedAt ?: r.completedAt ?: r.updatedAt
-                    techMatch && EmployeePayrollCalculator.isCompletedStatus(r.status) && ts in currentWeek.weekStartMillis..currentWeek.weekEndMillis
-                }.sumOf { r ->
-                    if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                        difficulty = r.difficulty,
-                        pointsReward = r.pointsReward,
-                        isWarrantyClaim = false,
-                        hasTechnician = true,
-                        lowPoints = payrollConfig.pointsLow,
-                        mediumPoints = payrollConfig.pointsMedium,
-                        highPoints = payrollConfig.pointsHigh
-                    ))
+                val pts = if (mode == PayrollMode.FULL) {
+                    repairs.filter { r ->
+                        val techMatch = r.technicianId == tech.id ||
+                            (r.technicianId == null && r.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
+                        val ts = r.pointsAwardedAt ?: r.completedAt ?: r.updatedAt
+                        techMatch && EmployeePayrollCalculator.isCompletedStatus(r.status) && ts in currentWeek.weekStartMillis..currentWeek.weekEndMillis
+                    }.sumOf { r ->
+                        if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
+                            difficulty = r.difficulty,
+                            pointsReward = r.pointsReward,
+                            isWarrantyClaim = false,
+                            hasTechnician = true,
+                            lowPoints = payrollConfig.pointsLow,
+                            mediumPoints = payrollConfig.pointsMedium,
+                            highPoints = payrollConfig.pointsHigh
+                        ))
+                    }
+                } else {
+                    0
                 }
                 val openK = techReqs.filter {
                     it.type == EmployeePayrollCalculator.REQUEST_TYPE_KASBON &&
@@ -165,7 +209,29 @@ fun EmployeePayrollDashboardSummaryCard(
                         targetPoints = payrollConfig.targetPoints,
                         targetBonusAmount = payrollConfig.targetBonusAmount,
                         kasbonRemainingBalance = EmployeePayrollCalculator.totalRemainingKasbon(openK),
-                        configuredWeeklyKasbonDeduction = EmployeePayrollCalculator.totalConfiguredWeeklyDeduction(openK)
+                        configuredWeeklyKasbonDeduction = EmployeePayrollCalculator.totalConfiguredWeeklyDeduction(openK),
+                        mode = mode
+                    )
+                ).totalPay
+            }
+        }
+    }
+
+    val estimatedOwnerWeekTotal = remember(ownerTechs, ownerWeekPayrolls, payrollConfig, weekPayrolls) {
+        if (weekPayrolls.isNotEmpty()) {
+            closedOwnerWeekTotal
+        } else {
+            ownerTechs.sumOf { tech ->
+                EmployeePayrollCalculator.calculateWeeklyPayroll(
+                    PayrollCalculationInput(
+                        dailyRate = tech.dailyRate,
+                        presentDays = 0,
+                        paidLeaveDays = 0,
+                        totalPoints = 0,
+                        pointValue = payrollConfig.pointValue,
+                        targetPoints = payrollConfig.targetPoints,
+                        targetBonusAmount = payrollConfig.targetBonusAmount,
+                        mode = PayrollMode.OWNER
                     )
                 ).totalPay
             }
@@ -224,18 +290,48 @@ fun EmployeePayrollDashboardSummaryCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val attendanceDenominator = if (employeeTechs.isNotEmpty()) employeeTechs.size else technicians.size
                 RecapMetricBox(
                     label = "Hadir Hari Ini",
-                    value = "$todayPresentCount/${technicians.size}",
+                    value = "$todayPresentCount/$attendanceDenominator",
                     sub = if (todayLateCount > 0) "$todayLateCount terlambat" else "Tepat waktu",
                     modifier = Modifier.weight(1f)
                 )
                 RecapMetricBox(
-                    label = if (weekPayrolls.isNotEmpty()) "Gaji Minggu Ini" else "Estimasi Gaji",
-                    value = formatCurrency(estimatedWeekTotal),
-                    sub = if (paidWeekTotal > 0.0) "Dibayar ${formatCurrency(paidWeekTotal)}" else currentWeek.weekCode,
+                    label = if (weekPayrolls.isNotEmpty()) "Gaji Karyawan" else "Est. Gaji Karyawan",
+                    value = formatCurrency(estimatedEmployeeWeekTotal),
+                    sub = if (paidEmployeeWeekTotal > 0.0) "Dibayar ${formatCurrency(paidEmployeeWeekTotal)}" else currentWeek.weekCode,
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            if (ownerTechs.isNotEmpty() || ownerWeekPayrolls.isNotEmpty()) {
+                Surface(
+                    shape = RadiusSmall,
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Gaji Owner (Terpisah)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            text = formatCurrency(estimatedOwnerWeekTotal),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
             }
 
             if (openKasbonTotal > 0.0) {
@@ -291,7 +387,8 @@ fun AdminEmployeeRecapSection(
     periodStartMillis: Long? = null,
     periodEndMillis: Long? = null,
     periodTitle: String = "Minggu Ini (Senin–Sabtu)",
-    onOpenKaryawanTab: (() -> Unit)? = null
+    onOpenKaryawanTab: (() -> Unit)? = null,
+    users: List<User> = emptyList()
 ) {
     val activeWeek = remember { EmployeePayrollCalculator.getWorkWeekBounds(System.currentTimeMillis()) }
     val startMs = periodStartMillis ?: activeWeek.weekStartMillis
@@ -308,6 +405,19 @@ fun AdminEmployeeRecapSection(
             }
         }
     }
+    val employeePayrolls = remember(filteredPayrolls, technicians, users) {
+        filteredPayrolls.filter { resolveModeForSlip(it, technicians, users) != PayrollMode.OWNER }
+    }
+    val ownerPayrolls = remember(filteredPayrolls, technicians, users) {
+        filteredPayrolls.filter { resolveModeForSlip(it, technicians, users) == PayrollMode.OWNER }
+    }
+    val employeeTechs = remember(technicians, users) {
+        technicians.filter { EmployeePayrollCalculator.payrollModeFor(it, users) != PayrollMode.OWNER }
+    }
+    val ownerTechs = remember(technicians, users) {
+        technicians.filter { EmployeePayrollCalculator.payrollModeFor(it, users) == PayrollMode.OWNER }
+    }
+
     val filteredAttendances = remember(attendances, startMs, endMs) {
         attendances.filter { it.checkInAt in startMs..endMs }
     }
@@ -315,6 +425,11 @@ fun AdminEmployeeRecapSection(
         repairs.filter {
             EmployeePayrollCalculator.isCompletedStatus(it.status) &&
                 (it.pointsAwardedAt ?: it.completedAt ?: it.updatedAt) in startMs..endMs
+        }
+    }
+    val fullModeCompletedRepairs = remember(filteredRepairs, technicians, users) {
+        filteredRepairs.filter {
+            EmployeePayrollCalculator.resolveFullModeWorkerForRepair(it, technicians, users) != null
         }
     }
     val pendingRequests = remember(requests) {
@@ -328,8 +443,8 @@ fun AdminEmployeeRecapSection(
         }.sumOf { it.remainingAmount }
     }
 
-    val totalPointsPeriod = remember(filteredRepairs, payrollConfig) {
-        filteredRepairs.sumOf { r ->
+    val totalPointsPeriod = remember(fullModeCompletedRepairs, payrollConfig) {
+        fullModeCompletedRepairs.sumOf { r ->
             if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
                 difficulty = r.difficulty,
                 pointsReward = r.pointsReward,
@@ -341,11 +456,81 @@ fun AdminEmployeeRecapSection(
             ))
         }
     }
-    val totalPayrollSnapshot = remember(filteredPayrolls) { filteredPayrolls.sumOf { it.totalPay } }
-    val totalPaidSnapshot = remember(filteredPayrolls) {
-        filteredPayrolls.filter { it.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID }.sumOf { it.totalPay }
+
+    val liveEmployeeEstimates = remember(
+        employeeTechs, attendances, requests, repairs, payrollConfig, activeWeek, periodStartMillis, users
+    ) {
+        if (periodStartMillis != null) emptyMap() else employeeTechs.associate { tech ->
+            val mode = EmployeePayrollCalculator.payrollModeFor(tech, users)
+            val techAtts = attendances.filter { att ->
+                att.dateKey in activeWeek.dateKeys && (
+                    att.technicianId == tech.id ||
+                        (tech.userEmail.isNotBlank() && att.userEmail.equals(tech.userEmail, ignoreCase = true))
+                    )
+            }.distinctBy { it.dateKey }
+            val techReqs = requests.filter {
+                it.technicianId == tech.id ||
+                    (tech.userEmail.isNotBlank() && it.userEmail.equals(tech.userEmail, ignoreCase = true))
+            }
+            val (paidLeave, _) = EmployeePayrollCalculator.countLeaveDaysInWeek(
+                requests = techReqs,
+                weekDateKeys = activeWeek.dateKeys,
+                presentDateKeys = techAtts.map { it.dateKey }.toSet()
+            )
+            val pts = if (mode == PayrollMode.FULL) {
+                repairs.filter { r ->
+                    val techMatch = r.technicianId == tech.id ||
+                        (r.technicianId == null && r.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
+                    val ts = r.pointsAwardedAt ?: r.completedAt ?: r.updatedAt
+                    techMatch && EmployeePayrollCalculator.isCompletedStatus(r.status) && ts in activeWeek.weekStartMillis..activeWeek.weekEndMillis
+                }.sumOf { r ->
+                    if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
+                        difficulty = r.difficulty,
+                        pointsReward = r.pointsReward,
+                        isWarrantyClaim = false,
+                        hasTechnician = true,
+                        lowPoints = payrollConfig.pointsLow,
+                        mediumPoints = payrollConfig.pointsMedium,
+                        highPoints = payrollConfig.pointsHigh
+                    ))
+                }
+            } else {
+                0
+            }
+            val openK = techReqs.filter {
+                it.type == EmployeePayrollCalculator.REQUEST_TYPE_KASBON &&
+                    it.status == EmployeePayrollCalculator.REQUEST_STATUS_APPROVED &&
+                    it.remainingAmount > 0.0
+            }
+            val calc = EmployeePayrollCalculator.calculateWeeklyPayroll(
+                PayrollCalculationInput(
+                    dailyRate = tech.dailyRate,
+                    presentDays = techAtts.size,
+                    paidLeaveDays = paidLeave,
+                    totalPoints = pts,
+                    pointValue = payrollConfig.pointValue,
+                    targetPoints = payrollConfig.targetPoints,
+                    targetBonusAmount = payrollConfig.targetBonusAmount,
+                    kasbonRemainingBalance = EmployeePayrollCalculator.totalRemainingKasbon(openK),
+                    configuredWeeklyKasbonDeduction = EmployeePayrollCalculator.totalConfiguredWeeklyDeduction(openK),
+                    mode = mode
+                )
+            )
+            tech.id to calc.totalPay
+        }
     }
-    val totalKasbonCut = remember(filteredPayrolls) { filteredPayrolls.sumOf { it.kasbonDeduction } }
+
+    val totalEmployeePayrollSnapshot = remember(employeePayrolls) { employeePayrolls.sumOf { it.totalPay } }
+    val totalEmployeePaidSnapshot = remember(employeePayrolls) {
+        employeePayrolls.filter { it.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID }.sumOf { it.totalPay }
+    }
+    val totalEmployeeLiveEst = remember(liveEmployeeEstimates) { liveEmployeeEstimates.values.sum() }
+    val displayEmployeeSubtotal = if (employeePayrolls.isNotEmpty()) totalEmployeePayrollSnapshot else totalEmployeeLiveEst
+    val totalOwnerSnapshot = remember(ownerPayrolls, ownerTechs) {
+        if (ownerPayrolls.isNotEmpty()) ownerPayrolls.sumOf { it.totalPay }
+        else ownerTechs.sumOf { it.dailyRate.coerceAtLeast(0.0) * 6.0 }
+    }
+    val totalKasbonCut = remember(employeePayrolls) { employeePayrolls.sumOf { it.kasbonDeduction } }
 
     Card(
         shape = RadiusLarge,
@@ -399,16 +584,16 @@ fun AdminEmployeeRecapSection(
                 RecapMetricBox(
                     label = "Poin Servis",
                     value = "$totalPointsPeriod pt",
-                    sub = "${filteredRepairs.size} servis selesai",
+                    sub = "${fullModeCompletedRepairs.size} servis selesai",
                     modifier = Modifier.weight(1f)
                 )
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RecapMetricBox(
-                    label = "Slip Gaji Ditutup",
-                    value = formatCurrency(totalPayrollSnapshot),
-                    sub = "Dibayar: ${formatCurrency(totalPaidSnapshot)}",
+                    label = if (employeePayrolls.isNotEmpty()) "Gaji Karyawan" else "Est. Gaji Karyawan",
+                    value = formatCurrency(displayEmployeeSubtotal),
+                    sub = "Dibayar: ${formatCurrency(totalEmployeePaidSnapshot)}",
                     modifier = Modifier.weight(1f)
                 )
                 RecapMetricBox(
@@ -437,37 +622,56 @@ fun AdminEmployeeRecapSection(
                 }
             }
 
-            if (technicians.isNotEmpty()) {
+            if (employeeTechs.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text(
-                    text = "Ringkasan Per Karyawan",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                technicians.forEach { tech ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Gaji Karyawan",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Subtotal: ${formatCurrency(displayEmployeeSubtotal)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                employeeTechs.forEach { tech ->
+                    val mode = EmployeePayrollCalculator.payrollModeFor(tech, users)
                     val attCount = filteredAttendances.count {
                         it.technicianId == tech.id ||
                             (tech.userEmail.isNotBlank() && it.userEmail.equals(tech.userEmail, ignoreCase = true))
                     }
-                    val techPts = filteredRepairs.filter {
-                        it.technicianId == tech.id ||
-                            (it.technicianId == null && it.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
-                    }.sumOf { r ->
-                        if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                            difficulty = r.difficulty,
-                            pointsReward = r.pointsReward,
-                            isWarrantyClaim = false,
-                            hasTechnician = true,
-                            lowPoints = payrollConfig.pointsLow,
-                            mediumPoints = payrollConfig.pointsMedium,
-                            highPoints = payrollConfig.pointsHigh
-                        ))
+                    val techPts = if (mode == PayrollMode.FULL) {
+                        filteredRepairs.filter {
+                            it.technicianId == tech.id ||
+                                (it.technicianId == null && it.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
+                        }.sumOf { r ->
+                            if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
+                                difficulty = r.difficulty,
+                                pointsReward = r.pointsReward,
+                                isWarrantyClaim = false,
+                                hasTechnician = true,
+                                lowPoints = payrollConfig.pointsLow,
+                                mediumPoints = payrollConfig.pointsMedium,
+                                highPoints = payrollConfig.pointsHigh
+                            ))
+                        }
+                    } else {
+                        0
                     }
-                    val techSlipTotal = filteredPayrolls.filter {
+                    val techSlips = employeePayrolls.filter {
                         it.technicianId == tech.id ||
                             (tech.userEmail.isNotBlank() && it.userEmail.equals(tech.userEmail, ignoreCase = true))
-                    }.sumOf { it.totalPay }
+                    }
+                    val techSlipTotal = techSlips.sumOf { it.totalPay }
+                    val liveEst = liveEmployeeEstimates[tech.id]
 
                     Row(
                         modifier = Modifier
@@ -485,7 +689,11 @@ fun AdminEmployeeRecapSection(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "$attCount hari hadir • $techPts poin • Tarif ${formatCurrency(tech.dailyRate)}/hr",
+                                text = if (mode == PayrollMode.BASE_ONLY) {
+                                    "$attCount hari hadir • Pokok saja • Tarif ${formatCurrency(tech.dailyRate)}/hr"
+                                } else {
+                                    "$attCount hari hadir • $techPts poin • Tarif ${formatCurrency(tech.dailyRate)}/hr"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -493,10 +701,79 @@ fun AdminEmployeeRecapSection(
                             )
                         }
                         Text(
-                            text = if (techSlipTotal > 0.0) formatCurrency(techSlipTotal) else "-",
+                            text = when {
+                                techSlips.isNotEmpty() -> formatCurrency(techSlipTotal)
+                                liveEst != null -> "Est. ${formatCurrency(liveEst)}"
+                                else -> "-"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            if (ownerTechs.isNotEmpty() || ownerPayrolls.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Gaji Owner",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Text(
+                        text = formatCurrency(totalOwnerSnapshot),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                ownerTechs.forEach { tech ->
+                    val ownerSlips = ownerPayrolls.filter {
+                        it.technicianId == tech.id ||
+                            (tech.userEmail.isNotBlank() && it.userEmail.equals(tech.userEmail, ignoreCase = true))
+                    }
+                    val ownerAmount = if (ownerSlips.isNotEmpty()) {
+                        ownerSlips.sumOf { it.totalPay }
+                    } else {
+                        tech.dailyRate.coerceAtLeast(0.0) * 6.0
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = tech.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Pemilik (gaji tetap) • ${formatCurrency(tech.dailyRate)}/hr × 6 hari",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = formatCurrency(ownerAmount),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary,
                             maxLines = 1,
                             softWrap = false
                         )

@@ -20,6 +20,8 @@ data class WorkWeekBounds(
     val dateKeys: List<String>
 )
 
+enum class PayrollMode { OWNER, BASE_ONLY, FULL }
+
 data class PayrollCalculationInput(
     val dailyRate: Double,
     val presentDays: Int,
@@ -29,7 +31,8 @@ data class PayrollCalculationInput(
     val targetPoints: Int,
     val targetBonusAmount: Double,
     val kasbonRemainingBalance: Double = 0.0,
-    val configuredWeeklyKasbonDeduction: Double = 0.0
+    val configuredWeeklyKasbonDeduction: Double = 0.0,
+    val mode: PayrollMode = PayrollMode.FULL
 )
 
 data class PayrollCalculationResult(
@@ -83,6 +86,158 @@ object EmployeePayrollCalculator {
     fun isPresentStatus(status: String): Boolean =
         status.equals(STATUS_ATTENDANCE_PRESENT, ignoreCase = true) ||
             status.equals(STATUS_ATTENDANCE_LATE, ignoreCase = true)
+
+    fun payrollModeForRole(role: String?): PayrollMode {
+        return when (role?.trim()?.lowercase(Locale.ROOT)) {
+            "admin" -> PayrollMode.OWNER
+            "kasir" -> PayrollMode.BASE_ONLY
+            "teknisi" -> PayrollMode.FULL
+            else -> PayrollMode.FULL
+        }
+    }
+
+    fun payrollModeFor(tech: com.example.data.Technician, users: List<com.example.data.User>): PayrollMode {
+        val email = tech.userEmail.trim()
+        if (email.isBlank()) return PayrollMode.FULL
+        val matched = users.firstOrNull { it.username.trim().equals(email, ignoreCase = true) }
+            ?: return PayrollMode.FULL
+        return payrollModeForRole(matched.role)
+    }
+
+    fun matchedUserForTechnician(
+        tech: com.example.data.Technician,
+        users: List<com.example.data.User>
+    ): com.example.data.User? {
+        val email = tech.userEmail.trim()
+        if (email.isNotBlank()) {
+            users.firstOrNull { it.username.trim().equals(email, ignoreCase = true) }?.let { return it }
+        }
+        val cleanName = tech.name.trim()
+        if (cleanName.isNotBlank() && email.isBlank()) {
+            users.firstOrNull { it.name.trim().equals(cleanName, ignoreCase = true) }?.let { return it }
+        }
+        return null
+    }
+
+    fun isFullModeTechnician(
+        tech: com.example.data.Technician,
+        users: List<com.example.data.User>
+    ): Boolean {
+        val matched = matchedUserForTechnician(tech, users) ?: return true
+        return payrollModeForRole(matched.role) == PayrollMode.FULL
+    }
+
+    /**
+     * Daftar pekerja yang boleh dipilih di "Dikerjakan oleh":
+     * - Teknisi dengan mode FULL (role Teknisi atau tanpa akun)
+     * - Akun Admin (pemilik) yang aktif
+     * Tidak menampilkan Kasir (BASE_ONLY) maupun akun nonaktif.
+     */
+    fun eligibleRepairWorkers(
+        technicians: List<com.example.data.Technician>,
+        users: List<com.example.data.User>
+    ): List<Pair<Int?, String>> {
+        val seen = linkedMapOf<String, Pair<Int?, String>>()
+        technicians.forEach { tech ->
+            val cleanName = tech.name.trim()
+            if (cleanName.isNotEmpty()) {
+                val matchedUser = matchedUserForTechnician(tech, users)
+                val mode = if (matchedUser != null) payrollModeForRole(matchedUser.role) else PayrollMode.FULL
+                val userIsActive = matchedUser?.isActive ?: true
+                if (userIsActive && (mode == PayrollMode.FULL || mode == PayrollMode.OWNER)) {
+                    seen.putIfAbsent(cleanName.lowercase(Locale.ROOT), tech.id to cleanName)
+                }
+            }
+        }
+        users.filter { it.isActive }.forEach { user ->
+            val mode = payrollModeForRole(user.role)
+            if (mode == PayrollMode.FULL || mode == PayrollMode.OWNER) {
+                val cleanName = user.name.trim()
+                if (cleanName.isNotEmpty()) {
+                    val linkedTech = technicians.firstOrNull { t ->
+                        (t.userEmail.isNotBlank() && t.userEmail.trim().equals(user.username.trim(), ignoreCase = true)) ||
+                            t.name.trim().equals(cleanName, ignoreCase = true)
+                    }
+                    seen.putIfAbsent(cleanName.lowercase(Locale.ROOT), linkedTech?.id to cleanName)
+                }
+            }
+        }
+        return seen.values.toList()
+    }
+
+    data class FullModeWorkerMatch(
+        val key: String,
+        val displayName: String,
+        val technicianId: Int?
+    )
+
+    /**
+     * Memetakan servis ke pekerja mode FULL untuk keperluan statistik poin & peringkat.
+     * Pemilik (Admin/OWNER), Kasir (BASE_ONLY), serta servis tanpa teknisi mengembalikan null.
+     */
+    fun resolveFullModeWorkerForRepair(
+        repair: RepairRecord,
+        technicians: List<com.example.data.Technician>,
+        users: List<com.example.data.User>
+    ): FullModeWorkerMatch? {
+        val techById = repair.technicianId?.takeIf { it > 0 }?.let { id ->
+            technicians.firstOrNull { it.id == id }
+        }
+        if (techById != null) {
+            if (!isFullModeTechnician(techById, users)) return null
+            val display = techById.name.trim().ifBlank { repair.technicianName?.trim().orEmpty() }
+            if (display.isBlank()) return null
+            return FullModeWorkerMatch(
+                key = "id_${techById.id}",
+                displayName = display,
+                technicianId = techById.id
+            )
+        }
+
+        val cleanName = repair.technicianName?.trim().orEmpty()
+        if (cleanName.isBlank()) return null
+
+        val techByName = technicians.firstOrNull { it.name.trim().equals(cleanName, ignoreCase = true) }
+        if (techByName != null) {
+            if (!isFullModeTechnician(techByName, users)) return null
+            return FullModeWorkerMatch(
+                key = "id_${techByName.id}",
+                displayName = techByName.name.trim(),
+                technicianId = techByName.id
+            )
+        }
+
+        val userByName = users.firstOrNull { it.name.trim().equals(cleanName, ignoreCase = true) }
+        if (userByName != null && payrollModeForRole(userByName.role) != PayrollMode.FULL) {
+            return null
+        }
+
+        return FullModeWorkerMatch(
+            key = "name_${cleanName.lowercase(Locale.ROOT)}",
+            displayName = cleanName,
+            technicianId = null
+        )
+    }
+
+    fun findBestFullModeTechnicianName(
+        repairs: List<RepairRecord>,
+        technicians: List<com.example.data.Technician>,
+        users: List<com.example.data.User>
+    ): String? {
+        data class Tally(val displayName: String, val count: Int)
+        val counts = linkedMapOf<String, Tally>()
+        repairs
+            .filter { isCompletedStatus(it.status) }
+            .forEach { repair ->
+                val match = resolveFullModeWorkerForRepair(repair, technicians, users) ?: return@forEach
+                val prev = counts[match.key]
+                counts[match.key] = Tally(
+                    displayName = prev?.displayName ?: match.displayName,
+                    count = (prev?.count ?: 0) + 1
+                )
+            }
+        return counts.values.maxByOrNull { it.count }?.displayName
+    }
 
     fun sanitizeRepairForTechnician(repair: RepairRecord): RepairRecord {
         val scrubbedParts = try {
@@ -371,12 +526,26 @@ object EmployeePayrollCalculator {
      */
     fun calculateWeeklyPayroll(input: PayrollCalculationInput): PayrollCalculationResult {
         val safeRate = input.dailyRate.coerceAtLeast(0.0)
+        val safeKasbonRemaining = input.kasbonRemainingBalance.coerceAtLeast(0.0)
+
+        if (input.mode == PayrollMode.OWNER) {
+            val baseSalary = safeRate * 6.0
+            return PayrollCalculationResult(
+                baseSalary = baseSalary,
+                pointBonus = 0.0,
+                targetBonus = 0.0,
+                grossPay = baseSalary,
+                kasbonDeduction = 0.0,
+                totalPay = baseSalary,
+                remainingKasbonAfter = safeKasbonRemaining
+            )
+        }
+
         val safePresent = input.presentDays.coerceAtLeast(0)
         val safePaidLeave = input.paidLeaveDays.coerceAtLeast(0)
-        val safePoints = input.totalPoints.coerceAtLeast(0)
+        val safePoints = if (input.mode == PayrollMode.BASE_ONLY) 0 else input.totalPoints.coerceAtLeast(0)
         val safePointValue = input.pointValue.coerceAtLeast(0.0)
         val safeTargetBonus = input.targetBonusAmount.coerceAtLeast(0.0)
-        val safeKasbonRemaining = input.kasbonRemainingBalance.coerceAtLeast(0.0)
         val safeWeeklyLimit = input.configuredWeeklyKasbonDeduction.coerceAtLeast(0.0)
 
         val baseSalary = (safePresent + safePaidLeave) * safeRate

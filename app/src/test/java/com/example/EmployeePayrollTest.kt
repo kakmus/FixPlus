@@ -9,9 +9,12 @@ import com.example.data.EmployeeAttendance
 import com.example.data.EmployeeRequest
 import com.example.data.PayrollConfig
 import com.example.data.RepairRecord
+import com.example.data.Technician
+import com.example.data.User
 import com.example.data.WeeklyPayrollRecord
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.PayrollCalculationInput
+import com.example.domain.PayrollMode
 import com.example.domain.model.RepairStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -492,5 +495,93 @@ class EmployeePayrollTest {
             migratedDb.close()
             if (dbFile.exists()) dbFile.delete()
         }
+    }
+
+    // ====================================================================
+    // 4. ATURAN GAJI BERDASARKAN ROLE (OWNER / BASE_ONLY / FULL)
+    // ====================================================================
+
+    @Test
+    fun `kasir BASE_ONLY ignores points and bonus while keeping base salary and kasbon`() {
+        val result = EmployeePayrollCalculator.calculateWeeklyPayroll(
+            PayrollCalculationInput(
+                dailyRate = 100_000.0,
+                presentDays = 5,
+                paidLeaveDays = 0,
+                totalPoints = 55,
+                pointValue = 2_000.0,
+                targetPoints = 50,
+                targetBonusAmount = 50_000.0,
+                kasbonRemainingBalance = 30_000.0,
+                configuredWeeklyKasbonDeduction = 30_000.0,
+                mode = PayrollMode.BASE_ONLY
+            )
+        )
+        assertEquals(500_000.0, result.baseSalary, 0.01)
+        assertEquals(0.0, result.pointBonus, 0.01)
+        assertEquals(0.0, result.targetBonus, 0.01)
+        assertEquals(30_000.0, result.kasbonDeduction, 0.01)
+        assertEquals(470_000.0, result.totalPay, 0.01)
+    }
+
+    @Test
+    fun `teknisi FULL keeps points and target bonus totaling 630k`() {
+        val result = EmployeePayrollCalculator.calculateWeeklyPayroll(
+            PayrollCalculationInput(
+                dailyRate = 100_000.0,
+                presentDays = 5,
+                paidLeaveDays = 0,
+                totalPoints = 55,
+                pointValue = 2_000.0,
+                targetPoints = 50,
+                targetBonusAmount = 50_000.0,
+                kasbonRemainingBalance = 30_000.0,
+                configuredWeeklyKasbonDeduction = 30_000.0,
+                mode = PayrollMode.FULL
+            )
+        )
+        assertEquals(500_000.0, result.baseSalary, 0.01)
+        assertEquals(110_000.0, result.pointBonus, 0.01)
+        assertEquals(50_000.0, result.targetBonus, 0.01)
+        assertEquals(30_000.0, result.kasbonDeduction, 0.01)
+        assertEquals(630_000.0, result.totalPay, 0.01)
+    }
+
+    @Test
+    fun `admin OWNER pays dailyRate times 6 regardless of attendance points or kasbon`() {
+        val result = EmployeePayrollCalculator.calculateWeeklyPayroll(
+            PayrollCalculationInput(
+                dailyRate = 100_000.0,
+                presentDays = 0,
+                paidLeaveDays = 0,
+                totalPoints = 55,
+                pointValue = 2_000.0,
+                targetPoints = 50,
+                targetBonusAmount = 50_000.0,
+                kasbonRemainingBalance = 30_000.0,
+                configuredWeeklyKasbonDeduction = 30_000.0,
+                mode = PayrollMode.OWNER
+            )
+        )
+        assertEquals(600_000.0, result.baseSalary, 0.01)
+        assertEquals(0.0, result.pointBonus, 0.01)
+        assertEquals(0.0, result.targetBonus, 0.01)
+        assertEquals(0.0, result.kasbonDeduction, 0.01)
+        assertEquals(600_000.0, result.totalPay, 0.01)
+        assertEquals(30_000.0, result.remainingKasbonAfter, 0.01)
+    }
+
+    @Test
+    fun `payrollModeFor maps technician userEmail case-insensitively to User role`() {
+        val users = listOf(
+            User(id = 1, name = "Owner", username = "Owner@Toko.com", role = "Admin", pin = "1234"),
+            User(id = 2, name = "Kasir", username = "kasir@toko.com", role = "Kasir", pin = "1234"),
+            User(id = 3, name = "Teknisi", username = "tech@toko.com", role = "Teknisi", pin = "1234")
+        )
+        assertEquals(PayrollMode.OWNER, EmployeePayrollCalculator.payrollModeFor(Technician(name = "Owner", userEmail = "owner@toko.com"), users))
+        assertEquals(PayrollMode.BASE_ONLY, EmployeePayrollCalculator.payrollModeFor(Technician(name = "Kasir", userEmail = "KASIR@TOKO.COM"), users))
+        assertEquals(PayrollMode.FULL, EmployeePayrollCalculator.payrollModeFor(Technician(name = "Teknisi", userEmail = "tech@toko.com"), users))
+        assertEquals(PayrollMode.FULL, EmployeePayrollCalculator.payrollModeFor(Technician(name = "Tanpa Akun", userEmail = ""), users))
+        assertEquals(PayrollMode.FULL, EmployeePayrollCalculator.payrollModeFor(Technician(name = "Tidak Cocok", userEmail = "other@toko.com"), users))
     }
 }

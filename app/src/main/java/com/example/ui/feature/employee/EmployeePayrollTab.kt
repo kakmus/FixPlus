@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,8 @@ import com.example.data.User
 import com.example.data.WeeklyPayrollRecord
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.PayrollCalculationInput
+import com.example.domain.PayrollCalculationResult
+import com.example.domain.PayrollMode
 import com.example.ui.AppViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.theme.RadiusLarge
@@ -79,12 +82,23 @@ import com.example.ui.theme.RadiusSmall
 import com.example.ui.theme.extendedColors
 import kotlinx.coroutines.launch
 
+private data class PayrollPreviewEntry(
+    val tech: Technician,
+    val mode: PayrollMode,
+    val existingSlip: WeeklyPayrollRecord?,
+    val calc: PayrollCalculationResult,
+    val presentDays: Int,
+    val paidLeaveDays: Int,
+    val totalPoints: Int
+)
+
 @Composable
 fun EmployeePayrollTab(
     viewModel: AppViewModel,
     currentUser: User,
     myTech: Technician?,
     technicians: List<Technician>,
+    users: List<User> = emptyList(),
     attendances: List<EmployeeAttendance>,
     requests: List<EmployeeRequest>,
     repairs: List<RepairRecord>,
@@ -104,9 +118,25 @@ fun EmployeePayrollTab(
     var closeWeekNotes by rememberSaveable { mutableStateOf("") }
     var selectedSlipDetail by remember { mutableStateOf<WeeklyPayrollRecord?>(null) }
     var confirmDeleteSlip by remember { mutableStateOf<WeeklyPayrollRecord?>(null) }
+    var ownerPaidCashPromptSlip by remember { mutableStateOf<WeeklyPayrollRecord?>(null) }
+    val activeCashDrawerSession by viewModel.activeCashDrawerSession.collectAsState()
 
     val weekPayrolls = remember(weeklyPayrolls, weekBounds.weekCode) {
         weeklyPayrolls.filter { it.weekCode == weekBounds.weekCode }
+    }
+
+    val modeForSlip: (WeeklyPayrollRecord) -> PayrollMode = remember(users, technicians) {
+        { slip ->
+            val userByEmail = slip.userEmail.trim().takeIf { it.isNotBlank() }?.let { email ->
+                users.firstOrNull { it.username.trim().equals(email, ignoreCase = true) }
+            }
+            if (userByEmail != null) {
+                viewModel.payrollModeForUser(userByEmail)
+            } else {
+                val tech = technicians.firstOrNull { it.id == slip.technicianId }
+                if (tech != null) viewModel.payrollModeFor(tech, users) else PayrollMode.FULL
+            }
+        }
     }
 
     if (!isAdmin) {
@@ -179,7 +209,18 @@ fun EmployeePayrollTab(
         val openKasbonTotal = remember(openKasbons) {
             EmployeePayrollCalculator.totalRemainingKasbon(openKasbons)
         }
-        val liveCalc = remember(myTech, myPresentKeys, paidLeaveDays, myWeekPoints, payrollConfig, openKasbons) {
+        val myMode = remember(myTech, users, currentUser) {
+            if (myTech != null && myTech.userEmail.isNotBlank() &&
+                users.any { it.username.trim().equals(myTech.userEmail.trim(), ignoreCase = true) }
+            ) {
+                viewModel.payrollModeFor(myTech, users)
+            } else {
+                viewModel.payrollModeForUser(currentUser)
+            }
+        }
+        val isBaseOnly = myMode == PayrollMode.BASE_ONLY
+
+        val liveCalc = remember(myTech, myPresentKeys, paidLeaveDays, myWeekPoints, payrollConfig, openKasbons, myMode) {
             EmployeePayrollCalculator.calculateWeeklyPayroll(
                 PayrollCalculationInput(
                     dailyRate = myTech?.dailyRate ?: 0.0,
@@ -190,7 +231,8 @@ fun EmployeePayrollTab(
                     targetPoints = payrollConfig.targetPoints,
                     targetBonusAmount = payrollConfig.targetBonusAmount,
                     kasbonRemainingBalance = openKasbonTotal,
-                    configuredWeeklyKasbonDeduction = EmployeePayrollCalculator.totalConfiguredWeeklyDeduction(openKasbons)
+                    configuredWeeklyKasbonDeduction = EmployeePayrollCalculator.totalConfiguredWeeklyDeduction(openKasbons),
+                    mode = myMode
                 )
             )
         }
@@ -290,11 +332,19 @@ fun EmployeePayrollTab(
 
                         PayrollBreakdownRow("Hadir + Izin Dibayar", "$displayPresent + $displayPaidLeave hari")
                         PayrollBreakdownRow("Gaji Pokok", viewModel.formatCurrency(displayBase))
-                        PayrollBreakdownRow("Poin Servis ($displayPoints pt)", viewModel.formatCurrency(displayPointBonus))
-                        PayrollBreakdownRow(
-                            "Bonus Target (>= $displayTargetPts pt)",
-                            viewModel.formatCurrency(displayTargetBonus)
-                        )
+                        if (isBaseOnly) {
+                            Text(
+                                text = "Gaji pokok = hari hadir x tarif harian",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            PayrollBreakdownRow("Poin Servis ($displayPoints pt)", viewModel.formatCurrency(displayPointBonus))
+                            PayrollBreakdownRow(
+                                "Bonus Target (>= $displayTargetPts pt)",
+                                viewModel.formatCurrency(displayTargetBonus)
+                            )
+                        }
                         if (displayKasbonCut > 0.0) {
                             PayrollBreakdownRow(
                                 "Potongan Kasbon",
@@ -371,6 +421,7 @@ fun EmployeePayrollTab(
                 items(myAllSlips, key = { it.payrollCode }) { slip ->
                     PayrollSlipCard(
                         slip = slip,
+                        slipMode = modeForSlip(slip),
                         isAdmin = false,
                         formatCurrency = viewModel::formatCurrency,
                         onOpenDetail = { selectedSlipDetail = slip },
@@ -381,11 +432,109 @@ fun EmployeePayrollTab(
             }
         }
     } else {
-        // Admin View: Week Navigator + Close Week Action + All Slips for Selected Week
-        val totalClosed = remember(weekPayrolls) { weekPayrolls.sumOf { it.totalPay } }
-        val totalPaid = remember(weekPayrolls) {
-            weekPayrolls.filter { it.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID }.sumOf { it.totalPay }
+        // Admin View: Week Navigator + Check/Close Week Action + Separated Gaji Karyawan & Gaji Owner
+        val livePreviews = remember(technicians, users, attendances, requests, repairs, payrollConfig, weekBounds, weekPayrolls) {
+            technicians.map { tech ->
+                val mode = viewModel.payrollModeFor(tech, users)
+                val existingSlip = weekPayrolls.firstOrNull {
+                    it.technicianId == tech.id ||
+                        (tech.userEmail.isNotBlank() && it.userEmail.equals(tech.userEmail, ignoreCase = true))
+                }
+                val techAtts = attendances.filter { att ->
+                    att.dateKey in weekBounds.dateKeys && (
+                        att.technicianId == tech.id ||
+                            (tech.userEmail.isNotBlank() && att.userEmail.equals(tech.userEmail, ignoreCase = true))
+                        )
+                }.distinctBy { it.dateKey }
+                val presentKeys = techAtts.map { it.dateKey }.toSet()
+                val techReqs = requests.filter {
+                    it.technicianId == tech.id ||
+                        (tech.userEmail.isNotBlank() && it.userEmail.equals(tech.userEmail, ignoreCase = true))
+                }
+                val (paidLeave, _) = EmployeePayrollCalculator.countLeaveDaysInWeek(techReqs, weekBounds.dateKeys, presentKeys)
+                val pts = if (mode == PayrollMode.FULL) {
+                    repairs.filter { r ->
+                        val techMatch = r.technicianId == tech.id ||
+                            (r.technicianId == null && r.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
+                        val ts = r.pointsAwardedAt ?: r.completedAt ?: r.updatedAt
+                        techMatch && EmployeePayrollCalculator.isCompletedStatus(r.status) && ts in weekBounds.weekStartMillis..weekBounds.weekEndMillis
+                    }.sumOf { r ->
+                        if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
+                            difficulty = r.difficulty,
+                            pointsReward = r.pointsReward,
+                            isWarrantyClaim = false,
+                            hasTechnician = true,
+                            lowPoints = payrollConfig.pointsLow,
+                            mediumPoints = payrollConfig.pointsMedium,
+                            highPoints = payrollConfig.pointsHigh
+                        ))
+                    }
+                } else {
+                    0
+                }
+                val openK = techReqs.filter {
+                    it.type == EmployeePayrollCalculator.REQUEST_TYPE_KASBON &&
+                        it.status == EmployeePayrollCalculator.REQUEST_STATUS_APPROVED &&
+                        it.remainingAmount > 0.0
+                }
+                val res = EmployeePayrollCalculator.calculateWeeklyPayroll(
+                    PayrollCalculationInput(
+                        dailyRate = tech.dailyRate,
+                        presentDays = presentKeys.size,
+                        paidLeaveDays = paidLeave,
+                        totalPoints = pts,
+                        pointValue = payrollConfig.pointValue,
+                        targetPoints = payrollConfig.targetPoints,
+                        targetBonusAmount = payrollConfig.targetBonusAmount,
+                        kasbonRemainingBalance = EmployeePayrollCalculator.totalRemainingKasbon(openK),
+                        configuredWeeklyKasbonDeduction = EmployeePayrollCalculator.totalConfiguredWeeklyDeduction(openK),
+                        mode = mode
+                    )
+                )
+                PayrollPreviewEntry(
+                    tech = tech,
+                    mode = mode,
+                    existingSlip = existingSlip,
+                    calc = res,
+                    presentDays = presentKeys.size,
+                    paidLeaveDays = paidLeave,
+                    totalPoints = pts
+                )
+            }
         }
+
+        val employeePreviews = remember(livePreviews) { livePreviews.filter { it.mode != PayrollMode.OWNER } }
+        val ownerPreviews = remember(livePreviews) { livePreviews.filter { it.mode == PayrollMode.OWNER } }
+        val employeePreviewSubtotal = remember(employeePreviews) {
+            employeePreviews.sumOf { entry ->
+                if (entry.existingSlip?.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID) {
+                    entry.existingSlip.totalPay
+                } else {
+                    entry.calc.totalPay
+                }
+            }
+        }
+        val ownerPreviewTotal = remember(ownerPreviews) {
+            ownerPreviews.sumOf { entry ->
+                if (entry.existingSlip?.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID) {
+                    entry.existingSlip.totalPay
+                } else {
+                    entry.calc.totalPay
+                }
+            }
+        }
+
+        val employeeClosedSlips = remember(weekPayrolls, modeForSlip) {
+            weekPayrolls.filter { modeForSlip(it) != PayrollMode.OWNER }.sortedBy { it.technicianName }
+        }
+        val ownerClosedSlips = remember(weekPayrolls, modeForSlip) {
+            weekPayrolls.filter { modeForSlip(it) == PayrollMode.OWNER }.sortedBy { it.technicianName }
+        }
+        val employeeClosedTotal = remember(employeeClosedSlips) { employeeClosedSlips.sumOf { it.totalPay } }
+        val employeePaidTotal = remember(employeeClosedSlips) {
+            employeeClosedSlips.filter { it.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID }.sumOf { it.totalPay }
+        }
+        val ownerClosedTotal = remember(ownerClosedSlips) { ownerClosedSlips.sumOf { it.totalPay } }
 
         LazyColumn(
             modifier = Modifier
@@ -432,9 +581,23 @@ fun EmployeePayrollTab(
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow, RadiusMedium)
                                     .padding(10.dp)
                             ) {
-                                Text("Total Slip Ditutup", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(viewModel.formatCurrency(totalClosed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${weekPayrolls.size} karyawan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = if (weekPayrolls.isNotEmpty()) "Total Gaji Karyawan" else "Est. Gaji Karyawan",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = viewModel.formatCurrency(if (weekPayrolls.isNotEmpty()) employeeClosedTotal else employeePreviewSubtotal),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (weekPayrolls.isNotEmpty()) "${employeeClosedSlips.size} karyawan" else "${employeePreviews.size} karyawan (cek)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                             Column(
                                 modifier = Modifier
@@ -443,12 +606,41 @@ fun EmployeePayrollTab(
                                     .padding(10.dp)
                             ) {
                                 Text("Sudah Dibayar", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(viewModel.formatCurrency(totalPaid), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(viewModel.formatCurrency(employeePaidTotal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${weekPayrolls.count { it.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID }}/${weekPayrolls.size} lunas",
+                                    "${employeeClosedSlips.count { it.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID }}/${employeeClosedSlips.size} lunas",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+
+                        if (ownerClosedSlips.isNotEmpty() || ownerPreviews.isNotEmpty()) {
+                            Surface(
+                                shape = RadiusMedium,
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Gaji Owner (Terpisah)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Text(
+                                        text = viewModel.formatCurrency(if (ownerClosedSlips.isNotEmpty()) ownerClosedTotal else ownerPreviewTotal),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
                             }
                         }
 
@@ -464,7 +656,7 @@ fun EmployeePayrollTab(
                             Icon(Icons.Default.Paid, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (weekPayrolls.isEmpty()) "Tutup Minggu & Hitung Gaji" else "Hitung Ulang / Tutup Minggu",
+                                text = if (weekPayrolls.isEmpty()) "Cek & Tutup Minggu" else "Cek / Hitung Ulang Minggu",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -474,171 +666,252 @@ fun EmployeePayrollTab(
             }
 
             if (weekPayrolls.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Default.Payments,
-                        message = "Minggu ${weekBounds.weekCode} belum ditutup. Tekan 'Tutup Minggu' pada hari Sabtu untuk mengunci snapshot gaji."
-                    )
+                if (livePreviews.isEmpty()) {
+                    item {
+                        EmptyState(
+                            icon = Icons.Default.Payments,
+                            message = "Minggu ${weekBounds.weekCode} belum ditutup. Tekan 'Cek & Tutup Minggu' pada hari Sabtu untuk mengunci snapshot gaji."
+                        )
+                    }
+                } else {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Gaji Karyawan (Cek Sebelum Tutup)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Subtotal: ${viewModel.formatCurrency(employeePreviewSubtotal)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    items(employeePreviews.sortedBy { it.tech.name }, key = { "prev_emp_${it.tech.id}" }) { entry ->
+                        PayrollPreviewRowCard(entry = entry, formatCurrency = viewModel::formatCurrency)
+                    }
+                    if (ownerPreviews.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Gaji Owner",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        items(ownerPreviews.sortedBy { it.tech.name }, key = { "prev_own_${it.tech.id}" }) { entry ->
+                            PayrollPreviewRowCard(entry = entry, formatCurrency = viewModel::formatCurrency)
+                        }
+                    }
                 }
             } else {
-                items(weekPayrolls.sortedBy { it.technicianName }, key = { it.payrollCode }) { slip ->
-                    PayrollSlipCard(
-                        slip = slip,
-                        isAdmin = true,
-                        formatCurrency = viewModel::formatCurrency,
-                        onOpenDetail = { selectedSlipDetail = slip },
-                        onMarkPaid = {
+                if (employeeClosedSlips.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Gaji Karyawan",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Subtotal: ${viewModel.formatCurrency(employeeClosedTotal)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    items(employeeClosedSlips, key = { it.payrollCode }) { slip ->
+                        PayrollSlipCard(
+                            slip = slip,
+                            slipMode = modeForSlip(slip),
+                            isAdmin = true,
+                            formatCurrency = viewModel::formatCurrency,
+                            onOpenDetail = { selectedSlipDetail = slip },
+                            onMarkPaid = {
+                                scope.launch {
+                                    val res = viewModel.markWeeklyPayrollPaid(slip)
+                                    res.onSuccess {
+                                        Toast.makeText(context, "Gaji ${slip.technicianName} ditandai DIBAYAR.", Toast.LENGTH_SHORT).show()
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, err.localizedMessage ?: "Gagal memproses", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            onDelete = { confirmDeleteSlip = slip }
+                        )
+                    }
+                }
+                if (ownerClosedSlips.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Gaji Owner",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                            Text(
+                                text = viewModel.formatCurrency(ownerClosedTotal),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                    }
+                    items(ownerClosedSlips, key = { it.payrollCode }) { slip ->
+                        PayrollSlipCard(
+                            slip = slip,
+                            slipMode = PayrollMode.OWNER,
+                            isAdmin = true,
+                            formatCurrency = viewModel::formatCurrency,
+                            onOpenDetail = { selectedSlipDetail = slip },
+                            onMarkPaid = {
+                                scope.launch {
+                                    val res = viewModel.markWeeklyPayrollPaid(slip)
+                                    res.onSuccess { paid ->
+                                        Toast.makeText(context, "Gaji ${slip.technicianName} ditandai DIBAYAR.", Toast.LENGTH_SHORT).show()
+                                        ownerPaidCashPromptSlip = paid
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, err.localizedMessage ?: "Gagal memproses", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            onDelete = { confirmDeleteSlip = slip }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showCloseWeekDialog) {
+            AlertDialog(
+                onDismissRequest = { showCloseWeekDialog = false },
+                title = { Text("Tutup Minggu ${weekBounds.weekCode}", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Cek rincian sebelum tutup. Snapshot tarif & aturan saat ini akan dikunci ke slip. Slip yang sudah berstatus DIBAYAR otomatis dilewati.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (employeePreviews.isNotEmpty()) {
+                            Text(
+                                text = "Gaji Karyawan",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            employeePreviews.forEach { entry ->
+                                PayrollPreviewRowCard(entry = entry, formatCurrency = viewModel::formatCurrency)
+                            }
+                            Surface(
+                                shape = RadiusSmall,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Subtotal Gaji Karyawan",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = viewModel.formatCurrency(employeePreviewSubtotal),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+
+                        if (ownerPreviews.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Gaji Owner",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                            ownerPreviews.forEach { entry ->
+                                PayrollPreviewRowCard(entry = entry, formatCurrency = viewModel::formatCurrency)
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = closeWeekNotes,
+                            onValueChange = { closeWeekNotes = it },
+                            label = { Text("Catatan Tutup Minggu (Opsional)") },
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
                             scope.launch {
-                                val res = viewModel.markWeeklyPayrollPaid(slip)
-                                res.onSuccess {
-                                    Toast.makeText(context, "Gaji ${slip.technicianName} ditandai DIBAYAR.", Toast.LENGTH_SHORT).show()
+                                val res = viewModel.closeWorkWeek(weekBounds = weekBounds, notes = closeWeekNotes)
+                                res.onSuccess { list ->
+                                    closeWeekNotes = ""
+                                    showCloseWeekDialog = false
+                                    Toast.makeText(context, "Berhasil menutup ${list.size} slip gaji ${weekBounds.weekCode}.", Toast.LENGTH_SHORT).show()
                                 }.onFailure { err ->
-                                    Toast.makeText(context, err.localizedMessage ?: "Gagal memproses", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, err.localizedMessage ?: "Gagal menutup minggu", Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
-                        onDelete = { confirmDeleteSlip = slip }
-                    )
-                }
-            }
-        }
-    }
-
-    if (showCloseWeekDialog) {
-        val previews = remember(technicians, attendances, requests, repairs, payrollConfig, weekBounds, weekPayrolls) {
-            technicians.map { tech ->
-                val existingSlip = weekPayrolls.firstOrNull { it.technicianId == tech.id }
-                val techAtts = attendances.filter { att ->
-                    att.dateKey in weekBounds.dateKeys && (
-                        att.technicianId == tech.id ||
-                            (tech.userEmail.isNotBlank() && att.userEmail.equals(tech.userEmail, ignoreCase = true))
-                        )
-                }.distinctBy { it.dateKey }
-                val presentKeys = techAtts.map { it.dateKey }.toSet()
-                val techReqs = requests.filter {
-                    it.technicianId == tech.id ||
-                        (tech.userEmail.isNotBlank() && it.userEmail.equals(tech.userEmail, ignoreCase = true))
-                }
-                val (paidLeave, _) = EmployeePayrollCalculator.countLeaveDaysInWeek(techReqs, weekBounds.dateKeys, presentKeys)
-                val pts = repairs.filter { r ->
-                    val techMatch = r.technicianId == tech.id ||
-                        (r.technicianId == null && r.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
-                    val ts = r.pointsAwardedAt ?: r.completedAt ?: r.updatedAt
-                    techMatch && EmployeePayrollCalculator.isCompletedStatus(r.status) && ts in weekBounds.weekStartMillis..weekBounds.weekEndMillis
-                }.sumOf { r ->
-                    if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                        difficulty = r.difficulty,
-                        pointsReward = r.pointsReward,
-                        isWarrantyClaim = false,
-                        hasTechnician = true,
-                        lowPoints = payrollConfig.pointsLow,
-                        mediumPoints = payrollConfig.pointsMedium,
-                        highPoints = payrollConfig.pointsHigh
-                    ))
-                }
-                val openK = techReqs.filter {
-                    it.type == EmployeePayrollCalculator.REQUEST_TYPE_KASBON &&
-                        it.status == EmployeePayrollCalculator.REQUEST_STATUS_APPROVED &&
-                        it.remainingAmount > 0.0
-                }
-                val res = EmployeePayrollCalculator.calculateWeeklyPayroll(
-                    PayrollCalculationInput(
-                        dailyRate = tech.dailyRate,
-                        presentDays = presentKeys.size,
-                        paidLeaveDays = paidLeave,
-                        totalPoints = pts,
-                        pointValue = payrollConfig.pointValue,
-                        targetPoints = payrollConfig.targetPoints,
-                        targetBonusAmount = payrollConfig.targetBonusAmount,
-                        kasbonRemainingBalance = EmployeePayrollCalculator.totalRemainingKasbon(openK),
-                        configuredWeeklyKasbonDeduction = EmployeePayrollCalculator.totalConfiguredWeeklyDeduction(openK)
-                    )
-                )
-                Triple(tech, existingSlip, res) to Triple(presentKeys.size, paidLeave, pts)
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = { showCloseWeekDialog = false },
-            title = { Text("Tutup Minggu ${weekBounds.weekCode}", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Snapshot tarif & aturan saat ini akan dikunci ke slip. Slip yang sudah berstatus DIBAYAR otomatis dilewati.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    previews.forEach { (tripleInfo, stats) ->
-                        val (tech, existingSlip, calc) = tripleInfo
-                        val (present, paidLeave, pts) = stats
-                        val isLockedPaid = existingSlip?.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID
-                        Surface(
-                            shape = RadiusSmall,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(tech.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = if (isLockedPaid) "DIBAYAR (Terkunci)" else viewModel.formatCurrency(calc.totalPay),
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isLockedPaid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                                Text(
-                                    text = "Hadir $present + Izin $paidLeave hr • $pts pt • Potong kasbon ${viewModel.formatCurrency(calc.kasbonDeduction)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                        modifier = Modifier.testTag("btn_confirm_close_week")
+                    ) {
+                        Text("Tutup & Simpan")
                     }
-                    OutlinedTextField(
-                        value = closeWeekNotes,
-                        onValueChange = { closeWeekNotes = it },
-                        label = { Text("Catatan Tutup Minggu (Opsional)") },
-                        singleLine = true,
-                        shape = RadiusMedium,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCloseWeekDialog = false }) {
+                        Text("Batal")
+                    }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            val res = viewModel.closeWorkWeek(weekBounds = weekBounds, notes = closeWeekNotes)
-                            res.onSuccess { list ->
-                                closeWeekNotes = ""
-                                showCloseWeekDialog = false
-                                Toast.makeText(context, "Berhasil menutup ${list.size} slip gaji ${weekBounds.weekCode}.", Toast.LENGTH_SHORT).show()
-                            }.onFailure { err ->
-                                Toast.makeText(context, err.localizedMessage ?: "Gagal menutup minggu", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("btn_confirm_close_week")
-                ) {
-                    Text("Tutup & Simpan")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCloseWeekDialog = false }) {
-                    Text("Batal")
-                }
-            }
-        )
+            )
+        }
     }
 
     selectedSlipDetail?.let { slip ->
+        val slipMode = modeForSlip(slip)
         AlertDialog(
             onDismissRequest = { selectedSlipDetail = null },
             title = { Text("Detail Slip Gaji • ${slip.technicianName}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -652,20 +925,48 @@ fun EmployeePayrollTab(
                 ) {
                     PayrollBreakdownRow("Minggu", slip.weekCode)
                     PayrollBreakdownRow("Status", slip.status)
-                    PayrollBreakdownRow("Tarif Snapshot", "${viewModel.formatCurrency(slip.snapshotDailyRate)}/hari")
-                    PayrollBreakdownRow("Nilai Poin Snapshot", "${viewModel.formatCurrency(slip.snapshotPointValue)}/pt")
-                    PayrollBreakdownRow("Target Snapshot", "${slip.snapshotTargetPoints} pt (${viewModel.formatCurrency(slip.snapshotTargetBonus)})")
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    PayrollBreakdownRow("Hadir / Telat", "${slip.presentDays} hari (${slip.lateDays} telat)")
-                    PayrollBreakdownRow("Izin Dibayar / Tidak", "${slip.paidLeaveDays} / ${slip.unpaidLeaveDays} hari")
-                    PayrollBreakdownRow("Tidak Masuk", "${slip.absentDays} hari")
-                    PayrollBreakdownRow("Servis Selesai & Poin", "${slip.completedServicesCount} servis (${slip.totalPoints} pt)")
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    PayrollBreakdownRow("Gaji Pokok", viewModel.formatCurrency(slip.baseSalary))
-                    PayrollBreakdownRow("Bonus Poin", viewModel.formatCurrency(slip.pointBonus))
-                    PayrollBreakdownRow("Bonus Target", viewModel.formatCurrency(slip.targetBonus))
-                    PayrollBreakdownRow("Potongan Kasbon", "- ${viewModel.formatCurrency(slip.kasbonDeduction)}", valueColor = MaterialTheme.colorScheme.error)
-                    PayrollBreakdownRow("TOTAL DITERIMA", viewModel.formatCurrency(slip.totalPay), valueColor = MaterialTheme.colorScheme.primary)
+                    when (slipMode) {
+                        PayrollMode.OWNER -> {
+                            PayrollBreakdownRow("Peran", "Pemilik (gaji tetap)")
+                            PayrollBreakdownRow("Tarif Snapshot", "${viewModel.formatCurrency(slip.snapshotDailyRate)}/hari (dibayar 6 hari per minggu)")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PayrollBreakdownRow("Gaji Pokok (6 hari)", viewModel.formatCurrency(slip.baseSalary))
+                            PayrollBreakdownRow("TOTAL DITERIMA", viewModel.formatCurrency(slip.totalPay), valueColor = MaterialTheme.colorScheme.primary)
+                        }
+                        PayrollMode.BASE_ONLY -> {
+                            PayrollBreakdownRow("Peran", "Kasir")
+                            PayrollBreakdownRow("Tarif Snapshot", "${viewModel.formatCurrency(slip.snapshotDailyRate)}/hari")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PayrollBreakdownRow("Hadir / Telat", "${slip.presentDays} hari (${slip.lateDays} telat)")
+                            PayrollBreakdownRow("Izin Dibayar / Tidak", "${slip.paidLeaveDays} / ${slip.unpaidLeaveDays} hari")
+                            PayrollBreakdownRow("Tidak Masuk", "${slip.absentDays} hari")
+                            Text(
+                                text = "Gaji pokok = hari hadir x tarif harian",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PayrollBreakdownRow("Gaji Pokok", viewModel.formatCurrency(slip.baseSalary))
+                            PayrollBreakdownRow("Potongan Kasbon", "- ${viewModel.formatCurrency(slip.kasbonDeduction)}", valueColor = MaterialTheme.colorScheme.error)
+                            PayrollBreakdownRow("TOTAL DITERIMA", viewModel.formatCurrency(slip.totalPay), valueColor = MaterialTheme.colorScheme.primary)
+                        }
+                        PayrollMode.FULL -> {
+                            PayrollBreakdownRow("Tarif Snapshot", "${viewModel.formatCurrency(slip.snapshotDailyRate)}/hari")
+                            PayrollBreakdownRow("Nilai Poin Snapshot", "${viewModel.formatCurrency(slip.snapshotPointValue)}/pt")
+                            PayrollBreakdownRow("Target Snapshot", "${slip.snapshotTargetPoints} pt (${viewModel.formatCurrency(slip.snapshotTargetBonus)})")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PayrollBreakdownRow("Hadir / Telat", "${slip.presentDays} hari (${slip.lateDays} telat)")
+                            PayrollBreakdownRow("Izin Dibayar / Tidak", "${slip.paidLeaveDays} / ${slip.unpaidLeaveDays} hari")
+                            PayrollBreakdownRow("Tidak Masuk", "${slip.absentDays} hari")
+                            PayrollBreakdownRow("Servis Selesai & Poin", "${slip.completedServicesCount} servis (${slip.totalPoints} pt)")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PayrollBreakdownRow("Gaji Pokok", viewModel.formatCurrency(slip.baseSalary))
+                            PayrollBreakdownRow("Bonus Poin", viewModel.formatCurrency(slip.pointBonus))
+                            PayrollBreakdownRow("Bonus Target", viewModel.formatCurrency(slip.targetBonus))
+                            PayrollBreakdownRow("Potongan Kasbon", "- ${viewModel.formatCurrency(slip.kasbonDeduction)}", valueColor = MaterialTheme.colorScheme.error)
+                            PayrollBreakdownRow("TOTAL DITERIMA", viewModel.formatCurrency(slip.totalPay), valueColor = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                     if (slip.notes.isNotBlank()) {
                         Text("Catatan: ${slip.notes}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -682,13 +983,26 @@ fun EmployeePayrollTab(
                     onClick = {
                         val slipText = buildString {
                             appendLine("SLIP GAJI MINGGUAN (${slip.weekCode})")
-                            appendLine("Karyawan: ${slip.technicianName}")
+                            appendLine("Nama: ${slip.technicianName}")
                             appendLine("Status: ${slip.status}")
-                            appendLine("Hadir: ${slip.presentDays} hr | Izin Dibayar: ${slip.paidLeaveDays} hr | Poin: ${slip.totalPoints} pt")
-                            appendLine("Gaji Pokok: ${viewModel.formatCurrency(slip.baseSalary)}")
-                            appendLine("Bonus Poin: ${viewModel.formatCurrency(slip.pointBonus)}")
-                            appendLine("Bonus Target: ${viewModel.formatCurrency(slip.targetBonus)}")
-                            appendLine("Potongan Kasbon: -${viewModel.formatCurrency(slip.kasbonDeduction)}")
+                            when (slipMode) {
+                                PayrollMode.OWNER -> {
+                                    appendLine("Peran: Pemilik (gaji tetap, dibayar 6 hari per minggu)")
+                                    appendLine("Gaji Pokok: ${viewModel.formatCurrency(slip.baseSalary)}")
+                                }
+                                PayrollMode.BASE_ONLY -> {
+                                    appendLine("Hadir: ${slip.presentDays} hr | Izin Dibayar: ${slip.paidLeaveDays} hr")
+                                    appendLine("Gaji Pokok: ${viewModel.formatCurrency(slip.baseSalary)}")
+                                    appendLine("Potongan Kasbon: -${viewModel.formatCurrency(slip.kasbonDeduction)}")
+                                }
+                                PayrollMode.FULL -> {
+                                    appendLine("Hadir: ${slip.presentDays} hr | Izin Dibayar: ${slip.paidLeaveDays} hr | Poin: ${slip.totalPoints} pt")
+                                    appendLine("Gaji Pokok: ${viewModel.formatCurrency(slip.baseSalary)}")
+                                    appendLine("Bonus Poin: ${viewModel.formatCurrency(slip.pointBonus)}")
+                                    appendLine("Bonus Target: ${viewModel.formatCurrency(slip.targetBonus)}")
+                                    appendLine("Potongan Kasbon: -${viewModel.formatCurrency(slip.kasbonDeduction)}")
+                                }
+                            }
                             appendLine("TOTAL DITERIMA: ${viewModel.formatCurrency(slip.totalPay)}")
                         }
                         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -737,6 +1051,91 @@ fun EmployeePayrollTab(
             dismissButton = {
                 TextButton(onClick = { confirmDeleteSlip = null }) {
                     Text("Batal")
+                }
+            }
+        )
+    }
+
+    ownerPaidCashPromptSlip?.let { paidSlip ->
+        val activeSessionSnapshot = activeCashDrawerSession
+        AlertDialog(
+            onDismissRequest = { ownerPaidCashPromptSlip = null },
+            title = { Text("Catat ke Kas Laci?", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Catat sebagai kas keluar dari shift aktif?")
+                    Text(
+                        text = "Kategori: Gaji Owner • Nominal: ${viewModel.formatCurrency(paidSlip.totalPay)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (activeSessionSnapshot != null) {
+                            "Shift aktif: ${activeSessionSnapshot.sessionCode}"
+                        } else {
+                            "Belum ada shift kas laci yang aktif saat ini."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val currentSession = viewModel.activeCashDrawerSession.value ?: activeCashDrawerSession
+                        if (currentSession == null) {
+                            ownerPaidCashPromptSlip = null
+                            Toast.makeText(
+                                context,
+                                "Tidak ada shift kas laci aktif, pencatatan kas keluar dilewati.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else if (paidSlip.totalPay <= 0.0) {
+                            ownerPaidCashPromptSlip = null
+                            Toast.makeText(
+                                context,
+                                "Nominal gaji owner Rp 0, pencatatan kas keluar dilewati.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            scope.launch {
+                                val moveRes = viewModel.addCashDrawerMovement(
+                                    sessionCode = currentSession.sessionCode,
+                                    type = "OUT",
+                                    amount = paidSlip.totalPay,
+                                    category = "Gaji Owner",
+                                    notes = "Gaji Owner ${paidSlip.technicianName} (${paidSlip.weekCode})"
+                                )
+                                ownerPaidCashPromptSlip = null
+                                moveRes.onSuccess {
+                                    Toast.makeText(
+                                        context,
+                                        "Kas keluar Gaji Owner ${viewModel.formatCurrency(paidSlip.totalPay)} dicatat.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        err.localizedMessage ?: "Gagal mencatat kas keluar.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("btn_confirm_owner_cash_out")
+                ) {
+                    Text("Ya")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { ownerPaidCashPromptSlip = null },
+                    modifier = Modifier.testTag("btn_skip_owner_cash_out")
+                ) {
+                    Text("Tidak")
                 }
             }
         )
@@ -790,8 +1189,52 @@ private fun WeekNavigatorCard(
 }
 
 @Composable
+private fun PayrollPreviewRowCard(
+    entry: PayrollPreviewEntry,
+    formatCurrency: (Double) -> String
+) {
+    val isLockedPaid = entry.existingSlip?.status == EmployeePayrollCalculator.PAYROLL_STATUS_PAID
+    val displayPay = if (isLockedPaid) entry.existingSlip!!.totalPay else entry.calc.totalPay
+    Surface(
+        shape = RadiusSmall,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = entry.tech.name,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (isLockedPaid) "DIBAYAR (Terkunci) • ${formatCurrency(displayPay)}" else formatCurrency(displayPay),
+                    fontWeight = FontWeight.Bold,
+                    color = if (isLockedPaid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            val subText = when (entry.mode) {
+                PayrollMode.OWNER -> "Pemilik (gaji tetap) • dibayar 6 hari per minggu (${formatCurrency(entry.tech.dailyRate)}/hari)"
+                PayrollMode.BASE_ONLY -> "Kasir • Hadir ${entry.presentDays} + Izin ${entry.paidLeaveDays} hr • Potong kasbon ${formatCurrency(entry.calc.kasbonDeduction)}"
+                PayrollMode.FULL -> "Teknisi • Hadir ${entry.presentDays} + Izin ${entry.paidLeaveDays} hr • ${entry.totalPoints} pt • Potong kasbon ${formatCurrency(entry.calc.kasbonDeduction)}"
+            }
+            Text(
+                text = subText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun PayrollSlipCard(
     slip: WeeklyPayrollRecord,
+    slipMode: PayrollMode = PayrollMode.FULL,
     isAdmin: Boolean,
     formatCurrency: (Double) -> String,
     onOpenDetail: () -> Unit,
@@ -823,7 +1266,11 @@ private fun PayrollSlipCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${slip.weekCode} • Hadir ${slip.presentDays} hr, Izin ${slip.paidLeaveDays} hr, ${slip.totalPoints} pt",
+                        text = when (slipMode) {
+                            PayrollMode.OWNER -> "${slip.weekCode} • Pemilik (gaji tetap 6 hari)"
+                            PayrollMode.BASE_ONLY -> "${slip.weekCode} • Hadir ${slip.presentDays} hr, Izin ${slip.paidLeaveDays} hr"
+                            PayrollMode.FULL -> "${slip.weekCode} • Hadir ${slip.presentDays} hr, Izin ${slip.paidLeaveDays} hr, ${slip.totalPoints} pt"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -850,16 +1297,36 @@ private fun PayrollSlipCard(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Pokok ${formatCurrency(slip.baseSalary)}",
+                        text = if (slipMode == PayrollMode.OWNER) "Tetap 6 hari ${formatCurrency(slip.baseSalary)}" else "Pokok ${formatCurrency(slip.baseSalary)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = "Bonus ${formatCurrency(slip.pointBonus + slip.targetBonus)}" +
-                            if (slip.kasbonDeduction > 0.0) " • Kasbon -${formatCurrency(slip.kasbonDeduction)}" else "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    when (slipMode) {
+                        PayrollMode.OWNER -> {
+                            Text(
+                                text = "dibayar 6 hari per minggu",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        PayrollMode.BASE_ONLY -> {
+                            if (slip.kasbonDeduction > 0.0) {
+                                Text(
+                                    text = "Kasbon -${formatCurrency(slip.kasbonDeduction)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        PayrollMode.FULL -> {
+                            Text(
+                                text = "Bonus ${formatCurrency(slip.pointBonus + slip.targetBonus)}" +
+                                    if (slip.kasbonDeduction > 0.0) " • Kasbon -${formatCurrency(slip.kasbonDeduction)}" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 

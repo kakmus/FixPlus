@@ -138,9 +138,10 @@ fun EmployeeAttendanceTab(
         contentPadding = PaddingValues(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Card Absensi Hari Ini
-        item {
-            Card(
+        // Card Absensi Hari Ini (Disembunyikan untuk akun Admin)
+        if (!isAdmin && !currentUser.role.equals("Admin", ignoreCase = true)) {
+            item {
+                Card(
                 shape = RadiusLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -332,6 +333,7 @@ fun EmployeeAttendanceTab(
                         }
                     }
                 }
+            }
             }
         }
 

@@ -11,6 +11,7 @@ import com.example.data.*
 import com.example.data.telegram.TelegramBotEngine
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.PayrollCalculationInput
+import com.example.domain.PayrollMode
 import com.example.domain.WorkWeekBounds
 import com.example.domain.model.RepairStatus
 import com.example.domain.CheckoutUseCase
@@ -1190,6 +1191,14 @@ class AppViewModel @JvmOverloads constructor(
         return null
     }
 
+    fun payrollModeFor(tech: Technician, users: List<User>): PayrollMode {
+        return EmployeePayrollCalculator.payrollModeFor(tech, users)
+    }
+
+    fun payrollModeForUser(user: User?): PayrollMode {
+        return EmployeePayrollCalculator.payrollModeForRole(user?.role)
+    }
+
     suspend fun resolveOrCreateTechnicianForUser(user: User): Technician {
         val cleanEmail = user.username.trim().lowercase(Locale.ROOT)
         val allTechs = repository.allTechnicians.first()
@@ -1877,6 +1886,7 @@ class AppViewModel @JvmOverloads constructor(
                 return Result.failure(IllegalStateException("Belum ada data teknisi/karyawan untuk dihitung."))
             }
 
+            val allUsers = repository.allUsers.first()
             val allAttendances = repository.allEmployeeAttendances.first()
             val allRequests = repository.allEmployeeRequests.first()
             val allRepairs = repository.allRepairs.first()
@@ -1887,6 +1897,7 @@ class AppViewModel @JvmOverloads constructor(
             val savedRecords = mutableListOf<WeeklyPayrollRecord>()
 
             for (tech in targetTechs) {
+                val mode = payrollModeFor(tech, allUsers)
                 val idKey = EmployeePayrollCalculator.identityKey(tech.userEmail, tech.name)
                 val payrollCode = EmployeePayrollCalculator.buildPayrollCode(weekBounds.weekCode, idKey)
                 val existing = existingPayrolls.firstOrNull {
@@ -1981,7 +1992,8 @@ class AppViewModel @JvmOverloads constructor(
                         targetPoints = cfg.targetPoints,
                         targetBonusAmount = cfg.targetBonusAmount,
                         kasbonRemainingBalance = remainingKasbon,
-                        configuredWeeklyKasbonDeduction = weeklyDeductionLimit
+                        configuredWeeklyKasbonDeduction = weeklyDeductionLimit,
+                        mode = mode
                     )
                 )
 
@@ -2012,16 +2024,16 @@ class AppViewModel @JvmOverloads constructor(
                     technicianName = tech.name,
                     userEmail = tech.userEmail,
                     snapshotDailyRate = tech.dailyRate,
-                    snapshotPointValue = cfg.pointValue,
-                    snapshotTargetPoints = cfg.targetPoints,
-                    snapshotTargetBonus = cfg.targetBonusAmount,
-                    presentDays = presentDays,
-                    lateDays = lateDays,
-                    paidLeaveDays = paidLeaveDays,
-                    unpaidLeaveDays = unpaidLeaveDays,
-                    absentDays = absentDays,
-                    totalPoints = totalPoints,
-                    completedServicesCount = completedServicesCount,
+                    snapshotPointValue = if (mode == PayrollMode.FULL) cfg.pointValue else 0.0,
+                    snapshotTargetPoints = if (mode == PayrollMode.FULL) cfg.targetPoints else 0,
+                    snapshotTargetBonus = if (mode == PayrollMode.FULL) cfg.targetBonusAmount else 0.0,
+                    presentDays = if (mode == PayrollMode.OWNER) 0 else presentDays,
+                    lateDays = if (mode == PayrollMode.OWNER) 0 else lateDays,
+                    paidLeaveDays = if (mode == PayrollMode.OWNER) 0 else paidLeaveDays,
+                    unpaidLeaveDays = if (mode == PayrollMode.OWNER) 0 else unpaidLeaveDays,
+                    absentDays = if (mode == PayrollMode.OWNER) 0 else absentDays,
+                    totalPoints = if (mode == PayrollMode.FULL) totalPoints else 0,
+                    completedServicesCount = if (mode == PayrollMode.FULL) completedServicesCount else 0,
                     baseSalary = calc.baseSalary,
                     pointBonus = calc.pointBonus,
                     targetBonus = calc.targetBonus,
@@ -2394,12 +2406,20 @@ class AppViewModel @JvmOverloads constructor(
             val snapshotTransactions = repository.allTransactions.first()
             val snapshotRepairs = repository.allRepairs.first()
             val snapshotParts = repository.allSpareParts.first()
+            val snapshotPayrolls = repository.allWeeklyPayrolls.first()
+            val snapshotTechnicians = repository.allTechnicians.first()
+            val snapshotUsers = repository.allUsers.first()
+            val snapshotMovements = repository.allCashDrawerMovements.first()
 
             val result = reportPublisher.publishReport(
                 password = password,
                 transactions = snapshotTransactions,
                 repairs = snapshotRepairs,
-                spareParts = snapshotParts
+                spareParts = snapshotParts,
+                weeklyPayrolls = snapshotPayrolls,
+                technicians = snapshotTechnicians,
+                users = snapshotUsers,
+                cashDrawerMovements = snapshotMovements
             )
             if (result.isSuccess) {
                 val status = result.getOrNull()!!

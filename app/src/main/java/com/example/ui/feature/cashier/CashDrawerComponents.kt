@@ -590,7 +590,7 @@ fun CashMovementDialog(
 
     var movementType by remember { mutableStateOf(initialType) } // "IN" or "OUT"
     val inCategories = listOf("Tambah Modal", "Uang Kembalian", "Setoran Lain")
-    val outCategories = listOf("Belanja Operasional", "Konsumsi / Makan", "Ongkir / Kurir", "Setor ke Pemilik", "Lainnya")
+    val outCategories = listOf("Belanja Operasional", "Konsumsi / Makan", "Ongkir / Kurir", "Gaji Owner", "Setor ke Pemilik", "Lainnya")
     val activeCategories = if (movementType == "IN") inCategories else outCategories
     var selectedCategory by remember(movementType) { mutableStateOf(activeCategories.first()) }
     var amountInput by remember { mutableStateOf("") }

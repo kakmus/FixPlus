@@ -411,6 +411,7 @@ fun RepairSection(
                     RepairPointsRecapDialog(
                         repairs = repairsInPeriod,
                         technicians = technicians,
+                        users = appUsers,
                         payrollConfig = payrollConfig,
                         periodLabel = selectedDatePeriod.label,
                         onDismiss = { showPointsRecapDialog = false }
@@ -985,23 +986,18 @@ fun RepairSection(
                                 // Pilihan Teknisi / Dikerjakan oleh
                                 var showWorkerDropdown by remember { mutableStateOf(false) }
                                 val workerSuggestions = remember(technicians, appUsers) {
-                                    val seen = linkedMapOf<String, Pair<Int?, String>>()
-                                    appUsers.filter { it.isActive && it.role.equals("Teknisi", ignoreCase = true) }.forEach { u ->
-                                        val clean = u.name.trim()
-                                        if (clean.isNotEmpty()) {
-                                            val tech = technicians.firstOrNull { it.name.trim().equals(clean, ignoreCase = true) }
-                                            seen.putIfAbsent(clean.lowercase(), tech?.id to clean)
-                                        }
-                                    }
-                                    seen.values.toList()
+                                    EmployeePayrollCalculator.eligibleRepairWorkers(technicians, appUsers)
                                 }
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = inputTechnicianName,
                                         onValueChange = { typed ->
                                             inputTechnicianName = typed
-                                            inputTechnicianId = technicians.firstOrNull {
-                                                it.name.equals(typed.trim(), ignoreCase = true)
+                                            inputTechnicianId = workerSuggestions.firstOrNull { (_, name) ->
+                                                name.equals(typed.trim(), ignoreCase = true)
+                                            }?.first ?: technicians.firstOrNull {
+                                                EmployeePayrollCalculator.isFullModeTechnician(it, appUsers) &&
+                                                    it.name.equals(typed.trim(), ignoreCase = true)
                                             }?.id
                                         },
                                         label = { Text("Dikerjakan oleh (Opsional)") },
@@ -2410,16 +2406,7 @@ fun RepairDetailDialog(
             mutableStateOf(repair.technicianName ?: "")
         }
         val workerOptions = remember(detailTechnicians, detailUsers) {
-            val seen = linkedMapOf<String, Pair<Int?, String>>()
-            detailTechnicians.forEach { t ->
-                val clean = t.name.trim()
-                if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), t.id to clean)
-            }
-            detailUsers.filter { it.isActive }.forEach { u ->
-                val clean = u.name.trim()
-                if (clean.isNotEmpty()) seen.putIfAbsent(clean.lowercase(), null to clean)
-            }
-            seen.values.toList()
+            EmployeePayrollCalculator.eligibleRepairWorkers(detailTechnicians, detailUsers)
         }
         AlertDialog(
             onDismissRequest = { showAssignWorkerDialog = false },
@@ -4848,12 +4835,19 @@ private fun repairStatusColors(status: RepairStatus): Pair<Color, Color> {
 private fun RepairPointsRecapDialog(
     repairs: List<RepairRecord>,
     technicians: List<Technician>,
+    users: List<User>,
     payrollConfig: PayrollConfig,
     periodLabel: String,
     onDismiss: () -> Unit
 ) {
-    val completedRepairs = remember(repairs) {
-        repairs.filter { EmployeePayrollCalculator.isCompletedStatus(it.status) }
+    val fullTechnicians = remember(technicians, users) {
+        technicians.filter { EmployeePayrollCalculator.isFullModeTechnician(it, users) }
+    }
+    val completedRepairs = remember(repairs, technicians, users) {
+        repairs.filter {
+            EmployeePayrollCalculator.isCompletedStatus(it.status) &&
+                EmployeePayrollCalculator.resolveFullModeWorkerForRepair(it, technicians, users) != null
+        }
     }
     data class TechPointRow(
         val name: String,
@@ -4861,10 +4855,10 @@ private fun RepairPointsRecapDialog(
         val warrantyCount: Int,
         val totalPoints: Int
     )
-    val summaryRows = remember(completedRepairs, technicians, payrollConfig) {
+    val summaryRows = remember(completedRepairs, fullTechnicians, technicians, users, payrollConfig) {
         val grouped = linkedMapOf<String, TechPointRow>()
-        technicians.forEach { t ->
-            grouped[t.name.trim().lowercase()] = TechPointRow(
+        fullTechnicians.forEach { t ->
+            grouped["id_${t.id}"] = TechPointRow(
                 name = t.name,
                 completedCount = 0,
                 warrantyCount = 0,
@@ -4872,11 +4866,9 @@ private fun RepairPointsRecapDialog(
             )
         }
         completedRepairs.forEach { r ->
-            val keyName = r.technicianName?.trim().takeIf { !it.isNullOrBlank() }
-                ?: technicians.firstOrNull { it.id == r.technicianId }?.name
-                ?: "Tanpa Teknisi"
-            val mapKey = keyName.lowercase()
-            val prev = grouped[mapKey] ?: TechPointRow(keyName, 0, 0, 0)
+            val match = EmployeePayrollCalculator.resolveFullModeWorkerForRepair(r, technicians, users)
+                ?: return@forEach
+            val prev = grouped[match.key] ?: TechPointRow(match.displayName, 0, 0, 0)
             val pts = if (r.isWarrantyClaim) {
                 0
             } else {
@@ -4884,20 +4876,20 @@ private fun RepairPointsRecapDialog(
                     difficulty = r.difficulty,
                     pointsReward = r.pointsReward,
                     isWarrantyClaim = false,
-                    hasTechnician = !r.technicianName.isNullOrBlank() || (r.technicianId != null && r.technicianId > 0),
+                    hasTechnician = true,
                     lowPoints = payrollConfig.pointsLow,
                     mediumPoints = payrollConfig.pointsMedium,
                     highPoints = payrollConfig.pointsHigh
                 )
             }
-            grouped[mapKey] = prev.copy(
+            grouped[match.key] = prev.copy(
                 completedCount = prev.completedCount + 1,
                 warrantyCount = prev.warrantyCount + if (r.isWarrantyClaim) 1 else 0,
                 totalPoints = prev.totalPoints + pts
             )
         }
         grouped.values
-            .filter { it.completedCount > 0 || technicians.any { t -> t.name.equals(it.name, ignoreCase = true) } }
+            .filter { it.completedCount > 0 || fullTechnicians.any { t -> t.name.equals(it.name, ignoreCase = true) } }
             .sortedByDescending { it.totalPoints }
     }
     val grandTotalPoints = remember(summaryRows) { summaryRows.sumOf { it.totalPoints } }
