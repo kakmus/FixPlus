@@ -63,7 +63,8 @@ fun RecapFilterBar(
     onTechnicianSelected: (String?) -> Unit,
     onPeriodSelected: (RecapPeriodPreset) -> Unit,
     onCustomDateRangeSelected: (Long, Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailingActions: (@Composable () -> Unit)? = null
 ) {
     var techMenuExpanded by remember { mutableStateOf(false) }
     var periodMenuExpanded by remember { mutableStateOf(false) }
@@ -246,15 +247,28 @@ fun RecapFilterBar(
                 }
             }
 
-            if (rangeText.isNotBlank()) {
-                Text(
-                    text = "Rentang: $rangeText",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
+            if (rangeText.isNotBlank() || trailingActions != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (rangeText.isNotBlank()) "Rentang: $rangeText" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                    )
+                    if (trailingActions != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            trailingActions()
+                        }
+                    }
+                }
             }
         }
     }

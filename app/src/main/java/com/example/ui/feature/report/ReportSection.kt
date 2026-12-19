@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.testTag
@@ -140,18 +143,9 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
             (it.technicianId == null && it.technicianName.equals(currentUser?.name, ignoreCase = true))
     }
 
-    var reportSubTab by remember { mutableStateOf(0) } // 0 = Ringkasan Dashboard, 1 = Laporan Keuangan, 2 = Grafik & Detail, 3 = Rekap Kas Laci
-    var showTechnicianRecap by remember { mutableStateOf(false) }
-
-    if (showTechnicianRecap && isUserAdmin) {
-        TechnicianRecapScreen(
-            onBack = { showTechnicianRecap = false },
-            isAdmin = isUserAdmin,
-            currentUserName = currentUser?.name ?: "Admin",
-            formatCurrency = viewModel::formatCurrency
-        )
-        return
-    }
+    var reportSubTab by rememberSaveable { mutableStateOf(0) } // 0 = Ringkasan Dashboard, 1 = Laporan Keuangan, 2 = Grafik & Detail, 3 = Rekap Kas Laci, 4 = Teknisi
+    var recapSubTabIndex by rememberSaveable { mutableStateOf(0) }
+    val recapViewModel: RecapViewModel? = if (isUserAdmin) viewModel() else null
 
     // State variables for Tab 2 (Detailed Graphics & Periodic Report)
     var periodType by remember { mutableStateOf("Bulanan") } // "Harian", "Bulanan", "Tahunan", "Kustom"
@@ -278,80 +272,146 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     val paymentMethodCounts = activeTransactions.groupBy { it.paymentMethod }
         .mapValues { it.value.sumOf { t -> t.grandTotal } }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp)
+            .padding(top = 16.dp)
     ) {
-        item {
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                Text(
-                    text = when {
-                        !isUserAdmin -> "DASHBOARD"
-                        reportSubTab == 0 -> "DASHBOARD"
-                        reportSubTab == 1 -> "LAPORAN KEUANGAN"
-                        reportSubTab == 2 -> "ANALISIS GRAFIK & DETAIL"
-                        reportSubTab == 3 -> "REKAP KAS LACI & SHIFT"
-                        else -> "REKAP TEKNISI"
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "FixMaster Pro",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(
+                text = when {
+                    !isUserAdmin -> "DASHBOARD"
+                    reportSubTab == 0 -> "DASHBOARD"
+                    reportSubTab == 1 -> "LAPORAN KEUANGAN"
+                    reportSubTab == 2 -> "ANALISIS GRAFIK & DETAIL"
+                    reportSubTab == 3 -> "REKAP KAS LACI & SHIFT"
+                    else -> "REKAP TEKNISI"
+                },
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "FixMaster Pro",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Sub-Tab Navigation for Admin users
         if (isUserAdmin) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RadiusLarge)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("Ringkasan", "Keuangan", "Grafik", "Kas Laci", "Rekap Teknisi").forEachIndexed { index, title ->
-                        val isSelected = reportSubTab == index
-                        Box(
+            val subTabTitles = remember { listOf("Ringkasan", "Keuangan", "Grafik", "Kas Laci", "Teknisi") }
+            val fontScale = LocalDensity.current.fontScale
+            Surface(
+                shape = RadiusLarge,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val useScroll = maxWidth < 460.dp || fontScale > 1.05f
+                    if (useScroll) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RadiusMedium)
-                                .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                .clickable { reportSubTab = index }
-                                .padding(vertical = 10.dp)
-                                .testTag("report_subtab_$index"),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = title,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Bold,
-                                style = if (isTablet) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            subTabTitles.forEachIndexed { index, title ->
+                                val isSelected = reportSubTab == index
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .widthIn(min = 48.dp)
+                                        .clip(RadiusMedium)
+                                        .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        .clickable { reportSubTab = index }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                        .testTag("report_subtab_$index"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = title,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold,
+                                        style = if (isTablet) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            subTabTitles.forEachIndexed { index, title ->
+                                val isSelected = reportSubTab == index
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RadiusMedium)
+                                        .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        .clickable { reportSubTab = index }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                                        .testTag("report_subtab_$index"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = title,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold,
+                                        style = if (isTablet) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
-        // Bento Grid Card Group
-        if (reportSubTab == 0 || !isUserAdmin) {
+        if (reportSubTab == 4 && isUserAdmin && recapViewModel != null) {
+            RecapContent(
+                isAdmin = isUserAdmin,
+                currentUserName = currentUser?.name ?: "Admin",
+                formatCurrency = viewModel::formatCurrency,
+                recapViewModel = recapViewModel,
+                selectedTabIndex = recapSubTabIndex,
+                onTabSelected = { recapSubTabIndex = it },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Bento Grid Card Group
+                if (reportSubTab == 0 || !isUserAdmin) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (isTablet) {
@@ -1472,63 +1532,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                     formatCurrency = viewModel::formatCurrency
                 )
             }
-        } else if (reportSubTab == 4 && isUserAdmin) {
-            item {
-                Card(
-                    shape = RadiusLarge,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 64.dp)
-                        .clickable { showTechnicianRecap = true }
-                        .testTag("open_technician_recap_button")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RadiusMedium)
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Assessment,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Rekap Teknisi",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Ringkasan, Kehadiran, Poin, Kerjaan, Gaji, Ijin & Bon",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Buka Rekap Teknisi",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
+        }
             }
         }
     }

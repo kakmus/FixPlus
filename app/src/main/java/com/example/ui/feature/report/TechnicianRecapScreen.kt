@@ -1,6 +1,5 @@
 package com.example.ui.feature.report
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,39 +17,34 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TableView
-import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TrackChanges
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,17 +98,16 @@ private data class AttendanceDisplayRow(
     val status: AttendanceRowStatus
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TechnicianRecapScreen(
-    onBack: () -> Unit,
+fun RecapContent(
     isAdmin: Boolean = true,
     currentUserName: String = "Admin",
     formatCurrency: (Double) -> String = ::defaultFormatRupiah,
-    recapViewModel: RecapViewModel = viewModel()
+    recapViewModel: RecapViewModel = viewModel(),
+    selectedTabIndex: Int = 0,
+    onTabSelected: ((Int) -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
-    BackHandler { onBack() }
-
     val uiState by recapViewModel.recapState.collectAsState()
     val technicians by recapViewModel.technicians.collectAsState()
     val selectedTechId by recapViewModel.selectedTechnicianId.collectAsState()
@@ -127,7 +120,11 @@ fun TechnicianRecapScreen(
     val defaultTargetPoints by recapViewModel.defaultTargetPoints.collectAsState()
 
     val tabs = listOf("Ringkasan", "Kehadiran", "Poin", "Kerjaan", "Gaji", "Ijin", "Bon")
-    var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
+    var internalTabIndex by rememberSaveable { mutableStateOf(selectedTabIndex) }
+    val activeTabIndex = if (onTabSelected != null) selectedTabIndex else internalTabIndex
+    val selectTab: (Int) -> Unit = { idx ->
+        if (onTabSelected != null) onTabSelected(idx) else internalTabIndex = idx
+    }
     var exportMenuExpanded by remember { mutableStateOf(false) }
     var isExporting by remember { mutableStateOf(false) }
     var exportError by remember { mutableStateOf<String?>(null) }
@@ -158,320 +155,287 @@ fun TechnicianRecapScreen(
         else technicians.firstOrNull { it.id.toString() == selectedTechId }?.name ?: "Semua Teknisi"
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Rekap Teknisi",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(bottom = 8.dp)
+    ) {
+        RecapFilterBar(
+            technicians = technicians,
+            selectedTechnicianId = selectedTechId,
+            selectedPeriod = selectedPeriod,
+            fromMillis = fromMillis,
+            toMillis = toMillis,
+            onTechnicianSelected = recapViewModel::selectTechnician,
+            onPeriodSelected = recapViewModel::selectPeriodPreset,
+            onCustomDateRangeSelected = recapViewModel::setCustomDateRange,
+            trailingActions = {
+                Box {
                     IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("recap_back_button")
+                        onClick = { exportMenuExpanded = true },
+                        enabled = !isExporting && !isLoading,
+                        modifier = Modifier.testTag("recap_export_button")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Kembali"
-                        )
-                    }
-                },
-                actions = {
-                    Box {
-                        IconButton(
-                            onClick = { exportMenuExpanded = true },
-                            enabled = !isExporting && !isLoading,
-                            modifier = Modifier.testTag("recap_export_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Ekspor CSV / PDF",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = exportMenuExpanded,
-                            onDismissRequest = { exportMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "Ekspor CSV (${tabs[selectedTabIndex]})",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.TableView,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                onClick = {
-                                    exportMenuExpanded = false
-                                    exportError = null
-                                    exportNotice = null
-                                    isExporting = true
-                                    val snapshotState = uiState
-                                    val activeTab = selectedTabIndex
-                                    val singleTech = !selectedTechId.isNullOrBlank()
-                                    coroutineScope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            RecapExporter.exportCsvAndShare(context, snapshotState, activeTab, singleTech)
-                                        }
-                                        isExporting = false
-                                        result.onSuccess { name ->
-                                            exportNotice = "Siap dibagikan: $name"
-                                        }.onFailure { err ->
-                                            exportError = "Gagal ekspor CSV: ${err.localizedMessage ?: "Terjadi kesalahan"}"
-                                        }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("recap_export_csv")
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "Ekspor PDF (Ringkasan + Gaji)",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.PictureAsPdf,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                onClick = {
-                                    exportMenuExpanded = false
-                                    exportError = null
-                                    exportNotice = null
-                                    isExporting = true
-                                    val snapshotState = uiState
-                                    val singleTech = !selectedTechId.isNullOrBlank()
-                                    coroutineScope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            RecapExporter.exportPdfAndShare(
-                                                context = context,
-                                                state = snapshotState,
-                                                technicianFilterLabel = techFilterLabel,
-                                                singleTechnicianSelected = singleTech,
-                                                formatCurrency = formatCurrency
-                                            )
-                                        }
-                                        isExporting = false
-                                        result.onSuccess { name ->
-                                            exportNotice = "Siap dibagikan: $name"
-                                        }.onFailure { err ->
-                                            exportError = "Gagal ekspor PDF: ${err.localizedMessage ?: "Terjadi kesalahan"}"
-                                        }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("recap_export_pdf")
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = { recapViewModel.refresh() },
-                        modifier = Modifier.testTag("recap_refresh_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Muat ulang rekap",
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Ekspor CSV / PDF",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                )
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp)
-        ) {
-            RecapFilterBar(
-                technicians = technicians,
-                selectedTechnicianId = selectedTechId,
-                selectedPeriod = selectedPeriod,
-                fromMillis = fromMillis,
-                toMillis = toMillis,
-                onTechnicianSelected = recapViewModel::selectTechnician,
-                onPeriodSelected = recapViewModel::selectPeriodPreset,
-                onCustomDateRangeSelected = recapViewModel::setCustomDateRange
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            ScrollableTabRow(
-                selectedTabIndex = selectedTabIndex,
-                edgePadding = 0.dp,
-                containerColor = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.primary,
-                indicator = { tabPositions ->
-                    if (selectedTabIndex < tabPositions.size) {
-                        TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                            color = MaterialTheme.colorScheme.primary,
-                            height = 3.dp
+                    DropdownMenu(
+                        expanded = exportMenuExpanded,
+                        onDismissRequest = { exportMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Ekspor CSV (${tabs[activeTabIndex]})",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.TableView,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            onClick = {
+                                exportMenuExpanded = false
+                                exportError = null
+                                exportNotice = null
+                                isExporting = true
+                                val snapshotState = uiState
+                                val activeTab = activeTabIndex
+                                val singleTech = !selectedTechId.isNullOrBlank()
+                                coroutineScope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        RecapExporter.exportCsvAndShare(context, snapshotState, activeTab, singleTech)
+                                    }
+                                    isExporting = false
+                                    result.onSuccess { name ->
+                                        exportNotice = "Siap dibagikan: $name"
+                                    }.onFailure { err ->
+                                        exportError = "Gagal ekspor CSV: ${err.localizedMessage ?: "Terjadi kesalahan"}"
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("recap_export_csv")
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Ekspor PDF (Ringkasan + Gaji)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            onClick = {
+                                exportMenuExpanded = false
+                                exportError = null
+                                exportNotice = null
+                                isExporting = true
+                                val snapshotState = uiState
+                                val singleTech = !selectedTechId.isNullOrBlank()
+                                coroutineScope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        RecapExporter.exportPdfAndShare(
+                                            context = context,
+                                            state = snapshotState,
+                                            technicianFilterLabel = techFilterLabel,
+                                            singleTechnicianSelected = singleTech,
+                                            formatCurrency = formatCurrency
+                                        )
+                                    }
+                                    isExporting = false
+                                    result.onSuccess { name ->
+                                        exportNotice = "Siap dibagikan: $name"
+                                    }.onFailure { err ->
+                                        exportError = "Gagal ekspor PDF: ${err.localizedMessage ?: "Terjadi kesalahan"}"
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("recap_export_pdf")
                         )
                     }
-                },
+                }
+                IconButton(
+                    onClick = { recapViewModel.refresh() },
+                    modifier = Modifier.testTag("recap_refresh_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Muat ulang rekap",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ScrollableTabRow(
+            selectedTabIndex = activeTabIndex,
+            edgePadding = 0.dp,
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.primary,
+            indicator = { tabPositions ->
+                if (activeTabIndex < tabPositions.size) {
+                    TabRowDefaults.SecondaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(tabPositions[activeTabIndex]),
+                        color = MaterialTheme.colorScheme.primary,
+                        height = 3.dp
+                    )
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("recap_tab_row")
+        ) {
+            tabs.forEachIndexed { index, title ->
+                Tab(
+                    selected = activeTabIndex == index,
+                    onClick = { selectTab(index) },
+                    text = {
+                        Text(
+                            text = title,
+                            fontWeight = if (activeTabIndex == index) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("recap_tab_$index")
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val displayError = exportError ?: errorMessage
+        if (displayError != null) {
+            Surface(
+                shape = RadiusMedium,
+                color = MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("recap_tab_row")
+                    .padding(bottom = 8.dp)
             ) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTabIndex == index,
-                        onClick = { selectedTabIndex = index },
-                        text = {
-                            Text(
-                                text = title,
-                                fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("recap_tab_$index")
-                    )
-                }
+                Text(
+                    text = displayError,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val displayError = exportError ?: errorMessage
-            if (displayError != null) {
-                Surface(
-                    shape = RadiusMedium,
-                    color = MaterialTheme.colorScheme.errorContainer,
+        val displayNotice = exportNotice ?: actionMessage
+        if (displayNotice != null) {
+            Surface(
+                shape = RadiusMedium,
+                color = MaterialTheme.extendedColors.successContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = displayError,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        text = displayNotice,
+                        color = MaterialTheme.extendedColors.onSuccessContainer,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp)
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            exportNotice = null
+                            recapViewModel.clearActionMessage()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("OK")
+                    }
                 }
             }
+        }
 
-            val displayNotice = exportNotice ?: actionMessage
-            if (displayNotice != null) {
-                Surface(
-                    shape = RadiusMedium,
-                    color = MaterialTheme.extendedColors.successContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = displayNotice,
-                            color = MaterialTheme.extendedColors.onSuccessContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        androidx.compose.material3.TextButton(
-                            onClick = {
-                                exportNotice = null
-                                recapViewModel.clearActionMessage()
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("OK")
-                        }
-                    }
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
-            }
-
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (isLoading) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                } else {
-                    when (selectedTabIndex) {
-                        0 -> RecapSummaryTab(
-                            state = uiState,
-                            formatCurrency = formatCurrency
-                        )
-                        1 -> RecapAttendanceTab(
-                            state = uiState,
-                            singleTechnicianSelected = !selectedTechId.isNullOrBlank()
-                        )
-                        2 -> RecapPointsTab(
-                            state = uiState,
-                            defaultTargetPoints = defaultTargetPoints
-                        )
-                        3 -> RecapWorkTab(state = uiState)
-                        4 -> RecapPayrollTab(
-                            state = uiState,
-                            singleTechnicianSelected = !selectedTechId.isNullOrBlank(),
-                            isAdmin = isAdmin,
-                            formatCurrency = formatCurrency,
-                            onOpenRateDialog = { item ->
-                                if (isAdmin) activeRateTarget = item
-                            }
-                        )
-                        5 -> RecapIjinTab(
-                            state = uiState,
-                            isAdmin = isAdmin,
-                            onUpdateStatus = { item, newStatus ->
-                                recapViewModel.updateIjinStatus(
-                                    item = item,
-                                    newStatus = newStatus,
-                                    isAdmin = isAdmin,
-                                    reviewedBy = currentUserName
-                                )
-                            }
-                        )
-                        6 -> RecapBonTab(
-                            state = uiState,
-                            technicians = technicians,
-                            selectedTechnicianId = selectedTechId,
-                            isAdmin = isAdmin,
-                            formatCurrency = formatCurrency,
-                            onAddBon = { techId, nominal, keterangan ->
-                                recapViewModel.addBon(techId, nominal, keterangan, isAdmin)
-                            },
-                            onAddPotongan = { bonId, nominal ->
-                                recapViewModel.addBonPotongan(bonId, nominal, isAdmin)
-                            }
-                        )
-                    }
+            } else {
+                when (activeTabIndex) {
+                    0 -> RecapSummaryTab(
+                        state = uiState,
+                        formatCurrency = formatCurrency
+                    )
+                    1 -> RecapAttendanceTab(
+                        state = uiState,
+                        singleTechnicianSelected = !selectedTechId.isNullOrBlank()
+                    )
+                    2 -> RecapPointsTab(
+                        state = uiState,
+                        defaultTargetPoints = defaultTargetPoints
+                    )
+                    3 -> RecapWorkTab(state = uiState)
+                    4 -> RecapPayrollTab(
+                        state = uiState,
+                        singleTechnicianSelected = !selectedTechId.isNullOrBlank(),
+                        isAdmin = isAdmin,
+                        formatCurrency = formatCurrency,
+                        onOpenRateDialog = { item ->
+                            if (isAdmin) activeRateTarget = item
+                        }
+                    )
+                    5 -> RecapIjinTab(
+                        state = uiState,
+                        isAdmin = isAdmin,
+                        onUpdateStatus = { item, newStatus ->
+                            recapViewModel.updateIjinStatus(
+                                item = item,
+                                newStatus = newStatus,
+                                isAdmin = isAdmin,
+                                reviewedBy = currentUserName
+                            )
+                        }
+                    )
+                    6 -> RecapBonTab(
+                        state = uiState,
+                        technicians = technicians,
+                        selectedTechnicianId = selectedTechId,
+                        isAdmin = isAdmin,
+                        formatCurrency = formatCurrency,
+                        onAddBon = { techId, nominal, keterangan ->
+                            recapViewModel.addBon(techId, nominal, keterangan, isAdmin)
+                        },
+                        onAddPotongan = { bonId, nominal ->
+                            recapViewModel.addBonPotongan(bonId, nominal, isAdmin)
+                        }
+                    )
                 }
             }
         }
