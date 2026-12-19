@@ -1,7 +1,11 @@
 package com.example.ui.feature.employee
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.DatePickerDialog
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RequestQuote
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -76,6 +81,7 @@ import com.example.data.EmployeeRequest
 import com.example.data.PayrollConfig
 import com.example.data.Technician
 import com.example.data.User
+import com.example.domain.AutoAttendanceRules
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.PayrollMode
 import com.example.ui.AppViewModel
@@ -84,7 +90,12 @@ import com.example.ui.theme.RadiusLarge
 import com.example.ui.theme.RadiusMedium
 import com.example.ui.theme.RadiusSmall
 import com.example.ui.theme.extendedColors
+import com.example.util.AutoAttendanceScheduler
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.util.Calendar
 import java.util.Locale
 
@@ -911,6 +922,58 @@ fun EmployeeTeamAndConfigTab(
     var ptsLowStr by rememberSaveable { mutableStateOf(payrollConfig.pointsLow.toString()) }
     var ptsMedStr by rememberSaveable { mutableStateOf(payrollConfig.pointsMedium.toString()) }
     var ptsHighStr by rememberSaveable { mutableStateOf(payrollConfig.pointsHigh.toString()) }
+    var autoAttEnabled by rememberSaveable { mutableStateOf(payrollConfig.absensiOtomatisAktif) }
+    var shopLat by rememberSaveable { mutableStateOf(payrollConfig.shopLatitude) }
+    var shopLng by rememberSaveable { mutableStateOf(payrollConfig.shopLongitude) }
+    var radiusStr by rememberSaveable { mutableStateOf(payrollConfig.attendanceRadiusMeters.toString()) }
+    var defaultBreakStart by rememberSaveable { mutableStateOf(payrollConfig.defaultBreakStart) }
+    var defaultBreakEnd by rememberSaveable { mutableStateOf(payrollConfig.defaultBreakEnd) }
+    var defaultWorkEnd by rememberSaveable { mutableStateOf(payrollConfig.defaultWorkEnd) }
+    var checkInIntervalStr by rememberSaveable { mutableStateOf(payrollConfig.checkInIntervalMinutes.toString()) }
+    var checkOutIntervalStr by rememberSaveable { mutableStateOf(payrollConfig.checkOutIntervalMinutes.toString()) }
+    var postVerifyStr by rememberSaveable { mutableStateOf(payrollConfig.postCheckoutVerifyMinutes.toString()) }
+    var isFetchingLocation by remember { mutableStateOf(false) }
+
+    val captureShopLocation: () -> Unit = {
+        scope.launch {
+            isFetchingLocation = true
+            try {
+                val fused = LocationServices.getFusedLocationProviderClient(context)
+                val cts = CancellationTokenSource()
+                val priority = if (AutoAttendanceScheduler.hasFineLocationPermission(context)) {
+                    Priority.PRIORITY_HIGH_ACCURACY
+                } else {
+                    Priority.PRIORITY_BALANCED_POWER_ACCURACY
+                }
+                @SuppressLint("MissingPermission")
+                val loc = fused.getCurrentLocation(priority, cts.token).await()
+                cts.cancel()
+                if (loc != null) {
+                    shopLat = loc.latitude
+                    shopLng = loc.longitude
+                    Toast.makeText(context, "Lokasi toko berhasil diambil.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Gagal mendapatkan lokasi GPS. Pastikan GPS aktif.", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, e.localizedMessage ?: "Gagal mengambil lokasi.", Toast.LENGTH_LONG).show()
+            } finally {
+                isFetchingLocation = false
+            }
+        }
+    }
+
+    val shopLocationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            captureShopLocation()
+        } else {
+            Toast.makeText(context, "Izin lokasi diperlukan untuk mengambil koordinat toko.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     LaunchedEffect(payrollConfig.updatedAt) {
         startHourStr = payrollConfig.workStartHour.toString()
@@ -922,6 +985,16 @@ fun EmployeeTeamAndConfigTab(
         ptsLowStr = payrollConfig.pointsLow.toString()
         ptsMedStr = payrollConfig.pointsMedium.toString()
         ptsHighStr = payrollConfig.pointsHigh.toString()
+        autoAttEnabled = payrollConfig.absensiOtomatisAktif
+        shopLat = payrollConfig.shopLatitude
+        shopLng = payrollConfig.shopLongitude
+        radiusStr = payrollConfig.attendanceRadiusMeters.toString()
+        defaultBreakStart = payrollConfig.defaultBreakStart
+        defaultBreakEnd = payrollConfig.defaultBreakEnd
+        defaultWorkEnd = payrollConfig.defaultWorkEnd
+        checkInIntervalStr = payrollConfig.checkInIntervalMinutes.toString()
+        checkOutIntervalStr = payrollConfig.checkOutIntervalMinutes.toString()
+        postVerifyStr = payrollConfig.postCheckoutVerifyMinutes.toString()
     }
 
     var showTechDialog by remember { mutableStateOf(false) }
@@ -930,6 +1003,10 @@ fun EmployeeTeamAndConfigTab(
     var techPhone by remember { mutableStateOf("") }
     var techEmail by remember { mutableStateOf("") }
     var techDailyRate by remember { mutableStateOf("") }
+    var techJamMasuk by remember { mutableStateOf("") }
+    var techIstirahatMulai by remember { mutableStateOf("") }
+    var techIstirahatSelesai by remember { mutableStateOf("") }
+    var techJamPulang by remember { mutableStateOf("") }
     var techAvailable by remember { mutableStateOf(true) }
     var showEmailPicker by remember { mutableStateOf(false) }
 
@@ -1051,8 +1128,146 @@ fun EmployeeTeamAndConfigTab(
                         )
                     }
 
+                    // === Pengaturan Absensi Otomatis Berbasis Lokasi ===
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Absensi Otomatis (Lokasi)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (shopLat != null && shopLng != null) {
+                                    "Toko: %.5f, %.5f".format(Locale.US, shopLat, shopLng)
+                                } else {
+                                    "Lokasi toko belum diatur"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Switch(
+                            checked = autoAttEnabled,
+                            onCheckedChange = { autoAttEnabled = it },
+                            modifier = Modifier.testTag("switch_auto_attendance_enabled")
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = {
+                                if (AutoAttendanceScheduler.hasLocationPermission(context)) {
+                                    captureShopLocation()
+                                } else {
+                                    shopLocationPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                }
+                            },
+                            enabled = !isFetchingLocation,
+                            shape = RadiusMedium,
+                            modifier = Modifier
+                                .weight(1.4f)
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_capture_shop_location")
+                        ) {
+                            Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isFetchingLocation) "Mengambil..." else "Ambil Lokasi Saat Ini",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedTextField(
+                            value = radiusStr,
+                            onValueChange = { radiusStr = it.filter { c -> c.isDigit() } },
+                            label = { Text("Radius (m)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(0.9f)
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = defaultBreakStart,
+                            onValueChange = { defaultBreakStart = it },
+                            label = { Text("Istirahat Mulai") },
+                            placeholder = { Text("12:00") },
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = defaultBreakEnd,
+                            onValueChange = { defaultBreakEnd = it },
+                            label = { Text("Istirahat Selesai") },
+                            placeholder = { Text("13:00") },
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = defaultWorkEnd,
+                            onValueChange = { defaultWorkEnd = it },
+                            label = { Text("Jam Pulang") },
+                            placeholder = { Text("17:00") },
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = checkInIntervalStr,
+                            onValueChange = { checkInIntervalStr = it.filter { c -> c.isDigit() } },
+                            label = { Text("Cek Masuk (m)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = checkOutIntervalStr,
+                            onValueChange = { checkOutIntervalStr = it.filter { c -> c.isDigit() } },
+                            label = { Text("Cek Pulang (m)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = postVerifyStr,
+                            onValueChange = { postVerifyStr = it.filter { c -> c.isDigit() } },
+                            label = { Text("Batas Verif (m)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
                     Button(
                         onClick = {
+                            if (!AutoAttendanceRules.isValidHourMinute(defaultBreakStart) ||
+                                !AutoAttendanceRules.isValidHourMinute(defaultBreakEnd) ||
+                                !AutoAttendanceRules.isValidHourMinute(defaultWorkEnd)
+                            ) {
+                                Toast.makeText(context, "Format jam default harus HH:mm (contoh 12:00).", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
                             scope.launch {
                                 val res = viewModel.savePayrollConfig(
                                     workStartHour = startHourStr.toIntOrNull() ?: 9,
@@ -1063,7 +1278,18 @@ fun EmployeeTeamAndConfigTab(
                                     targetBonusAmount = targetBonusStr.toDoubleOrNull() ?: 50000.0,
                                     pointsLow = ptsLowStr.toIntOrNull() ?: 10,
                                     pointsMedium = ptsMedStr.toIntOrNull() ?: 25,
-                                    pointsHigh = ptsHighStr.toIntOrNull() ?: 50
+                                    pointsHigh = ptsHighStr.toIntOrNull() ?: 50,
+                                    absensiOtomatisAktif = autoAttEnabled,
+                                    shopLatitude = shopLat,
+                                    shopLongitude = shopLng,
+                                    attendanceRadiusMeters = radiusStr.toIntOrNull() ?: 100,
+                                    defaultBreakStart = defaultBreakStart.trim().ifBlank { "12:00" },
+                                    defaultBreakEnd = defaultBreakEnd.trim().ifBlank { "13:00" },
+                                    defaultWorkEnd = defaultWorkEnd.trim().ifBlank { "17:00" },
+                                    checkInIntervalMinutes = checkInIntervalStr.toIntOrNull() ?: 5,
+                                    checkOutIntervalMinutes = checkOutIntervalStr.toIntOrNull() ?: 10,
+                                    postCheckoutVerifyMinutes = postVerifyStr.toIntOrNull() ?: 60,
+                                    updateAutoAttendanceFields = true
                                 )
                                 res.onSuccess {
                                     Toast.makeText(context, "Aturan gaji & absensi disimpan.", Toast.LENGTH_SHORT).show()
@@ -1293,6 +1519,10 @@ fun EmployeeTeamAndConfigTab(
                         techPhone = ""
                         techEmail = ""
                         techDailyRate = "100000"
+                        techJamMasuk = ""
+                        techIstirahatMulai = ""
+                        techIstirahatSelesai = ""
+                        techJamPulang = ""
                         techAvailable = true
                         showTechDialog = true
                     },
@@ -1391,6 +1621,14 @@ fun EmployeeTeamAndConfigTab(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val effSched = AutoAttendanceRules.resolveSchedule(tech, payrollConfig)
+                        Text(
+                            text = "Jadwal: ${effSched.jamMasuk} • ${effSched.jamIstirahatMulai}-${effSched.jamIstirahatSelesai} • ${effSched.jamPulang}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     IconButton(
                         onClick = {
@@ -1399,6 +1637,10 @@ fun EmployeeTeamAndConfigTab(
                             techPhone = tech.phone
                             techEmail = tech.userEmail
                             techDailyRate = if (tech.dailyRate > 0.0) tech.dailyRate.toLong().toString() else ""
+                            techJamMasuk = tech.jamMasuk.orEmpty()
+                            techIstirahatMulai = tech.jamIstirahatMulai.orEmpty()
+                            techIstirahatSelesai = tech.jamIstirahatSelesai.orEmpty()
+                            techJamPulang = tech.jamPulang.orEmpty()
                             techAvailable = tech.isAvailable
                             showTechDialog = true
                         },
@@ -1487,6 +1729,51 @@ fun EmployeeTeamAndConfigTab(
                         shape = RadiusMedium,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Text(
+                        text = "Jadwal Kerja (opsional, kosong = ikut pengaturan umum)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = techJamMasuk,
+                            onValueChange = { techJamMasuk = it },
+                            label = { Text("Masuk") },
+                            placeholder = { Text(AutoAttendanceRules.formatHourMinute(payrollConfig.workStartHour, payrollConfig.workStartMinute)) },
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = techJamPulang,
+                            onValueChange = { techJamPulang = it },
+                            label = { Text("Pulang") },
+                            placeholder = { Text(payrollConfig.defaultWorkEnd) },
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = techIstirahatMulai,
+                            onValueChange = { techIstirahatMulai = it },
+                            label = { Text("Istirahat Mulai") },
+                            placeholder = { Text(payrollConfig.defaultBreakStart) },
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = techIstirahatSelesai,
+                            onValueChange = { techIstirahatSelesai = it },
+                            label = { Text("Istirahat Selesai") },
+                            placeholder = { Text(payrollConfig.defaultBreakEnd) },
+                            singleLine = true,
+                            shape = RadiusMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1504,13 +1791,26 @@ fun EmployeeTeamAndConfigTab(
                             Toast.makeText(context, "Nama teknisi wajib diisi", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
+                        if (!AutoAttendanceRules.isValidHourMinute(techJamMasuk) ||
+                            !AutoAttendanceRules.isValidHourMinute(techIstirahatMulai) ||
+                            !AutoAttendanceRules.isValidHourMinute(techIstirahatSelesai) ||
+                            !AutoAttendanceRules.isValidHourMinute(techJamPulang)
+                        ) {
+                            Toast.makeText(context, "Format jadwal harus HH:mm atau dikosongkan.", Toast.LENGTH_LONG).show()
+                            return@Button
+                        }
                         viewModel.saveTechnician(
                             id = editTechId,
                             name = techName.trim(),
                             phone = techPhone.trim(),
                             isAvailable = techAvailable,
                             userEmail = techEmail.trim().lowercase(Locale.ROOT),
-                            dailyRate = techDailyRate.toDoubleOrNull() ?: 0.0
+                            dailyRate = techDailyRate.toDoubleOrNull() ?: 0.0,
+                            jamMasuk = techJamMasuk.trim().takeIf { it.isNotBlank() },
+                            jamIstirahatMulai = techIstirahatMulai.trim().takeIf { it.isNotBlank() },
+                            jamIstirahatSelesai = techIstirahatSelesai.trim().takeIf { it.isNotBlank() },
+                            jamPulang = techJamPulang.trim().takeIf { it.isNotBlank() },
+                            updateScheduleFields = true
                         )
                         showTechDialog = false
                         Toast.makeText(context, "Data teknisi disimpan.", Toast.LENGTH_SHORT).show()

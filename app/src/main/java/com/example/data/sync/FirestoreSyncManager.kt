@@ -297,6 +297,8 @@ class FirestoreSyncManager(
         sanitizeDocId("snap_${item.periode}_${item.teknisiId}")
     fun snapshotPeriodeRevisionDocId(item: SnapshotPeriodeRevision): String =
         sanitizeDocId("snaprev_${item.waktu}_${item.periode}_${item.teknisiId}")
+    fun lokasiCekDocId(item: LokasiCek): String =
+        sanitizeDocId("lokcek_${item.teknisiId}_${item.waktu}_${item.jenis.name}")
 
     fun serviceProductDocId(s: ServiceProduct): String =
         sanitizeDocId("sp_" + s.name.lowercase().trim().replace("\\s+".toRegex(), "_"))
@@ -534,6 +536,9 @@ class FirestoreSyncManager(
                 "snapshot_periode_revisions" -> appDao.getAllSnapshotPeriodeRevisionsList()
                     .filter { snapshotPeriodeRevisionDocId(it) == docId }
                     .forEach { appDao.deleteSnapshotPeriodeRevision(it) }
+                "lokasi_cek" -> appDao.getAllLokasiCekList()
+                    .filter { lokasiCekDocId(it) == docId }
+                    .forEach { appDao.deleteLokasiCek(it) }
                 "users" -> appDao.getAllUsers().first()
                     .filter { !isOwnerEmail(it.username) && userDocId(it).equals(docId, ignoreCase = true) }
                     .forEach { appDao.deleteUser(it) }
@@ -670,6 +675,7 @@ class FirestoreSyncManager(
             registerCollectionListener(db, "bon_potongan", ::applyRemoteBonPotongan)
             registerCollectionListener(db, "snapshot_periode", ::applyRemoteSnapshotPeriode)
             registerCollectionListener(db, "snapshot_periode_revisions", ::applyRemoteSnapshotPeriodeRevision)
+            registerCollectionListener(db, "lokasi_cek", ::applyRemoteLokasiCek)
             registerCollectionListener(db, "users", ::applyRemoteUser)
             registerHeartbeat(db)
         }
@@ -918,6 +924,10 @@ class FirestoreSyncManager(
                 isAvailable = data["isAvailable"] as? Boolean ?: existing?.isAvailable ?: true,
                 userEmail = email.ifBlank { existing?.userEmail ?: "" },
                 dailyRate = (data["dailyRate"] as? Number)?.toDouble() ?: existing?.dailyRate ?: 0.0,
+                jamMasuk = if (data.containsKey("jamMasuk")) (data["jamMasuk"] as? String)?.takeIf { it.isNotBlank() } else existing?.jamMasuk,
+                jamIstirahatMulai = if (data.containsKey("jamIstirahatMulai")) (data["jamIstirahatMulai"] as? String)?.takeIf { it.isNotBlank() } else existing?.jamIstirahatMulai,
+                jamIstirahatSelesai = if (data.containsKey("jamIstirahatSelesai")) (data["jamIstirahatSelesai"] as? String)?.takeIf { it.isNotBlank() } else existing?.jamIstirahatSelesai,
+                jamPulang = if (data.containsKey("jamPulang")) (data["jamPulang"] as? String)?.takeIf { it.isNotBlank() } else existing?.jamPulang,
                 updatedAt = remoteUpdatedAt
             )
         )
@@ -1089,6 +1099,16 @@ class FirestoreSyncManager(
                 pointsLow = (data["pointsLow"] as? Number)?.toInt() ?: 10,
                 pointsMedium = (data["pointsMedium"] as? Number)?.toInt() ?: 25,
                 pointsHigh = (data["pointsHigh"] as? Number)?.toInt() ?: 50,
+                absensiOtomatisAktif = data["absensiOtomatisAktif"] as? Boolean ?: existing?.absensiOtomatisAktif ?: false,
+                shopLatitude = if (data.containsKey("shopLatitude")) (data["shopLatitude"] as? Number)?.toDouble() else existing?.shopLatitude,
+                shopLongitude = if (data.containsKey("shopLongitude")) (data["shopLongitude"] as? Number)?.toDouble() else existing?.shopLongitude,
+                attendanceRadiusMeters = (data["attendanceRadiusMeters"] as? Number)?.toInt() ?: existing?.attendanceRadiusMeters ?: 100,
+                defaultBreakStart = (data["defaultBreakStart"] as? String)?.takeIf { it.isNotBlank() } ?: existing?.defaultBreakStart ?: "12:00",
+                defaultBreakEnd = (data["defaultBreakEnd"] as? String)?.takeIf { it.isNotBlank() } ?: existing?.defaultBreakEnd ?: "13:00",
+                defaultWorkEnd = (data["defaultWorkEnd"] as? String)?.takeIf { it.isNotBlank() } ?: existing?.defaultWorkEnd ?: "17:00",
+                checkInIntervalMinutes = (data["checkInIntervalMinutes"] as? Number)?.toInt() ?: existing?.checkInIntervalMinutes ?: 5,
+                checkOutIntervalMinutes = (data["checkOutIntervalMinutes"] as? Number)?.toInt() ?: existing?.checkOutIntervalMinutes ?: 10,
+                postCheckoutVerifyMinutes = (data["postCheckoutVerifyMinutes"] as? Number)?.toInt() ?: existing?.postCheckoutVerifyMinutes ?: 60,
                 updatedAt = remoteUpdatedAt
             )
         )
@@ -1124,6 +1144,8 @@ class FirestoreSyncManager(
             isLate = data["isLate"] as? Boolean ?: false,
             lateMinutes = (data["lateMinutes"] as? Number)?.toInt() ?: 0,
             status = data["status"] as? String ?: "HADIR",
+            sumber = (data["sumber"] as? String)?.takeIf { it.isNotBlank() } ?: existing?.sumber ?: "MANUAL",
+            checkOutSource = if (data.containsKey("checkOutSource")) (data["checkOutSource"] as? String)?.takeIf { it.isNotBlank() } else existing?.checkOutSource,
             notes = data["notes"] as? String ?: "",
             updatedAt = updatedAt
         )
@@ -1468,6 +1490,44 @@ class FirestoreSyncManager(
         )
     }
 
+    private suspend fun applyRemoteLokasiCek(doc: DocumentSnapshot) {
+        if (isTombstoned("lokasi_cek", doc.id)) return
+        val data = doc.data ?: return
+        val waktu = (data["waktu"] as? Number)?.toLong() ?: return
+        val jenisStr = (data["jenis"] as? String)?.trim()?.uppercase(Locale.ROOT) ?: return
+        val jenis = try {
+            JenisLokasiCek.valueOf(jenisStr)
+        } catch (_: Exception) {
+            return
+        }
+        val techName = data["teknisiName"] as? String ?: ""
+        val techEmail = (data["teknisiEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val remoteTechId = (data["teknisiId"] as? Number)?.toInt() ?: 0
+        val localTechId = if (techEmail.isNotBlank() || techName.isNotBlank()) {
+            resolveLocalTechnicianIdForRemote(techEmail, techName)
+        } else {
+            remoteTechId
+        }
+        if (localTechId <= 0) return
+
+        val remoteUpdatedAt = (data["updatedAt"] as? Number)?.toLong() ?: waktu
+        val existing = appDao.getLokasiCekByKey(localTechId, waktu, jenis)
+        if (existing != null && existing.updatedAt >= remoteUpdatedAt) return
+
+        appDao.insertLokasiCek(
+            LokasiCek(
+                id = existing?.id ?: 0,
+                teknisiId = localTechId,
+                waktu = waktu,
+                jenis = jenis,
+                dalamRadius = data["dalamRadius"] as? Boolean ?: false,
+                jarak = (data["jarak"] as? Number)?.toDouble() ?: 0.0,
+                mockLocation = data["mockLocation"] as? Boolean ?: false,
+                updatedAt = remoteUpdatedAt
+            )
+        )
+    }
+
     private fun parseRemoteUser(doc: DocumentSnapshot, existing: User?): User? {
         val data = doc.data ?: return null
         val email = (data["username"] as? String)?.trim()?.lowercase(Locale.ROOT) ?: return null
@@ -1730,6 +1790,9 @@ class FirestoreSyncManager(
                 for (rev in appDao.getAllSnapshotPeriodeRevisionsList()) {
                     if (pushDocInternal(db, "snapshot_periode_revisions", snapshotPeriodeRevisionDocId(rev), snapshotPeriodeRevisionToMap(rev, techsById[rev.teknisiId]), isUserMutation = false)) syncedCount++
                 }
+                for (lok in appDao.getAllLokasiCekList()) {
+                    if (pushDocInternal(db, "lokasi_cek", lokasiCekDocId(lok), lokasiCekToMap(lok, techsById[lok.teknisiId]), isUserMutation = false)) syncedCount++
+                }
                 for (user in appDao.getAllUsers().first().filter { it.username.contains("@") }) {
                     if (pushDocInternal(db, "users", userDocId(user), userToMap(user), isUserMutation = false)) syncedCount++
                 }
@@ -1758,6 +1821,7 @@ class FirestoreSyncManager(
                     pullCollection(db, "bon_potongan", ::applyRemoteBonPotongan)
                     pullCollection(db, "snapshot_periode", ::applyRemoteSnapshotPeriode)
                     pullCollection(db, "snapshot_periode_revisions", ::applyRemoteSnapshotPeriodeRevision)
+                    pullCollection(db, "lokasi_cek", ::applyRemoteLokasiCek)
                     pullCollection(db, "users", ::applyRemoteUser)
                 }
 
@@ -1922,6 +1986,10 @@ class FirestoreSyncManager(
         "isAvailable" to tech.isAvailable,
         "userEmail" to tech.userEmail,
         "dailyRate" to tech.dailyRate,
+        "jamMasuk" to tech.jamMasuk,
+        "jamIstirahatMulai" to tech.jamIstirahatMulai,
+        "jamIstirahatSelesai" to tech.jamIstirahatSelesai,
+        "jamPulang" to tech.jamPulang,
         "updatedAt" to tech.updatedAt,
         "sourceDeviceId" to deviceId,
         "syncUpdatedAt" to System.currentTimeMillis()
@@ -2021,6 +2089,16 @@ class FirestoreSyncManager(
         "pointsLow" to c.pointsLow,
         "pointsMedium" to c.pointsMedium,
         "pointsHigh" to c.pointsHigh,
+        "absensiOtomatisAktif" to c.absensiOtomatisAktif,
+        "shopLatitude" to c.shopLatitude,
+        "shopLongitude" to c.shopLongitude,
+        "attendanceRadiusMeters" to c.attendanceRadiusMeters,
+        "defaultBreakStart" to c.defaultBreakStart,
+        "defaultBreakEnd" to c.defaultBreakEnd,
+        "defaultWorkEnd" to c.defaultWorkEnd,
+        "checkInIntervalMinutes" to c.checkInIntervalMinutes,
+        "checkOutIntervalMinutes" to c.checkOutIntervalMinutes,
+        "postCheckoutVerifyMinutes" to c.postCheckoutVerifyMinutes,
         "updatedAt" to c.updatedAt,
         "sourceDeviceId" to deviceId,
         "syncUpdatedAt" to System.currentTimeMillis()
@@ -2037,6 +2115,8 @@ class FirestoreSyncManager(
         "isLate" to a.isLate,
         "lateMinutes" to a.lateMinutes,
         "status" to a.status,
+        "sumber" to a.sumber,
+        "checkOutSource" to a.checkOutSource,
         "notes" to a.notes,
         "updatedAt" to a.updatedAt,
         "sourceDeviceId" to deviceId,
@@ -2214,6 +2294,20 @@ class FirestoreSyncManager(
         "syncUpdatedAt" to System.currentTimeMillis()
     )
 
+    private fun lokasiCekToMap(item: LokasiCek, tech: Technician? = null) = mapOf(
+        "teknisiId" to item.teknisiId,
+        "teknisiName" to tech?.name,
+        "teknisiEmail" to tech?.userEmail,
+        "waktu" to item.waktu,
+        "jenis" to item.jenis.name,
+        "dalamRadius" to item.dalamRadius,
+        "jarak" to item.jarak,
+        "mockLocation" to item.mockLocation,
+        "updatedAt" to item.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
     private fun userToMap(user: User): Map<String, Any?> {
         val email = user.username.trim().lowercase(Locale.ROOT)
         val owner = isOwnerEmail(email)
@@ -2269,6 +2363,8 @@ class FirestoreSyncManager(
         launchUserPush("snapshot_periode", snapshotPeriodeDocId(item), snapshotPeriodeToMap(item, tech))
     fun pushSnapshotPeriodeRevision(item: SnapshotPeriodeRevision, tech: Technician? = null) =
         launchUserPush("snapshot_periode_revisions", snapshotPeriodeRevisionDocId(item), snapshotPeriodeRevisionToMap(item, tech))
+    fun pushLokasiCek(item: LokasiCek, tech: Technician? = null) =
+        launchUserPush("lokasi_cek", lokasiCekDocId(item), lokasiCekToMap(item, tech))
 
     fun pushUser(user: User) {
         if (!user.username.contains("@")) return
@@ -2492,6 +2588,15 @@ class FirestoreSyncManager(
         (doc.getString("periode") == item.periode) &&
             ((doc.get("teknisiId") as? Number)?.toInt() == item.teknisiId) &&
             ((doc.get("waktu") as? Number)?.toLong() == item.waktu)
+    }
+
+    fun deleteLokasiCekFromCloud(item: LokasiCek) = deleteMatchingFromCloud(
+        collectionName = "lokasi_cek",
+        primaryDocId = lokasiCekDocId(item)
+    ) { doc ->
+        ((doc.get("teknisiId") as? Number)?.toInt() == item.teknisiId) &&
+            ((doc.get("waktu") as? Number)?.toLong() == item.waktu) &&
+            (doc.getString("jenis") == item.jenis.name)
     }
 
     /**

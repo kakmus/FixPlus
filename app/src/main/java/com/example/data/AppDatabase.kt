@@ -34,9 +34,10 @@ import com.example.BuildConfig
         Bon::class,
         BonPotongan::class,
         SnapshotPeriode::class,
-        SnapshotPeriodeRevision::class
+        SnapshotPeriodeRevision::class,
+        LokasiCek::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -456,6 +457,48 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. Tambah jadwal kerja per teknisi (null = ikut pengaturan umum)
+                db.execSQL("ALTER TABLE `technicians` ADD COLUMN `jamMasuk` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `technicians` ADD COLUMN `jamIstirahatMulai` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `technicians` ADD COLUMN `jamIstirahatSelesai` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `technicians` ADD COLUMN `jamPulang` TEXT DEFAULT NULL")
+
+                // 2. Tambah konfigurasi absensi otomatis pada payroll_configs
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `absensiOtomatisAktif` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `shopLatitude` REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `shopLongitude` REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `attendanceRadiusMeters` INTEGER NOT NULL DEFAULT 100")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `defaultBreakStart` TEXT NOT NULL DEFAULT '12:00'")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `defaultBreakEnd` TEXT NOT NULL DEFAULT '13:00'")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `defaultWorkEnd` TEXT NOT NULL DEFAULT '17:00'")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `checkInIntervalMinutes` INTEGER NOT NULL DEFAULT 5")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `checkOutIntervalMinutes` INTEGER NOT NULL DEFAULT 10")
+                db.execSQL("ALTER TABLE `payroll_configs` ADD COLUMN `postCheckoutVerifyMinutes` INTEGER NOT NULL DEFAULT 60")
+
+                // 3. Perluas employee_attendances (data lama diberi sumber = MANUAL)
+                db.execSQL("ALTER TABLE `employee_attendances` ADD COLUMN `sumber` TEXT NOT NULL DEFAULT 'MANUAL'")
+                db.execSQL("ALTER TABLE `employee_attendances` ADD COLUMN `checkOutSource` TEXT DEFAULT NULL")
+
+                // 4. Buat tabel lokasi_cek (hanya hasil cek, bukan jejak lokasi mentah)
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `lokasi_cek` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`teknisiId` INTEGER NOT NULL, " +
+                        "`waktu` INTEGER NOT NULL, " +
+                        "`jenis` TEXT NOT NULL, " +
+                        "`dalamRadius` INTEGER NOT NULL, " +
+                        "`jarak` REAL NOT NULL, " +
+                        "`mockLocation` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_lokasi_cek_teknisiId` ON `lokasi_cek` (`teknisiId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_lokasi_cek_waktu` ON `lokasi_cek` (`waktu`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_lokasi_cek_jenis` ON `lokasi_cek` (`jenis`)")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val builder = Room.databaseBuilder(
@@ -476,7 +519,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_20_21,
                     MIGRATION_21_22,
                     MIGRATION_22_23,
-                    MIGRATION_23_24
+                    MIGRATION_23_24,
+                    MIGRATION_24_25
                 )
                  .fallbackToDestructiveMigration()
 

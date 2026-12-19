@@ -474,6 +474,25 @@ interface AppDao {
     @Delete
     suspend fun deleteSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision)
 
+    // === LOKASI CEK (ABSENSI OTOMATIS) ===
+    @Query("SELECT * FROM lokasi_cek ORDER BY waktu DESC")
+    fun getAllLokasiCek(): Flow<List<LokasiCek>>
+
+    @Query("SELECT * FROM lokasi_cek ORDER BY waktu DESC")
+    suspend fun getAllLokasiCekList(): List<LokasiCek>
+
+    @Query("SELECT * FROM lokasi_cek WHERE teknisiId = :teknisiId AND waktu BETWEEN :from AND :to ORDER BY waktu ASC")
+    suspend fun getLokasiCekForTechInRange(teknisiId: Int, from: Long, to: Long): List<LokasiCek>
+
+    @Query("SELECT * FROM lokasi_cek WHERE teknisiId = :teknisiId AND waktu = :waktu AND jenis = :jenis LIMIT 1")
+    suspend fun getLokasiCekByKey(teknisiId: Int, waktu: Long, jenis: JenisLokasiCek): LokasiCek?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLokasiCek(item: LokasiCek): Long
+
+    @Delete
+    suspend fun deleteLokasiCek(item: LokasiCek)
+
 
     @androidx.room.Transaction
     suspend fun executeCheckoutTransaction(

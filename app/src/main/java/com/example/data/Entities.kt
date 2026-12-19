@@ -26,6 +26,10 @@ data class Technician(
     val isAvailable: Boolean = true,
     val userEmail: String = "",
     val dailyRate: Double = 0.0,
+    val jamMasuk: String? = null,
+    val jamIstirahatMulai: String? = null,
+    val jamIstirahatSelesai: String? = null,
+    val jamPulang: String? = null,
     val updatedAt: Long = 0L
 )
 
@@ -350,6 +354,16 @@ data class PayrollConfig(
     val pointsLow: Int = 10,
     val pointsMedium: Int = 25,
     val pointsHigh: Int = 50,
+    val absensiOtomatisAktif: Boolean = false,
+    val shopLatitude: Double? = null,
+    val shopLongitude: Double? = null,
+    val attendanceRadiusMeters: Int = 100,
+    val defaultBreakStart: String = "12:00",
+    val defaultBreakEnd: String = "13:00",
+    val defaultWorkEnd: String = "17:00",
+    val checkInIntervalMinutes: Int = 5,
+    val checkOutIntervalMinutes: Int = 10,
+    val postCheckoutVerifyMinutes: Int = 60,
     val updatedAt: Long = 0L
 )
 
@@ -374,7 +388,9 @@ data class EmployeeAttendance(
     val checkOutAt: Long? = null,
     val isLate: Boolean = false,
     val lateMinutes: Int = 0,
-    val status: String = "HADIR", // HADIR, TERLAMBAT
+    val status: String = "HADIR", // HADIR, TERLAMBAT, IZIN, ALPHA, PULANG_AWAL, PERLU_VERIFIKASI
+    val sumber: String = "MANUAL", // AUTO, MANUAL
+    val checkOutSource: String? = null, // AUTO, MANUAL
     val notes: String = "",
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -597,4 +613,30 @@ data class SnapshotPeriodeRevision(
     val newNominalBonus: Double,
     val waktu: Long = System.currentTimeMillis(),
     val diubahOleh: String = "Admin"
+)
+
+enum class JenisLokasiCek {
+    MASUK,
+    ISTIRAHAT_MULAI,
+    ISTIRAHAT_SELESAI,
+    PULANG
+}
+
+@Entity(
+    tableName = "lokasi_cek",
+    indices = [
+        Index(value = ["teknisiId"]),
+        Index(value = ["waktu"]),
+        Index(value = ["jenis"])
+    ]
+)
+data class LokasiCek(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val teknisiId: Int,
+    val waktu: Long,
+    val jenis: JenisLokasiCek,
+    val dalamRadius: Boolean,
+    val jarak: Double,
+    val mockLocation: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
 )

@@ -57,5 +57,19 @@ class Converters {
             IjinStatus.DIAJUKAN
         }
     }
+
+    @TypeConverter
+    fun fromJenisLokasiCek(jenis: JenisLokasiCek): String {
+        return jenis.name
+    }
+
+    @TypeConverter
+    fun toJenisLokasiCek(value: String): JenisLokasiCek {
+        return try {
+            JenisLokasiCek.valueOf(value.trim().uppercase())
+        } catch (e: Exception) {
+            JenisLokasiCek.MASUK
+        }
+    }
 }
 

@@ -164,6 +164,13 @@ interface AppRepository {
     suspend fun getSnapshotPeriodeRevisionsFor(periode: String, teknisiId: Int): List<SnapshotPeriodeRevision>
     suspend fun insertSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision): Long
     suspend fun deleteSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision)
+
+    // === Lokasi Cek ===
+    val allLokasiCek: Flow<List<LokasiCek>>
+    suspend fun getAllLokasiCekList(): List<LokasiCek>
+    suspend fun getLokasiCekForTechInRange(teknisiId: Int, from: Long, to: Long): List<LokasiCek>
+    suspend fun insertLokasiCek(item: LokasiCek): Long
+    suspend fun deleteLokasiCek(item: LokasiCek)
 }
 
 class RoomAppRepository(private val appDao: AppDao) : AppRepository {
@@ -336,4 +343,12 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
     override suspend fun getSnapshotPeriodeRevisionsFor(periode: String, teknisiId: Int) = appDao.getSnapshotPeriodeRevisionsFor(periode, teknisiId)
     override suspend fun insertSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision) = appDao.insertSnapshotPeriodeRevision(revision)
     override suspend fun deleteSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision) = appDao.deleteSnapshotPeriodeRevision(revision)
+
+    // === Lokasi Cek ===
+    override val allLokasiCek: Flow<List<LokasiCek>> = appDao.getAllLokasiCek()
+    override suspend fun getAllLokasiCekList() = appDao.getAllLokasiCekList()
+    override suspend fun getLokasiCekForTechInRange(teknisiId: Int, from: Long, to: Long) =
+        appDao.getLokasiCekForTechInRange(teknisiId, from, to)
+    override suspend fun insertLokasiCek(item: LokasiCek) = appDao.insertLokasiCek(item)
+    override suspend fun deleteLokasiCek(item: LokasiCek) = appDao.deleteLokasiCek(item)
 }

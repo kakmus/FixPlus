@@ -34,6 +34,7 @@ object AppNotificationHelper {
     const val TAB_INVENTARIS = "INVENTARIS"
     const val TAB_SETTING = "SETTING"
     const val TAB_CATATAN = ReminderNotificationContract.TAB_CATATAN
+    const val TAB_KARYAWAN = "KARYAWAN"
 
     fun ensureAllChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -390,6 +391,32 @@ object AppNotificationHelper {
             title = "🔔 Notifikasi Sistem FixPlus Aktif",
             message = "Tes berhasil! Pengingat catatan, stok kritis, update servis, dan backup dapat dikirim ke notifikasi Android.",
             targetTab = TAB_CATATAN
+        )
+    }
+
+    fun buildLocationCheckForegroundNotification(context: Context): Notification {
+        ensureAllChannels(context)
+        return NotificationCompat.Builder(context, CHANNEL_BG_SERVICE)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentTitle("Memeriksa Lokasi Absensi")
+            .setContentText("Cek lokasi satu kali untuk absensi otomatis.")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .build()
+    }
+
+    fun showAutoAttendanceAlert(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        message: String
+    ): Boolean {
+        return showShopAlertNotification(
+            context = context,
+            notificationId = notificationId,
+            title = title,
+            message = message,
+            targetTab = TAB_KARYAWAN
         )
     }
 

@@ -336,6 +336,24 @@ class AppViewModel @JvmOverloads constructor(
                 }
             }
         }
+
+        // Otomatis selaraskan alarm absensi lokasi dengan akun teknisi yang sedang login
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                currentUser,
+                technicians,
+                payrollConfig
+            ) { user, techs, _ ->
+                if (user == null || user.role.equals("Admin", ignoreCase = true)) {
+                    null
+                } else {
+                    findTechnicianForUser(user, techs)?.id
+                }
+            }.collect { techId ->
+                com.example.util.AutoAttendancePreferences.setActiveTechnicianId(getApplication<Application>(), techId)
+                com.example.util.AutoAttendanceScheduler.rescheduleForActiveTechnician(getApplication<Application>())
+            }
+        }
     }
 
     // === Observables ===
@@ -560,7 +578,12 @@ class AppViewModel @JvmOverloads constructor(
         phone: String,
         isAvailable: Boolean,
         userEmail: String? = null,
-        dailyRate: Double? = null
+        dailyRate: Double? = null,
+        jamMasuk: String? = null,
+        jamIstirahatMulai: String? = null,
+        jamIstirahatSelesai: String? = null,
+        jamPulang: String? = null,
+        updateScheduleFields: Boolean = false
     ) {
         viewModelScope.launch {
             val existing = if (id != 0) repository.getTechnicianById(id) else null
@@ -573,6 +596,10 @@ class AppViewModel @JvmOverloads constructor(
                 isAvailable = isAvailable,
                 userEmail = resolvedEmail,
                 dailyRate = resolvedRate,
+                jamMasuk = if (updateScheduleFields) jamMasuk?.trim()?.takeIf { it.isNotBlank() } else existing?.jamMasuk,
+                jamIstirahatMulai = if (updateScheduleFields) jamIstirahatMulai?.trim()?.takeIf { it.isNotBlank() } else existing?.jamIstirahatMulai,
+                jamIstirahatSelesai = if (updateScheduleFields) jamIstirahatSelesai?.trim()?.takeIf { it.isNotBlank() } else existing?.jamIstirahatSelesai,
+                jamPulang = if (updateScheduleFields) jamPulang?.trim()?.takeIf { it.isNotBlank() } else existing?.jamPulang,
                 updatedAt = System.currentTimeMillis()
             )
             val newId = repository.insertTechnician(tech)
@@ -585,6 +612,7 @@ class AppViewModel @JvmOverloads constructor(
                 }
             }
             firestoreSyncManager.pushTechnician(savedTech)
+            com.example.util.AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(getApplication<Application>())
         }
     }
 
@@ -1314,6 +1342,8 @@ class AppViewModel @JvmOverloads constructor(
                 isLate = isLate,
                 lateMinutes = lateMinutes,
                 status = if (isLate) EmployeePayrollCalculator.STATUS_ATTENDANCE_LATE else EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT,
+                sumber = com.example.domain.AutoAttendanceRules.SOURCE_MANUAL,
+                checkOutSource = null,
                 notes = notes.trim(),
                 updatedAt = now
             )
@@ -1322,7 +1352,9 @@ class AppViewModel @JvmOverloads constructor(
                 return Result.failure(IllegalStateException("Absensi satu orang per hari tidak boleh ganda ($dateKey)."))
             }
             val saved = record.copy(id = insertedId.toInt())
+            com.example.util.AutoAttendancePreferences.setLateRunningDate(getApplication<Application>(), tech.id, null)
             firestoreSyncManager.pushEmployeeAttendance(saved)
+            com.example.util.AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(getApplication<Application>())
             repository.insertAuditLog(
                 AuditLog(
                     action = "ABSEN_MASUK",
@@ -1367,11 +1399,13 @@ class AppViewModel @JvmOverloads constructor(
             }
             val updated = existing.copy(
                 checkOutAt = now,
+                checkOutSource = com.example.domain.AutoAttendanceRules.SOURCE_MANUAL,
                 notes = mergedNotes,
                 updatedAt = now
             )
             repository.upsertAttendance(updated)
             firestoreSyncManager.pushEmployeeAttendance(updated)
+            com.example.util.AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(getApplication<Application>())
             repository.insertAuditLog(
                 AuditLog(
                     action = "ABSEN_PULANG",
@@ -1962,13 +1996,25 @@ class AppViewModel @JvmOverloads constructor(
         targetBonusAmount: Double,
         pointsLow: Int,
         pointsMedium: Int,
-        pointsHigh: Int
+        pointsHigh: Int,
+        absensiOtomatisAktif: Boolean? = null,
+        shopLatitude: Double? = null,
+        shopLongitude: Double? = null,
+        attendanceRadiusMeters: Int? = null,
+        defaultBreakStart: String? = null,
+        defaultBreakEnd: String? = null,
+        defaultWorkEnd: String? = null,
+        checkInIntervalMinutes: Int? = null,
+        checkOutIntervalMinutes: Int? = null,
+        postCheckoutVerifyMinutes: Int? = null,
+        updateAutoAttendanceFields: Boolean = false
     ): Result<PayrollConfig> {
         return try {
             val activeUser = currentUser.value
             if (activeUser?.role != "Admin" && activeUser?.permissionSettings != true) {
                 return Result.failure(IllegalStateException("Hanya Admin yang dapat mengubah aturan gaji."))
             }
+            val existing = repository.getPayrollConfigOnce() ?: PayrollConfig()
             val now = System.currentTimeMillis()
             val updated = PayrollConfig(
                 id = 1,
@@ -1981,20 +2027,32 @@ class AppViewModel @JvmOverloads constructor(
                 pointsLow = pointsLow.coerceAtLeast(0),
                 pointsMedium = pointsMedium.coerceAtLeast(0),
                 pointsHigh = pointsHigh.coerceAtLeast(0),
+                absensiOtomatisAktif = if (updateAutoAttendanceFields) absensiOtomatisAktif ?: existing.absensiOtomatisAktif else existing.absensiOtomatisAktif,
+                shopLatitude = if (updateAutoAttendanceFields) shopLatitude else existing.shopLatitude,
+                shopLongitude = if (updateAutoAttendanceFields) shopLongitude else existing.shopLongitude,
+                attendanceRadiusMeters = if (updateAutoAttendanceFields) (attendanceRadiusMeters ?: existing.attendanceRadiusMeters).coerceAtLeast(10) else existing.attendanceRadiusMeters,
+                defaultBreakStart = if (updateAutoAttendanceFields) defaultBreakStart?.trim()?.takeIf { it.isNotBlank() } ?: "12:00" else existing.defaultBreakStart,
+                defaultBreakEnd = if (updateAutoAttendanceFields) defaultBreakEnd?.trim()?.takeIf { it.isNotBlank() } ?: "13:00" else existing.defaultBreakEnd,
+                defaultWorkEnd = if (updateAutoAttendanceFields) defaultWorkEnd?.trim()?.takeIf { it.isNotBlank() } ?: "17:00" else existing.defaultWorkEnd,
+                checkInIntervalMinutes = if (updateAutoAttendanceFields) (checkInIntervalMinutes ?: existing.checkInIntervalMinutes).coerceAtLeast(1) else existing.checkInIntervalMinutes,
+                checkOutIntervalMinutes = if (updateAutoAttendanceFields) (checkOutIntervalMinutes ?: existing.checkOutIntervalMinutes).coerceAtLeast(1) else existing.checkOutIntervalMinutes,
+                postCheckoutVerifyMinutes = if (updateAutoAttendanceFields) (postCheckoutVerifyMinutes ?: existing.postCheckoutVerifyMinutes).coerceAtLeast(1) else existing.postCheckoutVerifyMinutes,
                 updatedAt = now
             )
             repository.insertPayrollConfig(updated)
             firestoreSyncManager.pushPayrollConfig(updated)
+            com.example.util.AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(getApplication<Application>())
             repository.insertAuditLog(
                 AuditLog(
                     action = "ATURAN_GAJI_DIPERBARUI",
-                    details = "Jam masuk %02d:%02d (+%d mnt) • Poin %s • Target %d poin (%s)".format(
+                    details = "Jam masuk %02d:%02d (+%d mnt) • Poin %s • Target %d poin (%s) • AutoAbsen: %s".format(
                         updated.workStartHour,
                         updated.workStartMinute,
                         updated.lateToleranceMinutes,
                         formatCurrency(updated.pointValue),
                         updated.targetPoints,
-                        formatCurrency(updated.targetBonusAmount)
+                        formatCurrency(updated.targetBonusAmount),
+                        if (updated.absensiOtomatisAktif) "Aktif (${updated.attendanceRadiusMeters}m)" else "Nonaktif"
                     ),
                     performedBy = activeUser?.name ?: "Admin"
                 )
@@ -3134,6 +3192,8 @@ class AppViewModel @JvmOverloads constructor(
     }
 
     fun logout(blockedReason: String? = null) {
+        com.example.util.AutoAttendancePreferences.setActiveTechnicianId(getApplication<Application>(), null)
+        com.example.util.AutoAttendanceScheduler.cancelAll(getApplication<Application>())
         currentUser.value = null
         isRestoringSession.value = false
         isSessionLocked.value = false
