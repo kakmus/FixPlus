@@ -94,7 +94,8 @@ data class RepairRecord(
     val warrantyDays: Int = 0,
     val isWarrantyClaim: Boolean = false,
     val awardedPoints: Int? = null,
-    val pointsAwardedAt: Long? = null
+    val pointsAwardedAt: Long? = null,
+    val pickedUpAt: Long? = null
 ) {
     val serviceId: String
         get() = "SRV-${createdAt / 1000}"
@@ -475,4 +476,125 @@ data class WeeklyPayrollRecord(
     val paidBy: String? = null,
     val paidAt: Long? = null,
     val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "point_adjustments",
+    indices = [
+        Index(value = ["repairId"]),
+        Index(value = ["technicianId"]),
+        Index(value = ["createdAt"])
+    ]
+)
+data class PointAdjustment(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val repairId: Int,
+    val technicianId: Int,
+    val deltaPoints: Int,
+    val reason: String,
+    val createdBy: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+enum class IjinStatus { DIAJUKAN, DISETUJUI, DITOLAK }
+
+@Entity(
+    tableName = "ijin",
+    indices = [
+        Index(value = ["teknisiId"]),
+        Index(value = ["tanggal"]),
+        Index(value = ["status"])
+    ]
+)
+data class Ijin(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val teknisiId: Int,
+    val tanggal: Long,
+    val alasan: String = "",
+    val status: IjinStatus = IjinStatus.DIAJUKAN,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "bon",
+    indices = [
+        Index(value = ["teknisiId"]),
+        Index(value = ["tanggal"])
+    ]
+)
+data class Bon(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val teknisiId: Int,
+    val tanggal: Long,
+    val nominal: Double,
+    val keterangan: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "bon_potongan",
+    foreignKeys = [
+        ForeignKey(
+            entity = Bon::class,
+            parentColumns = ["id"],
+            childColumns = ["bonId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["bonId"]),
+        Index(value = ["tanggal"])
+    ]
+)
+data class BonPotongan(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val bonId: Int,
+    val tanggal: Long,
+    val nominal: Double,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "snapshot_periode",
+    indices = [
+        Index(value = ["periode", "teknisiId"], unique = true),
+        Index(value = ["periode"]),
+        Index(value = ["teknisiId"])
+    ]
+)
+data class SnapshotPeriode(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val periode: String,
+    val teknisiId: Int,
+    val tarifHarian: Double,
+    val nilaiPoin: Double,
+    val targetPoin: Int,
+    val nominalBonus: Double,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "snapshot_periode_revisions",
+    indices = [
+        Index(value = ["snapshotId"]),
+        Index(value = ["periode", "teknisiId"]),
+        Index(value = ["waktu"])
+    ]
+)
+data class SnapshotPeriodeRevision(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val snapshotId: Int,
+    val periode: String,
+    val teknisiId: Int,
+    val oldTarifHarian: Double? = null,
+    val oldNilaiPoin: Double? = null,
+    val oldTargetPoin: Int? = null,
+    val oldNominalBonus: Double? = null,
+    val newTarifHarian: Double,
+    val newNilaiPoin: Double,
+    val newTargetPoin: Int,
+    val newNominalBonus: Double,
+    val waktu: Long = System.currentTimeMillis(),
+    val diubahOleh: String = "Admin"
 )

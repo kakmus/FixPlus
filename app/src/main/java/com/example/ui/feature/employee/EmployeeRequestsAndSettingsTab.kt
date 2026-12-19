@@ -634,7 +634,7 @@ fun EmployeeRequestsTab(
                         OutlinedTextField(
                             value = corrPointsStr,
                             onValueChange = { corrPointsStr = it.filter { c -> c.isDigit() } },
-                            label = { Text("Usulan Poin (misal: 25)") },
+                            label = { Text("Usulan Poin (minimal 0, misal: 25)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = RadiusMedium,
                             modifier = Modifier.fillMaxWidth()
@@ -693,9 +693,9 @@ fun EmployeeRequestsTab(
                                 }
                             } else {
                                 val repairId = corrRepairIdStr.toIntOrNull() ?: 0
-                                val pts = corrPointsStr.toIntOrNull() ?: 0
-                                if (repairId <= 0 || pts <= 0) {
-                                    Toast.makeText(context, "ID Servis dan usulan poin harus valid", Toast.LENGTH_SHORT).show()
+                                val pts = corrPointsStr.toIntOrNull()
+                                if (repairId <= 0 || pts == null || pts < 0) {
+                                    Toast.makeText(context, "ID Servis dan usulan poin minimal 0 harus valid", Toast.LENGTH_SHORT).show()
                                     return@launch
                                 }
                                 val res = viewModel.submitPointCorrectionRequest(
@@ -1369,14 +1369,19 @@ fun EmployeeTeamAndConfigTab(
                             }
                         }
                         Text(
-                            text = if (techMode == PayrollMode.OWNER) {
-                                "Tarif: ${viewModel.formatCurrency(tech.dailyRate)}/hari • dibayar 6 hari per minggu"
-                            } else {
-                                "Tarif: ${viewModel.formatCurrency(tech.dailyRate)}/hari"
+                            text = when {
+                                tech.dailyRate <= 0.0 && techMode == PayrollMode.OWNER ->
+                                    "Tarif belum diisi • dibayar 6 hari per minggu"
+                                tech.dailyRate <= 0.0 ->
+                                    "Tarif belum diisi"
+                                techMode == PayrollMode.OWNER ->
+                                    "Tarif: ${viewModel.formatCurrency(tech.dailyRate)}/hari • dibayar 6 hari per minggu"
+                                else ->
+                                    "Tarif: ${viewModel.formatCurrency(tech.dailyRate)}/hari"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (tech.dailyRate <= 0.0) MaterialTheme.extendedColors.warning else MaterialTheme.colorScheme.primary
                         )
                         Text(
                             text = (if (tech.userEmail.isNotBlank()) "Email: ${tech.userEmail}" else "Email belum ditautkan") +

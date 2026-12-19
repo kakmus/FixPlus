@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,6 +93,9 @@ import android.content.ClipboardManager
 import android.content.ClipData
 import com.example.data.*
 import com.example.domain.EmployeePayrollCalculator
+import com.example.domain.PayrollMode
+import com.example.domain.RepairListHelper
+import com.example.domain.RepairListMode
 import com.example.domain.model.RepairStatus
 import org.json.JSONArray
 import org.json.JSONObject
@@ -115,22 +119,31 @@ fun RepairSection(
     val isUserAdmin = currentUser?.role == "Admin"
     var selectedDatePeriod by remember { mutableStateOf(DatePeriodFilter.HARI_INI) }
     var showPickedUpRepairs by remember { mutableStateOf(false) }
+    var selectedViewModeName by rememberSaveable { mutableStateOf(RepairListMode.DIBUAT.name) }
+    val repairViewMode = remember(selectedViewModeName) {
+        RepairListMode.values().firstOrNull { it.name == selectedViewModeName } ?: RepairListMode.DIBUAT
+    }
 
-    val repairsInPeriod = remember(repairs, selectedDatePeriod) {
-        val periodStart = selectedDatePeriod.startTimestampMillis()
-        repairs.filter { it.createdAt >= periodStart }
+    val periodStartMillis = remember(selectedDatePeriod, repairViewMode, repairs) {
+        selectedDatePeriod.startTimestampMillis()
     }
-    val pickedUpCountInPeriod = remember(repairsInPeriod) {
-        repairsInPeriod.count { it.status == RepairStatus.DIAMBIL }
+    val pickedUpCountInPeriod = remember(repairs, periodStartMillis) {
+        RepairListHelper.countPickedUpInCreatedPeriod(repairs, periodStartMillis)
     }
-    val repairsToShow = remember(repairsInPeriod, showPickedUpRepairs) {
-        if (showPickedUpRepairs) repairsInPeriod else repairsInPeriod.filter { it.status != RepairStatus.DIAMBIL }
+    val repairsToShow = remember(repairs, repairViewMode, periodStartMillis, showPickedUpRepairs) {
+        RepairListHelper.filterAndSortRepairs(
+            repairs = repairs,
+            mode = repairViewMode,
+            periodStartMillis = periodStartMillis,
+            showPickedUpInCreatedMode = showPickedUpRepairs
+        )
     }
     val customers by viewModel.customers.collectAsState()
     val technicians by viewModel.technicians.collectAsState()
     val appUsers by viewModel.users.collectAsState()
     val spareParts by viewModel.spareParts.collectAsState()
     val payrollConfig by viewModel.payrollConfig.collectAsState()
+    val pointAdjustments by viewModel.pointAdjustments.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var searchRepairQuery by remember { mutableStateOf("") }
@@ -141,13 +154,24 @@ fun RepairSection(
     var showPointsRecapDialog by remember { mutableStateOf(false) }
 
     val statuses = remember { RepairStatus.values().toList() }
-    val visibleStatuses = remember(repairsToShow) {
-        statuses.filter { status -> repairsToShow.any { it.status == status } }
+    val visibleStatuses = remember(repairsToShow, repairViewMode) {
+        if (repairViewMode == RepairListMode.DIAMBIL) {
+            if (repairsToShow.any { it.status == RepairStatus.DIAMBIL }) {
+                listOf(RepairStatus.DIAMBIL)
+            } else {
+                emptyList()
+            }
+        } else {
+            statuses.filter { status -> repairsToShow.any { it.status == status } }
+        }
     }
     val tabsList = remember(visibleStatuses) {
         listOf("Semua") + visibleStatuses.map { it.label }
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabsList.size })
+    LaunchedEffect(repairViewMode) {
+        pagerState.scrollToPage(0)
+    }
     LaunchedEffect(tabsList.size) {
         if (pagerState.currentPage >= tabsList.size) {
             pagerState.scrollToPage(0)
@@ -408,11 +432,15 @@ fun RepairSection(
                 }
 
                 if (showPointsRecapDialog && isUserAdmin) {
+                    val recapRepairs = remember(repairs, periodStartMillis) {
+                        repairs.filter { it.createdAt >= periodStartMillis }
+                    }
                     RepairPointsRecapDialog(
-                        repairs = repairsInPeriod,
+                        repairs = recapRepairs,
                         technicians = technicians,
                         users = appUsers,
                         payrollConfig = payrollConfig,
+                        pointAdjustments = pointAdjustments,
                         periodLabel = selectedDatePeriod.label,
                         onDismiss = { showPointsRecapDialog = false }
                     )
@@ -454,32 +482,74 @@ fun RepairSection(
                 )
             }
 
-            if (isTablet) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            val viewModeToggle: @Composable (Modifier) -> Unit = { toggleModifier ->
+                SingleChoiceSegmentedButtonRow(
+                    modifier = toggleModifier.testTag("repair_view_mode_toggle")
                 ) {
-                    DatePeriodFilterBar(
-                        selectedPeriod = selectedDatePeriod,
-                        onSelectPeriod = { selectedDatePeriod = it },
-                        testTagPrefix = "repair_period"
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    togglePickedUpChip()
+                    RepairListMode.values().forEachIndexed { index, mode ->
+                        val isSelected = repairViewMode == mode
+                        SegmentedButton(
+                            selected = isSelected,
+                            onClick = { selectedViewModeName = mode.name },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = RepairListMode.values().size
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("repair_mode_${mode.name.lowercase(Locale.ROOT)}")
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isTablet) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        viewModeToggle(Modifier.widthIn(min = 200.dp, max = 280.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        DatePeriodFilterBar(
+                            selectedPeriod = selectedDatePeriod,
+                            onSelectPeriod = { selectedDatePeriod = it },
+                            testTagPrefix = "repair_period",
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (repairViewMode == RepairListMode.DIBUAT) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            togglePickedUpChip()
+                        }
+                    }
                 }
             } else {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    viewModeToggle(Modifier.fillMaxWidth())
                     DatePeriodFilterBar(
                         selectedPeriod = selectedDatePeriod,
                         onSelectPeriod = { selectedDatePeriod = it },
                         testTagPrefix = "repair_period",
                         modifier = Modifier.fillMaxWidth()
                     )
-                    togglePickedUpChip()
+                    if (repairViewMode == RepairListMode.DIBUAT) {
+                        togglePickedUpChip()
+                    }
                 }
             }
 
@@ -532,14 +602,16 @@ fun RepairSection(
                 if (pageRepairs.isEmpty()) {
                     EmptyState(
                         icon = Icons.Default.Build,
-                        message = "Belum ada riwayat servis untuk kriteria ini.",
+                        message = if (repairViewMode == RepairListMode.DIAMBIL) {
+                            "Belum ada servis yang diambil pada periode ini."
+                        } else {
+                            "Belum ada riwayat servis untuk kriteria ini."
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    val groupedRepairs = remember(pageRepairs) {
-                        pageRepairs.groupBy { repair ->
-                            SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("id", "ID")).format(Date(repair.createdAt))
-                        }
+                    val groupedRepairs = remember(pageRepairs, repairViewMode) {
+                        RepairListHelper.groupRepairsByDate(pageRepairs, repairViewMode)
                     }
 
                     LazyColumn(
@@ -583,6 +655,7 @@ fun RepairSection(
                                 RepairItemCard(
                                     repair = repair,
                                     viewModel = viewModel,
+                                    showPickedUpTime = (repairViewMode == RepairListMode.DIAMBIL),
                                     onEdit = {
                                         editRepairId = repair.id
                                         inputCustomerId = repair.customerId ?: 0
@@ -2247,6 +2320,7 @@ fun RepairSection(
 fun RepairItemCard(
     repair: RepairRecord,
     viewModel: AppViewModel,
+    showPickedUpTime: Boolean = false,
     onEdit: () -> Unit,
     onCheckout: (RepairRecord) -> Unit,
     onStatusClick: (RepairRecord) -> Unit,
@@ -2254,6 +2328,15 @@ fun RepairItemCard(
     onDetailClick: (RepairRecord) -> Unit
 ) {
     val (statusColor, statusContentColor) = repairStatusColors(repair.status)
+    val allPointAdjustments by viewModel.pointAdjustments.collectAsState()
+    val payrollConfig by viewModel.payrollConfig.collectAsState()
+    val repairAdjustments = remember(allPointAdjustments, repair.id) {
+        allPointAdjustments.filter { it.repairId == repair.id }
+    }
+    val hasAdjustments = repairAdjustments.isNotEmpty()
+    val effectivePoints = remember(repair, repairAdjustments, payrollConfig) {
+        EmployeePayrollCalculator.calculateEffectiveServicePoints(repair, repairAdjustments, payrollConfig)
+    }
 
     Card(
         modifier = Modifier
@@ -2334,20 +2417,21 @@ fun RepairItemCard(
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 val badgeText = when {
-                    repair.isWarrantyClaim -> "Garansi • 0 poin"
-                    repair.awardedPoints != null -> "+${repair.awardedPoints} poin"
+                    repair.isWarrantyClaim && !hasAdjustments -> "Garansi • 0 poin"
+                    hasAdjustments -> "+$effectivePoints poin (Disesuaikan)"
+                    repair.awardedPoints != null -> "+$effectivePoints poin"
                     else -> "${repair.difficulty} • ${repair.difficultyPoints} poin"
                 }
-                val badgeBg = if (repair.isWarrantyClaim) {
+                val badgeBg = if (repair.isWarrantyClaim && !hasAdjustments) {
                     MaterialTheme.extendedColors.warningContainer
-                } else if (repair.awardedPoints != null) {
+                } else if (hasAdjustments || repair.awardedPoints != null) {
                     MaterialTheme.extendedColors.successContainer
                 } else {
                     MaterialTheme.colorScheme.secondaryContainer
                 }
-                val badgeFg = if (repair.isWarrantyClaim) {
+                val badgeFg = if (repair.isWarrantyClaim && !hasAdjustments) {
                     MaterialTheme.extendedColors.onWarningContainer
-                } else if (repair.awardedPoints != null) {
+                } else if (hasAdjustments || repair.awardedPoints != null) {
                     MaterialTheme.extendedColors.onSuccessContainer
                 } else {
                     MaterialTheme.colorScheme.onSecondaryContainer
@@ -2363,6 +2447,18 @@ fun RepairItemCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+            }
+            if (showPickedUpTime) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Diambil: ${RepairListHelper.formatPickedUpDateTime(repair)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("repair_card_picked_up_time_${repair.id}")
+                )
             }
         }
     }
@@ -2381,9 +2477,40 @@ fun RepairDetailDialog(
     val context = LocalContext.current
     val detailTechnicians by viewModel.technicians.collectAsState()
     val detailUsers by viewModel.users.collectAsState()
+    val allPointAdjustments by viewModel.pointAdjustments.collectAsState()
+    val detailPayrollConfig by viewModel.payrollConfig.collectAsState()
+    val detailCurrentUser by viewModel.currentUser.collectAsState()
+    val detailScope = rememberCoroutineScope()
+    val repairAdjustments = remember(allPointAdjustments, repair.id) {
+        allPointAdjustments.filter { it.repairId == repair.id }.sortedByDescending { it.createdAt }
+    }
+    val basePoints = remember(repair, detailPayrollConfig) {
+        EmployeePayrollCalculator.baseServicePoints(repair, detailPayrollConfig)
+    }
+    val adjSum = remember(repairAdjustments) {
+        repairAdjustments.sumOf { it.deltaPoints }
+    }
+    val effectivePoints = remember(repair, repairAdjustments, detailPayrollConfig) {
+        EmployeePayrollCalculator.calculateEffectiveServicePoints(repair, repairAdjustments, detailPayrollConfig)
+    }
     var showWhatsAppEditorDialog by remember { mutableStateOf(false) }
     var showReceiptDialog by remember { mutableStateOf(false) }
     var showAssignWorkerDialog by remember { mutableStateOf(false) }
+    var showPointAdjustmentDialog by remember { mutableStateOf(false) }
+
+    if (showPointAdjustmentDialog) {
+        PointAdjustmentDialog(
+            repair = repair,
+            basePoints = basePoints,
+            adjSum = adjSum,
+            effectivePoints = effectivePoints,
+            adjustments = repairAdjustments,
+            onSaveAdjustment = { delta, reason ->
+                viewModel.adjustServicePoints(repair.id, delta, reason)
+            },
+            onDismiss = { showPointAdjustmentDialog = false }
+        )
+    }
 
     if (showWhatsAppEditorDialog) {
         WhatsAppEditorDialog(
@@ -2652,8 +2779,12 @@ fun RepairDetailDialog(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Kesulitan & Poin", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                                 val ptsDesc = when {
+                                    repairAdjustments.isNotEmpty() -> {
+                                        val adjStr = if (adjSum >= 0) "+$adjSum" else "$adjSum"
+                                        "${repair.difficulty} • $effectivePoints poin (awal $basePoints, $adjStr)"
+                                    }
                                     repair.isWarrantyClaim -> "Klaim Garansi (0 poin)"
-                                    repair.awardedPoints != null -> "${repair.difficulty} • ${repair.awardedPoints} poin (Tercatat)"
+                                    repair.awardedPoints != null -> "${repair.difficulty} • $effectivePoints poin (Tercatat)"
                                     repair.pointsReward != null && repair.pointsReward!! > 0 -> "${repair.difficulty} • ${repair.pointsReward} poin (Manual)"
                                     else -> "${repair.difficulty} • ${repair.difficultyPoints} poin (Estimasi)"
                                 }
@@ -2661,8 +2792,8 @@ fun RepairDetailDialog(
                                     text = ptsDesc,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (repair.isWarrantyClaim) MaterialTheme.extendedColors.warning else MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
+                                    color = if (repair.isWarrantyClaim && repairAdjustments.isEmpty()) MaterialTheme.extendedColors.warning else MaterialTheme.colorScheme.primary,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -3063,6 +3194,301 @@ fun RepairDetailDialog(
                         }
                     }
                 }
+
+                // Penyesuaian Poin khusus Admin untuk servis berstatus DIAMBIL (tanpa membuka kunci edit servis)
+                val isDetailAdmin = detailCurrentUser?.role == "Admin" || detailCurrentUser?.permissionUsers == true
+                if (repair.status == RepairStatus.DIAMBIL && isDetailAdmin) {
+                    val assignedTech = remember(repair.technicianId, repair.technicianName, detailTechnicians) {
+                        repair.technicianId?.takeIf { it > 0 }?.let { id ->
+                            detailTechnicians.firstOrNull { it.id == id }
+                        } ?: repair.technicianName?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
+                            detailTechnicians.firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+                        }
+                    }
+                    val workerMode = remember(assignedTech, detailUsers) {
+                        assignedTech?.let { EmployeePayrollCalculator.payrollModeFor(it, detailUsers) }
+                    }
+                    val canAdjustPoints = assignedTech != null && workerMode == PayrollMode.FULL
+
+                    OutlinedButton(
+                        onClick = { showPointAdjustmentDialog = true },
+                        enabled = canAdjustPoints,
+                        shape = RadiusSmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_adjust_points_btn")
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (repairAdjustments.isNotEmpty()) {
+                                "Sesuaikan Poin (Efektif: $effectivePoints pt)"
+                            } else {
+                                "Sesuaikan Poin"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!canAdjustPoints) {
+                        val disabledMsg = if (assignedTech == null) {
+                            "Penyesuaian poin dinonaktifkan: servis belum memiliki teknisi."
+                        } else {
+                            val roleLabel = if (workerMode == PayrollMode.OWNER) "Owner" else "Kasir"
+                            "Penyesuaian poin hanya tersedia untuk teknisi mode FULL (bukan $roleLabel)."
+                        }
+                        Text(
+                            text = disabledMsg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun PointAdjustmentDialog(
+    repair: RepairRecord,
+    basePoints: Int,
+    adjSum: Int,
+    effectivePoints: Int,
+    adjustments: List<PointAdjustment>,
+    onSaveAdjustment: suspend (deltaPoints: Int, reason: String) -> Result<PointAdjustment>,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var inputMode by remember { mutableStateOf("DELTA") } // "DELTA" atau "FINAL"
+    var valueInput by remember { mutableStateOf("") }
+    var reasonInput by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
+
+    val parsedDelta: Int? = remember(inputMode, valueInput, effectivePoints) {
+        val trimmed = valueInput.trim()
+        if (trimmed.isEmpty() || trimmed == "-" || trimmed == "+") {
+            null
+        } else if (inputMode == "DELTA") {
+            trimmed.toIntOrNull()
+        } else {
+            val targetFinal = trimmed.toIntOrNull()
+            if (targetFinal != null && targetFinal >= 0) {
+                targetFinal - effectivePoints
+            } else {
+                null
+            }
+        }
+    }
+    val previewFinalPoints = remember(parsedDelta, effectivePoints) {
+        if (parsedDelta == null) effectivePoints else (effectivePoints + parsedDelta).coerceAtLeast(0)
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = {
+            Text(
+                text = "Sesuaikan Poin • ${repair.serviceId}",
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Poin Efektif Saat Ini: $effectivePoints pt",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        val adjLabel = if (adjSum >= 0) "+$adjSum" else "$adjSum"
+                        Text(
+                            text = "Poin awal: $basePoints pt • Total penyesuaian: $adjLabel pt",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Penyesuaian dihitung pada minggu tanggal dibuat (bukan minggu servis).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = inputMode == "DELTA",
+                        onClick = {
+                            inputMode = "DELTA"
+                            valueInput = ""
+                        },
+                        label = { Text("Tambah / Kurangi", maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = inputMode == "FINAL",
+                        onClick = {
+                            inputMode = "FINAL"
+                            valueInput = effectivePoints.toString()
+                        },
+                        label = { Text("Poin Akhir", maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = valueInput,
+                    onValueChange = { raw ->
+                        valueInput = if (inputMode == "DELTA") {
+                            raw.filterIndexed { idx, ch ->
+                                ch.isDigit() || (idx == 0 && (ch == '-' || ch == '+'))
+                            }
+                        } else {
+                            raw.filter { it.isDigit() }
+                        }
+                    },
+                    label = {
+                        Text(
+                            if (inputMode == "DELTA") "Perubahan Poin (contoh: 10 atau -5)"
+                            else "Target Poin Akhir (minimal 0)"
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RadiusMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_point_adjustment_value")
+                )
+
+                val deltaText = when {
+                    parsedDelta == null -> "-"
+                    parsedDelta > 0 -> "+$parsedDelta pt"
+                    else -> "$parsedDelta pt"
+                }
+                Text(
+                    text = "Perubahan: $deltaText -> Poin efektif baru: $previewFinalPoints pt",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (parsedDelta != null && parsedDelta < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+
+                OutlinedTextField(
+                    value = reasonInput,
+                    onValueChange = { reasonInput = it },
+                    label = { Text("Alasan Penyesuaian (Wajib)") },
+                    minLines = 2,
+                    shape = RadiusMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_point_adjustment_reason")
+                )
+
+                if (adjustments.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        text = "Riwayat Penyesuaian (${adjustments.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    val dateFmt = remember { SimpleDateFormat("dd MMM yyyy HH:mm", Locale("id", "ID")) }
+                    adjustments.forEach { adj ->
+                        val signStr = if (adj.deltaPoints >= 0) "+${adj.deltaPoints}" else "${adj.deltaPoints}"
+                        Surface(
+                            shape = RadiusSmall,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "$signStr pt",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (adj.deltaPoints >= 0) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error
+                                    )
+                                    Text(
+                                        text = dateFmt.format(Date(adj.createdAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = adj.reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Oleh: ${adj.createdBy}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val delta = parsedDelta
+                    if (delta == null || delta == 0 || reasonInput.isBlank()) return@Button
+                    isSaving = true
+                    scope.launch {
+                        val res = onSaveAdjustment(delta, reasonInput)
+                        isSaving = false
+                        res.onSuccess {
+                            Toast.makeText(context, "Penyesuaian poin disimpan.", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }.onFailure { err ->
+                            Toast.makeText(context, err.localizedMessage ?: "Gagal menyimpan penyesuaian poin", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+                enabled = !isSaving && parsedDelta != null && parsedDelta != 0 && reasonInput.isNotBlank(),
+                shape = RadiusSmall,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_save_point_adjustment")
+            ) {
+                Text(if (isSaving) "Menyimpan..." else "Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSaving,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Batal")
             }
         }
     )
@@ -4837,6 +5263,7 @@ private fun RepairPointsRecapDialog(
     technicians: List<Technician>,
     users: List<User>,
     payrollConfig: PayrollConfig,
+    pointAdjustments: List<PointAdjustment> = emptyList(),
     periodLabel: String,
     onDismiss: () -> Unit
 ) {
@@ -4855,7 +5282,7 @@ private fun RepairPointsRecapDialog(
         val warrantyCount: Int,
         val totalPoints: Int
     )
-    val summaryRows = remember(completedRepairs, fullTechnicians, technicians, users, payrollConfig) {
+    val summaryRows = remember(completedRepairs, fullTechnicians, technicians, users, payrollConfig, pointAdjustments) {
         val grouped = linkedMapOf<String, TechPointRow>()
         fullTechnicians.forEach { t ->
             grouped["id_${t.id}"] = TechPointRow(
@@ -4869,19 +5296,7 @@ private fun RepairPointsRecapDialog(
             val match = EmployeePayrollCalculator.resolveFullModeWorkerForRepair(r, technicians, users)
                 ?: return@forEach
             val prev = grouped[match.key] ?: TechPointRow(match.displayName, 0, 0, 0)
-            val pts = if (r.isWarrantyClaim) {
-                0
-            } else {
-                r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                    difficulty = r.difficulty,
-                    pointsReward = r.pointsReward,
-                    isWarrantyClaim = false,
-                    hasTechnician = true,
-                    lowPoints = payrollConfig.pointsLow,
-                    mediumPoints = payrollConfig.pointsMedium,
-                    highPoints = payrollConfig.pointsHigh
-                )
-            }
+            val pts = EmployeePayrollCalculator.calculateEffectiveServicePoints(r, pointAdjustments, payrollConfig)
             grouped[match.key] = prev.copy(
                 completedCount = prev.completedCount + 1,
                 warrantyCount = prev.warrantyCount + if (r.isWarrantyClaim) 1 else 0,

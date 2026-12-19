@@ -2,7 +2,9 @@ package com.example.domain
 
 import com.example.data.EmployeeRequest
 import com.example.data.PayrollConfig
+import com.example.data.PointAdjustment
 import com.example.data.RepairRecord
+import com.example.data.Technician
 import com.example.data.WeeklyPayrollRecord
 import com.example.domain.model.RepairStatus
 import java.text.SimpleDateFormat
@@ -49,6 +51,13 @@ data class PointTransitionResult(
     val completedAt: Long?,
     val awardedPoints: Int?,
     val pointsAwardedAt: Long?
+)
+
+data class WeeklyPointsBreakdown(
+    val repairPoints: Int,
+    val adjustmentDelta: Int,
+    val totalPoints: Int,
+    val completedServicesCount: Int
 )
 
 object EmployeePayrollCalculator {
@@ -405,6 +414,60 @@ object EmployeePayrollCalculator {
 
     fun isCompletedStatus(status: RepairStatus): Boolean =
         status == RepairStatus.SELESAI || status == RepairStatus.DIAMBIL
+
+    fun baseServicePoints(
+        repair: RepairRecord,
+        config: PayrollConfig = PayrollConfig()
+    ): Int {
+        if (repair.isWarrantyClaim) return 0
+        val hasTech = (repair.technicianId != null && repair.technicianId > 0) || !repair.technicianName.isNullOrBlank()
+        return repair.awardedPoints ?: calculateServicePoints(
+            difficulty = repair.difficulty,
+            pointsReward = repair.pointsReward,
+            isWarrantyClaim = false,
+            hasTechnician = hasTech,
+            lowPoints = config.pointsLow,
+            mediumPoints = config.pointsMedium,
+            highPoints = config.pointsHigh
+        )
+    }
+
+    fun calculateEffectiveServicePoints(
+        repair: RepairRecord,
+        adjustments: List<PointAdjustment>,
+        config: PayrollConfig = PayrollConfig()
+    ): Int {
+        val base = baseServicePoints(repair, config)
+        val delta = adjustments.filter { it.repairId == repair.id }.sumOf { it.deltaPoints }
+        return (base + delta).coerceAtLeast(0)
+    }
+
+    fun calculateWeeklyServicePointsForTechnician(
+        technician: Technician,
+        repairs: List<RepairRecord>,
+        adjustments: List<PointAdjustment>,
+        weekStartMillis: Long,
+        weekEndMillis: Long,
+        config: PayrollConfig = PayrollConfig()
+    ): WeeklyPointsBreakdown {
+        val completedInWeek = repairs.filter { repair ->
+            val techMatches = (repair.technicianId == technician.id) ||
+                (repair.technicianId == null && repair.technicianName?.trim().equals(technician.name.trim(), ignoreCase = true))
+            val ts = repair.pointsAwardedAt ?: repair.completedAt ?: repair.updatedAt
+            techMatches && isCompletedStatus(repair.status) && ts in weekStartMillis..weekEndMillis
+        }
+        val repairPoints = completedInWeek.sumOf { baseServicePoints(it, config) }
+        val adjustmentDelta = adjustments
+            .filter { it.technicianId == technician.id && it.createdAt in weekStartMillis..weekEndMillis }
+            .sumOf { it.deltaPoints }
+        val totalPoints = (repairPoints + adjustmentDelta).coerceAtLeast(0)
+        return WeeklyPointsBreakdown(
+            repairPoints = repairPoints,
+            adjustmentDelta = adjustmentDelta,
+            totalPoints = totalPoints,
+            completedServicesCount = completedInWeek.size
+        )
+    }
 
     /**
      * Pilihan bisnis: poin diberikan SEKALI saat status mencapai SELESAI (atau DIAMBIL langsung).

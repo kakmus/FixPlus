@@ -1,8 +1,11 @@
 package com.example
 
+import com.example.data.PayrollConfig
+import com.example.data.PointAdjustment
 import com.example.data.RepairRecord
 import com.example.data.Technician
 import com.example.data.User
+import com.example.data.WeeklyPayrollRecord
 import com.example.data.tracking.ReportPublisher
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.PayrollCalculationInput
@@ -223,5 +226,192 @@ class PayrollRoleModeTest {
 
         val onlyOwnerAndKasir = repairs.take(8)
         assertNull(EmployeePayrollCalculator.findBestFullModeTechnicianName(onlyOwnerAndKasir, technicians, users))
+    }
+
+    @Test
+    fun `point adjustment in week 2 leaves paid week 1 unchanged and adds points to week 2`() {
+        val tech = Technician(id = 12, name = "Andi Tech", userEmail = "andi@shop.id", dailyRate = 100_000.0)
+        val config = PayrollConfig(pointValue = 2_000.0, targetPoints = 50, targetBonusAmount = 50_000.0)
+
+        val week1BaseMillis = 1_767_600_000_000L // fixed timestamp in week 1
+        val week1Bounds = EmployeePayrollCalculator.getWorkWeekBounds(week1BaseMillis)
+        val week2Bounds = EmployeePayrollCalculator.shiftWorkWeek(week1Bounds.weekStartMillis, 1)
+
+        val repairWeek1 = RepairRecord(
+            id = 101,
+            customerId = 1,
+            customerName = "Cust",
+            customerPhone = "0812",
+            deviceModel = "Phone X",
+            damageDescription = "LCD",
+            difficulty = "Sedang",
+            status = RepairStatus.DIAMBIL,
+            technicianId = tech.id,
+            technicianName = tech.name,
+            serviceFee = 100_000.0,
+            totalPrice = 100_000.0,
+            completedAt = week1Bounds.weekStartMillis + 3_600_000L,
+            awardedPoints = 25,
+            pointsAwardedAt = week1Bounds.weekStartMillis + 3_600_000L
+        )
+
+        val paidWeek1Slip = WeeklyPayrollRecord(
+            id = 1,
+            payrollCode = EmployeePayrollCalculator.buildPayrollCode(week1Bounds.weekCode, tech.userEmail),
+            weekCode = week1Bounds.weekCode,
+            weekStartMillis = week1Bounds.weekStartMillis,
+            weekEndMillis = week1Bounds.weekEndMillis,
+            technicianId = tech.id,
+            technicianName = tech.name,
+            userEmail = tech.userEmail,
+            snapshotDailyRate = tech.dailyRate,
+            snapshotPointValue = config.pointValue,
+            snapshotTargetPoints = config.targetPoints,
+            snapshotTargetBonus = config.targetBonusAmount,
+            presentDays = 5,
+            lateDays = 0,
+            paidLeaveDays = 0,
+            unpaidLeaveDays = 0,
+            absentDays = 1,
+            totalPoints = 25,
+            completedServicesCount = 1,
+            baseSalary = 500_000.0,
+            pointBonus = 50_000.0,
+            targetBonus = 0.0,
+            kasbonDeduction = 0.0,
+            totalPay = 550_000.0,
+            status = EmployeePayrollCalculator.PAYROLL_STATUS_PAID,
+            updatedAt = week1Bounds.weekEndMillis
+        )
+
+        val week2Adjustment = PointAdjustment(
+            id = 1,
+            repairId = repairWeek1.id,
+            technicianId = tech.id,
+            deltaPoints = 10,
+            reason = "Tambahan tingkat sulit terlewat",
+            createdBy = "Admin",
+            createdAt = week2Bounds.weekStartMillis + 7_200_000L,
+            updatedAt = week2Bounds.weekStartMillis + 7_200_000L
+        )
+
+        val week1Breakdown = EmployeePayrollCalculator.calculateWeeklyServicePointsForTechnician(
+            technician = tech,
+            repairs = listOf(repairWeek1),
+            adjustments = listOf(week2Adjustment),
+            weekStartMillis = week1Bounds.weekStartMillis,
+            weekEndMillis = week1Bounds.weekEndMillis,
+            config = config
+        )
+        assertEquals(25, week1Breakdown.repairPoints)
+        assertEquals(0, week1Breakdown.adjustmentDelta)
+        assertEquals(25, week1Breakdown.totalPoints)
+
+        // Paid week 1 slip must never be overwritten even with newer remote/recalc updates
+        assertFalse(
+            EmployeePayrollCalculator.shouldAcceptRemotePayroll(
+                local = paidWeek1Slip,
+                remoteStatus = EmployeePayrollCalculator.PAYROLL_STATUS_CLOSED,
+                remoteUpdatedAt = week2Adjustment.createdAt
+            )
+        )
+        assertEquals(25, paidWeek1Slip.totalPoints)
+
+        val week2Breakdown = EmployeePayrollCalculator.calculateWeeklyServicePointsForTechnician(
+            technician = tech,
+            repairs = listOf(repairWeek1),
+            adjustments = listOf(week2Adjustment),
+            weekStartMillis = week2Bounds.weekStartMillis,
+            weekEndMillis = week2Bounds.weekEndMillis,
+            config = config
+        )
+        assertEquals(0, week2Breakdown.repairPoints)
+        assertEquals(10, week2Breakdown.adjustmentDelta)
+        assertEquals(10, week2Breakdown.totalPoints)
+
+        // Effective service points on repair = 25 + 10 = 35
+        assertEquals(
+            35,
+            EmployeePayrollCalculator.calculateEffectiveServicePoints(
+                repair = repairWeek1,
+                adjustments = listOf(week2Adjustment),
+                config = config
+            )
+        )
+    }
+
+    @Test
+    fun `negative point adjustment never makes repair effective points or weekly points below zero`() {
+        val tech = Technician(id = 12, name = "Andi Tech", userEmail = "andi@shop.id", dailyRate = 100_000.0)
+        val config = PayrollConfig(pointValue = 2_000.0, targetPoints = 50, targetBonusAmount = 50_000.0)
+
+        val week1BaseMillis = 1_767_600_000_000L
+        val week1Bounds = EmployeePayrollCalculator.getWorkWeekBounds(week1BaseMillis)
+        val week2Bounds = EmployeePayrollCalculator.shiftWorkWeek(week1Bounds.weekStartMillis, 1)
+
+        val repairWeek1 = RepairRecord(
+            id = 102,
+            customerId = 1,
+            customerName = "Cust",
+            customerPhone = "0812",
+            deviceModel = "Phone Y",
+            damageDescription = "Baterai",
+            difficulty = "Rendah",
+            status = RepairStatus.DIAMBIL,
+            technicianId = tech.id,
+            technicianName = tech.name,
+            serviceFee = 50_000.0,
+            totalPrice = 50_000.0,
+            completedAt = week1Bounds.weekStartMillis + 3_600_000L,
+            awardedPoints = 10,
+            pointsAwardedAt = week1Bounds.weekStartMillis + 3_600_000L
+        )
+
+        val largeNegativeAdjustment = PointAdjustment(
+            id = 2,
+            repairId = repairWeek1.id,
+            technicianId = tech.id,
+            deltaPoints = -40,
+            reason = "Kesalahan input garansi",
+            createdBy = "Admin",
+            createdAt = week2Bounds.weekStartMillis + 3_600_000L,
+            updatedAt = week2Bounds.weekStartMillis + 3_600_000L
+        )
+
+        // Repair effective points = max(0, 10 - 40) = 0
+        assertEquals(
+            0,
+            EmployeePayrollCalculator.calculateEffectiveServicePoints(
+                repair = repairWeek1,
+                adjustments = listOf(largeNegativeAdjustment),
+                config = config
+            )
+        )
+
+        // Week 2 has 0 repair points and -40 adjustment -> clamped to 0
+        val week2Breakdown = EmployeePayrollCalculator.calculateWeeklyServicePointsForTechnician(
+            technician = tech,
+            repairs = listOf(repairWeek1),
+            adjustments = listOf(largeNegativeAdjustment),
+            weekStartMillis = week2Bounds.weekStartMillis,
+            weekEndMillis = week2Bounds.weekEndMillis,
+            config = config
+        )
+        assertEquals(-40, week2Breakdown.adjustmentDelta)
+        assertEquals(0, week2Breakdown.totalPoints)
+
+        // Even if repair and -40 adjustment are in the same week, 10 - 40 clamps to 0
+        val sameWeekNegAdj = largeNegativeAdjustment.copy(createdAt = week1Bounds.weekStartMillis + 7_200_000L)
+        val sameWeekBreakdown = EmployeePayrollCalculator.calculateWeeklyServicePointsForTechnician(
+            technician = tech,
+            repairs = listOf(repairWeek1),
+            adjustments = listOf(sameWeekNegAdj),
+            weekStartMillis = week1Bounds.weekStartMillis,
+            weekEndMillis = week1Bounds.weekEndMillis,
+            config = config
+        )
+        assertEquals(10, sameWeekBreakdown.repairPoints)
+        assertEquals(-40, sameWeekBreakdown.adjustmentDelta)
+        assertEquals(0, sameWeekBreakdown.totalPoints)
     }
 }

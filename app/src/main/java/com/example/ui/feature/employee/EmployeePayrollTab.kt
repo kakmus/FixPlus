@@ -120,6 +120,7 @@ fun EmployeePayrollTab(
     var confirmDeleteSlip by remember { mutableStateOf<WeeklyPayrollRecord?>(null) }
     var ownerPaidCashPromptSlip by remember { mutableStateOf<WeeklyPayrollRecord?>(null) }
     val activeCashDrawerSession by viewModel.activeCashDrawerSession.collectAsState()
+    val pointAdjustments by viewModel.pointAdjustments.collectAsState()
 
     val weekPayrolls = remember(weeklyPayrolls, weekBounds.weekCode) {
         weeklyPayrolls.filter { it.weekCode == weekBounds.weekCode }
@@ -186,19 +187,30 @@ fun EmployeePayrollTab(
                 techMatch && EmployeePayrollCalculator.isCompletedStatus(r.status) && ts in weekBounds.weekStartMillis..weekBounds.weekEndMillis
             }
         }
-        val myWeekPoints = remember(myWeekRepairs, payrollConfig) {
-            myWeekRepairs.sumOf { r ->
-                if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                    difficulty = r.difficulty,
-                    pointsReward = r.pointsReward,
-                    isWarrantyClaim = false,
-                    hasTechnician = true,
-                    lowPoints = payrollConfig.pointsLow,
-                    mediumPoints = payrollConfig.pointsMedium,
-                    highPoints = payrollConfig.pointsHigh
-                ))
+        val myWeekPointsBreakdown = remember(myTech, repairs, myWeekRepairs, pointAdjustments, weekBounds, payrollConfig) {
+            if (myTech != null) {
+                EmployeePayrollCalculator.calculateWeeklyServicePointsForTechnician(
+                    technician = myTech,
+                    repairs = repairs,
+                    adjustments = pointAdjustments,
+                    weekStartMillis = weekBounds.weekStartMillis,
+                    weekEndMillis = weekBounds.weekEndMillis,
+                    config = payrollConfig
+                )
+            } else {
+                val repairPts = myWeekRepairs.sumOf { r ->
+                    EmployeePayrollCalculator.baseServicePoints(r, payrollConfig)
+                }
+                com.example.domain.WeeklyPointsBreakdown(
+                    repairPoints = repairPts,
+                    adjustmentDelta = 0,
+                    totalPoints = repairPts,
+                    completedServicesCount = myWeekRepairs.size
+                )
             }
         }
+        val myWeekPoints = myWeekPointsBreakdown.totalPoints
+        val myWeekAdjustmentDelta = myWeekPointsBreakdown.adjustmentDelta
         val openKasbons = remember(myRequests) {
             myRequests.filter {
                 it.type == EmployeePayrollCalculator.REQUEST_TYPE_KASBON &&
@@ -340,6 +352,14 @@ fun EmployeePayrollTab(
                             )
                         } else {
                             PayrollBreakdownRow("Poin Servis ($displayPoints pt)", viewModel.formatCurrency(displayPointBonus))
+                            if (myClosedForWeek == null && myWeekAdjustmentDelta != 0) {
+                                val adjText = if (myWeekAdjustmentDelta > 0) "+$myWeekAdjustmentDelta pt" else "$myWeekAdjustmentDelta pt"
+                                PayrollBreakdownRow(
+                                    "Penyesuaian poin",
+                                    adjText,
+                                    valueColor = if (myWeekAdjustmentDelta > 0) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error
+                                )
+                            }
                             PayrollBreakdownRow(
                                 "Bonus Target (>= $displayTargetPts pt)",
                                 viewModel.formatCurrency(displayTargetBonus)
@@ -433,7 +453,7 @@ fun EmployeePayrollTab(
         }
     } else {
         // Admin View: Week Navigator + Check/Close Week Action + Separated Gaji Karyawan & Gaji Owner
-        val livePreviews = remember(technicians, users, attendances, requests, repairs, payrollConfig, weekBounds, weekPayrolls) {
+        val livePreviews = remember(technicians, users, attendances, requests, repairs, pointAdjustments, payrollConfig, weekBounds, weekPayrolls) {
             technicians.map { tech ->
                 val mode = viewModel.payrollModeFor(tech, users)
                 val existingSlip = weekPayrolls.firstOrNull {
@@ -453,22 +473,14 @@ fun EmployeePayrollTab(
                 }
                 val (paidLeave, _) = EmployeePayrollCalculator.countLeaveDaysInWeek(techReqs, weekBounds.dateKeys, presentKeys)
                 val pts = if (mode == PayrollMode.FULL) {
-                    repairs.filter { r ->
-                        val techMatch = r.technicianId == tech.id ||
-                            (r.technicianId == null && r.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
-                        val ts = r.pointsAwardedAt ?: r.completedAt ?: r.updatedAt
-                        techMatch && EmployeePayrollCalculator.isCompletedStatus(r.status) && ts in weekBounds.weekStartMillis..weekBounds.weekEndMillis
-                    }.sumOf { r ->
-                        if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                            difficulty = r.difficulty,
-                            pointsReward = r.pointsReward,
-                            isWarrantyClaim = false,
-                            hasTechnician = true,
-                            lowPoints = payrollConfig.pointsLow,
-                            mediumPoints = payrollConfig.pointsMedium,
-                            highPoints = payrollConfig.pointsHigh
-                        ))
-                    }
+                    EmployeePayrollCalculator.calculateWeeklyServicePointsForTechnician(
+                        technician = tech,
+                        repairs = repairs,
+                        adjustments = pointAdjustments,
+                        weekStartMillis = weekBounds.weekStartMillis,
+                        weekEndMillis = weekBounds.weekEndMillis,
+                        config = payrollConfig
+                    ).totalPoints
                 } else {
                     0
                 }
@@ -912,6 +924,25 @@ fun EmployeePayrollTab(
 
     selectedSlipDetail?.let { slip ->
         val slipMode = modeForSlip(slip)
+        val slipTechIds = remember(slip, technicians) {
+            buildSet {
+                add(slip.technicianId)
+                technicians.filter { t ->
+                    (slip.userEmail.isNotBlank() && t.userEmail.equals(slip.userEmail, ignoreCase = true)) ||
+                        t.name.trim().equals(slip.technicianName.trim(), ignoreCase = true)
+                }.forEach { add(it.id) }
+            }
+        }
+        val slipAdjDelta = remember(pointAdjustments, slipTechIds, slip.weekStartMillis, slip.weekEndMillis) {
+            pointAdjustments
+                .filter { it.technicianId in slipTechIds && it.createdAt in slip.weekStartMillis..slip.weekEndMillis }
+                .sumOf { it.deltaPoints }
+        }
+        val slipAdjFormatted = when {
+            slipAdjDelta > 0 -> "+$slipAdjDelta pt"
+            slipAdjDelta < 0 -> "$slipAdjDelta pt"
+            else -> "0 pt"
+        }
         AlertDialog(
             onDismissRequest = { selectedSlipDetail = null },
             title = { Text("Detail Slip Gaji • ${slip.technicianName}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -959,6 +990,15 @@ fun EmployeePayrollTab(
                             PayrollBreakdownRow("Izin Dibayar / Tidak", "${slip.paidLeaveDays} / ${slip.unpaidLeaveDays} hari")
                             PayrollBreakdownRow("Tidak Masuk", "${slip.absentDays} hari")
                             PayrollBreakdownRow("Servis Selesai & Poin", "${slip.completedServicesCount} servis (${slip.totalPoints} pt)")
+                            PayrollBreakdownRow(
+                                "Penyesuaian poin",
+                                slipAdjFormatted,
+                                valueColor = when {
+                                    slipAdjDelta > 0 -> MaterialTheme.extendedColors.success
+                                    slipAdjDelta < 0 -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             PayrollBreakdownRow("Gaji Pokok", viewModel.formatCurrency(slip.baseSalary))
                             PayrollBreakdownRow("Bonus Poin", viewModel.formatCurrency(slip.pointBonus))
@@ -997,6 +1037,7 @@ fun EmployeePayrollTab(
                                 }
                                 PayrollMode.FULL -> {
                                     appendLine("Hadir: ${slip.presentDays} hr | Izin Dibayar: ${slip.paidLeaveDays} hr | Poin: ${slip.totalPoints} pt")
+                                    appendLine("Penyesuaian poin: $slipAdjFormatted")
                                     appendLine("Gaji Pokok: ${viewModel.formatCurrency(slip.baseSalary)}")
                                     appendLine("Bonus Poin: ${viewModel.formatCurrency(slip.pointBonus)}")
                                     appendLine("Bonus Target: ${viewModel.formatCurrency(slip.targetBonus)}")
@@ -1201,15 +1242,40 @@ private fun PayrollPreviewRowCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    text = entry.tech.name,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = entry.tech.name,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (entry.tech.dailyRate <= 0.0) {
+                        Surface(
+                            shape = RadiusSmall,
+                            color = MaterialTheme.extendedColors.warningContainer
+                        ) {
+                            Text(
+                                text = "Tarif belum diisi",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.extendedColors.onWarningContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (isLockedPaid) "DIBAYAR (Terkunci) • ${formatCurrency(displayPay)}" else formatCurrency(displayPay),
                     fontWeight = FontWeight.Bold,
@@ -1258,13 +1324,34 @@ private fun PayrollSlipCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = slip.technicianName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = slip.technicianName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (slip.snapshotDailyRate <= 0.0) {
+                            Surface(
+                                shape = RadiusSmall,
+                                color = MaterialTheme.extendedColors.warningContainer
+                            ) {
+                                Text(
+                                    text = "Tarif belum diisi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.extendedColors.onWarningContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = when (slipMode) {
                             PayrollMode.OWNER -> "${slip.weekCode} • Pemilik (gaji tetap 6 hari)"

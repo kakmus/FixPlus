@@ -41,6 +41,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -173,7 +175,8 @@ class AppViewModel @JvmOverloads constructor(
             "employee_attendances",
             "employee_requests",
             "employee_announcements",
-            "weekly_payrolls"
+            "weekly_payrolls",
+            "point_adjustments"
         )
     }
 
@@ -232,6 +235,16 @@ class AppViewModel @JvmOverloads constructor(
                         )
                     )
                 }
+            }
+
+            // Pastikan semua user aktif (Admin/Kasir/Teknisi) punya baris teknisi/karyawan tanpa duplikat
+            val startupUsers = repository.allUsers.first()
+            val startupTechs = repository.allTechnicians.first()
+            if (startupUsers.any { u ->
+                    u.isActive && isPayrollEligibleRole(u.role) && findTechnicianForUser(u, startupTechs) == null
+                }
+            ) {
+                ensureTechniciansForAllUsers()
             }
 
             // Pulihkan sesi login Google (Gmail) yang sudah aktif agar tidak minta login ulang saat membuka aplikasi dari ikon menu HP
@@ -404,6 +417,9 @@ class AppViewModel @JvmOverloads constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val weeklyPayrolls: StateFlow<List<WeeklyPayrollRecord>> = repository.allWeeklyPayrolls
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val pointAdjustments: StateFlow<List<PointAdjustment>> = repository.allPointAdjustments
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // === CRUD Operations ===
@@ -717,6 +733,7 @@ class AppViewModel @JvmOverloads constructor(
                 nowMillis = now
             )
 
+            val resolvedPickedUpAt = currentRepair?.pickedUpAt ?: if (status == RepairStatus.DIAMBIL) now else null
             val repair = RepairRecord(
                 id = if (id == 0) 0 else id,
                 customerId = resolvedCustomerId,
@@ -744,7 +761,8 @@ class AppViewModel @JvmOverloads constructor(
                 warrantyDays = currentRepair?.warrantyDays ?: 0,
                 isWarrantyClaim = resolvedWarrantyClaim,
                 awardedPoints = pointTransition.awardedPoints,
-                pointsAwardedAt = pointTransition.pointsAwardedAt
+                pointsAwardedAt = pointTransition.pointsAwardedAt,
+                pickedUpAt = resolvedPickedUpAt
             )
 
             val newId = repository.insertRepairRecord(repair)
@@ -816,6 +834,7 @@ class AppViewModel @JvmOverloads constructor(
             nowMillis = now
         )
 
+        val resolvedPickedUpAt = currentRepair?.pickedUpAt ?: if (status == RepairStatus.DIAMBIL) now else null
         val repair = RepairRecord(
             id = if (id == 0) 0 else id,
             customerId = resolvedCustomerId,
@@ -843,7 +862,8 @@ class AppViewModel @JvmOverloads constructor(
             warrantyDays = currentRepair?.warrantyDays ?: 0,
             isWarrantyClaim = resolvedWarrantyClaim,
             awardedPoints = pointTransition.awardedPoints,
-            pointsAwardedAt = pointTransition.pointsAwardedAt
+            pointsAwardedAt = pointTransition.pointsAwardedAt,
+            pickedUpAt = resolvedPickedUpAt
         )
 
         val newId = repository.insertRepairRecord(repair)
@@ -1199,6 +1219,29 @@ class AppViewModel @JvmOverloads constructor(
         return EmployeePayrollCalculator.payrollModeForRole(user?.role)
     }
 
+    private val ensureTechniciansMutex = Mutex()
+
+    private fun isPayrollEligibleRole(role: String?): Boolean {
+        return when (role?.trim()?.lowercase(Locale.ROOT)) {
+            "admin", "kasir", "teknisi" -> true
+            else -> false
+        }
+    }
+
+    suspend fun ensureTechniciansForAllUsers() {
+        ensureTechniciansMutex.withLock {
+            val allUsers = repository.allUsers.first()
+            val mutableTechs = repository.allTechnicians.first().toMutableList()
+            for (user in allUsers) {
+                if (!user.isActive || !isPayrollEligibleRole(user.role)) continue
+                if (findTechnicianForUser(user, mutableTechs) == null) {
+                    val created = resolveOrCreateTechnicianForUser(user)
+                    mutableTechs.add(created)
+                }
+            }
+        }
+    }
+
     suspend fun resolveOrCreateTechnicianForUser(user: User): Technician {
         val cleanEmail = user.username.trim().lowercase(Locale.ROOT)
         val allTechs = repository.allTechnicians.first()
@@ -1464,8 +1507,8 @@ class AppViewModel @JvmOverloads constructor(
         return try {
             val activeUser = currentUser.value
                 ?: return Result.failure(IllegalStateException("Silakan login terlebih dahulu."))
-            if (proposedPoints <= 0) {
-                return Result.failure(IllegalArgumentException("Jumlah poin koreksi harus lebih dari 0."))
+            if (proposedPoints < 0) {
+                return Result.failure(IllegalArgumentException("Jumlah poin koreksi tidak boleh negatif."))
             }
             if (reason.isBlank()) {
                 return Result.failure(IllegalArgumentException("Alasan koreksi poin servis wajib diisi."))
@@ -1700,6 +1743,76 @@ class AppViewModel @JvmOverloads constructor(
         }
     }
 
+    suspend fun adjustServicePoints(
+        repairId: Int,
+        deltaPoints: Int,
+        reason: String
+    ): Result<PointAdjustment> {
+        return try {
+            val activeUser = currentUser.value
+            if (activeUser?.role != "Admin" && activeUser?.permissionUsers != true) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat menyesuaikan poin servis."))
+            }
+            val cleanReason = reason.trim()
+            if (cleanReason.isBlank()) {
+                return Result.failure(IllegalArgumentException("Alasan penyesuaian poin wajib diisi."))
+            }
+            if (deltaPoints == 0) {
+                return Result.failure(IllegalArgumentException("Perubahan poin tidak boleh 0."))
+            }
+            val repair = repository.getRepairById(repairId)
+                ?: repository.allRepairs.first().firstOrNull { it.id == repairId }
+                ?: return Result.failure(IllegalArgumentException("Data servis #$repairId tidak ditemukan."))
+            if (repair.status != RepairStatus.DIAMBIL) {
+                return Result.failure(IllegalStateException("Penyesuaian poin hanya dapat dilakukan pada servis berstatus DIAMBIL."))
+            }
+            val allTechs = repository.allTechnicians.first()
+            val tech = repair.technicianId?.takeIf { it > 0 }?.let { id ->
+                allTechs.firstOrNull { it.id == id }
+            } ?: repair.technicianName?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
+                allTechs.firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+            } ?: return Result.failure(IllegalStateException("Servis ini belum memiliki teknisi yang ditugaskan."))
+
+            val allUsers = repository.allUsers.first()
+            val mode = payrollModeFor(tech, allUsers)
+            if (mode != PayrollMode.FULL) {
+                return Result.failure(IllegalStateException("Penyesuaian poin hanya berlaku untuk teknisi mode FULL."))
+            }
+
+            var now = System.currentTimeMillis()
+            while (repository.getPointAdjustmentByCreatedAtAndRepair(now, repair.id) != null) {
+                now += 1L
+            }
+            val adj = PointAdjustment(
+                id = 0,
+                repairId = repair.id,
+                technicianId = tech.id,
+                deltaPoints = deltaPoints,
+                reason = cleanReason,
+                createdBy = activeUser.name.ifBlank { "Admin" },
+                createdAt = now,
+                updatedAt = now
+            )
+            val newId = repository.insertPointAdjustment(adj).toInt()
+            val saved = adj.copy(id = if (newId > 0) newId else adj.id)
+            firestoreSyncManager.pushPointAdjustment(saved, repair, tech)
+
+            val deltaText = if (deltaPoints > 0) "+$deltaPoints" else "$deltaPoints"
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "PENYESUAIAN_POIN",
+                    details = "Servis #${repair.id} (${repair.serviceId} • ${repair.deviceModel}) untuk ${tech.name}: $deltaText poin. Alasan: $cleanReason",
+                    performedBy = activeUser.name.ifBlank { "Admin" }
+                )
+            )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun reviewPointCorrectionRequest(
         request: EmployeeRequest,
         approved: Boolean,
@@ -1710,17 +1823,43 @@ class AppViewModel @JvmOverloads constructor(
             if (activeUser?.role != "Admin" && activeUser?.permissionUsers != true) {
                 return Result.failure(IllegalStateException("Hanya Admin yang dapat memproses pengajuan koreksi poin."))
             }
-            val now = System.currentTimeMillis()
+            var now = System.currentTimeMillis()
             if (approved && request.targetRepairId != null && request.proposedPoints != null) {
-                val repair = repository.allRepairs.first().firstOrNull { it.id == request.targetRepairId }
+                val repair = repository.getRepairById(request.targetRepairId)
+                    ?: repository.allRepairs.first().firstOrNull { it.id == request.targetRepairId }
                 if (repair != null) {
-                    val updatedRepair = repair.copy(
-                        awardedPoints = request.proposedPoints,
-                        pointsAwardedAt = now,
-                        updatedAt = now
+                    val cfg = payrollConfig.value
+                    val allAdjustments = repository.allPointAdjustments.first()
+                    val currentEffective = EmployeePayrollCalculator.calculateEffectiveServicePoints(
+                        repair = repair,
+                        adjustments = allAdjustments,
+                        config = cfg
                     )
-                    repository.insertRepairRecord(updatedRepair)
-                    firestoreSyncManager.pushRepair(updatedRepair)
+                    val targetPoints = request.proposedPoints.coerceAtLeast(0)
+                    val delta = targetPoints - currentEffective
+                    if (delta != 0) {
+                        val allTechs = repository.allTechnicians.first()
+                        val tech = repair.technicianId?.takeIf { it > 0 }?.let { id ->
+                            allTechs.firstOrNull { it.id == id }
+                        } ?: allTechs.firstOrNull { it.id == request.technicianId }
+                        val resolvedTechId = tech?.id ?: repair.technicianId?.takeIf { it > 0 } ?: request.technicianId
+                        while (repository.getPointAdjustmentByCreatedAtAndRepair(now, repair.id) != null) {
+                            now += 1L
+                        }
+                        val adj = PointAdjustment(
+                            id = 0,
+                            repairId = repair.id,
+                            technicianId = resolvedTechId,
+                            deltaPoints = delta,
+                            reason = "Koreksi poin disetujui: ${request.reason}".trim(),
+                            createdBy = activeUser?.name ?: "Admin",
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                        val newId = repository.insertPointAdjustment(adj).toInt()
+                        val savedAdj = adj.copy(id = if (newId > 0) newId else adj.id)
+                        firestoreSyncManager.pushPointAdjustment(savedAdj, repair, tech)
+                    }
                 }
             }
 
@@ -1890,6 +2029,7 @@ class AppViewModel @JvmOverloads constructor(
             val allAttendances = repository.allEmployeeAttendances.first()
             val allRequests = repository.allEmployeeRequests.first()
             val allRepairs = repository.allRepairs.first()
+            val allPointAdjustments = repository.allPointAdjustments.first()
             val existingPayrolls = repository.allWeeklyPayrolls.first()
 
             val kasbonMutableMap = allRequests.associateBy { it.requestCode }.toMutableMap()
@@ -1954,25 +2094,16 @@ class AppViewModel @JvmOverloads constructor(
                 )
                 val absentDays = (weekBounds.dateKeys.size - presentDays - paidLeaveDays - unpaidLeaveDays).coerceAtLeast(0)
 
-                val techCompletedRepairs = allRepairs.filter { repair ->
-                    val techMatches = (repair.technicianId == tech.id) ||
-                        (repair.technicianId == null && repair.technicianName?.trim().equals(tech.name.trim(), ignoreCase = true))
-                    val done = EmployeePayrollCalculator.isCompletedStatus(repair.status)
-                    val ts = repair.pointsAwardedAt ?: repair.completedAt ?: repair.updatedAt
-                    techMatches && done && ts in weekBounds.weekStartMillis..weekBounds.weekEndMillis
-                }
-                val totalPoints = techCompletedRepairs.sumOf { r ->
-                    if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                        difficulty = r.difficulty,
-                        pointsReward = r.pointsReward,
-                        isWarrantyClaim = false,
-                        hasTechnician = true,
-                        lowPoints = cfg.pointsLow,
-                        mediumPoints = cfg.pointsMedium,
-                        highPoints = cfg.pointsHigh
-                    ))
-                }
-                val completedServicesCount = techCompletedRepairs.size
+                val pointsBreakdown = EmployeePayrollCalculator.calculateWeeklyServicePointsForTechnician(
+                    technician = tech,
+                    repairs = allRepairs,
+                    adjustments = allPointAdjustments,
+                    weekStartMillis = weekBounds.weekStartMillis,
+                    weekEndMillis = weekBounds.weekEndMillis,
+                    config = cfg
+                )
+                val totalPoints = pointsBreakdown.totalPoints
+                val completedServicesCount = pointsBreakdown.completedServicesCount
 
                 val openKasbons = techRequests.filter {
                     it.type == EmployeePayrollCalculator.REQUEST_TYPE_KASBON &&
@@ -2580,6 +2711,11 @@ class AppViewModel @JvmOverloads constructor(
                     )
                 )
             }
+            val isNewAccount = existing == null
+            val roleChanged = existing != null && !existing.role.equals(savedUser.role, ignoreCase = true)
+            if ((isNewAccount || roleChanged) && savedUser.isActive && isPayrollEligibleRole(savedUser.role)) {
+                ensureTechniciansForAllUsers()
+            }
         }
     }
 
@@ -3149,6 +3285,7 @@ class AppViewModel @JvmOverloads constructor(
             obj.put("createdAt", r.createdAt)
             obj.put("updatedAt", r.updatedAt)
             obj.put("completedAt", r.completedAt ?: -1L)
+            obj.put("pickedUpAt", r.pickedUpAt ?: -1L)
             repairsArray.put(obj)
         }
         root.put("repair_records", repairsArray)
@@ -3341,6 +3478,25 @@ class AppViewModel @JvmOverloads constructor(
         }
         root.put("weekly_payrolls", payArray)
 
+        // Point Adjustments
+        val paList = repository.allPointAdjustments.first()
+        val paArray = JSONArray()
+        paList.forEach { pa ->
+            paArray.put(
+                JSONObject().apply {
+                    put("id", pa.id)
+                    put("repairId", pa.repairId)
+                    put("technicianId", pa.technicianId)
+                    put("deltaPoints", pa.deltaPoints)
+                    put("reason", pa.reason)
+                    put("createdBy", pa.createdBy)
+                    put("createdAt", pa.createdAt)
+                    put("updatedAt", pa.updatedAt)
+                }
+            )
+        }
+        root.put("point_adjustments", paArray)
+
         return root.toString(4)
     }
 
@@ -3514,6 +3670,7 @@ class AppViewModel @JvmOverloads constructor(
                         val pointsReward = obj.optInt("pointsReward", -1).takeIf { it > 0 }
                         val isWarrantyClaim = obj.optBoolean("isWarrantyClaim", false)
                         val completedAtVal = obj.optLong("completedAt", -1L).let { if (it <= 0L) null else it }
+                        val pickedUpAtVal = obj.optLong("pickedUpAt", -1L).let { if (it <= 0L) null else it }
                         val rawAwarded = obj.optInt("awardedPoints", -1).let { if (it < 0) null else it }
                         val rawAwardedAt = obj.optLong("pointsAwardedAt", -1L).let { if (it <= 0L) null else it }
                         val techNameVal = obj.optString("technicianName").let { if (it.isEmpty()) null else it }
@@ -3551,7 +3708,8 @@ class AppViewModel @JvmOverloads constructor(
                                 completedAt = completedAtVal,
                                 isWarrantyClaim = isWarrantyClaim,
                                 awardedPoints = resolvedAwarded,
-                                pointsAwardedAt = rawAwardedAt ?: if (resolvedAwarded != null) completedAtVal else null
+                                pointsAwardedAt = rawAwardedAt ?: if (resolvedAwarded != null) completedAtVal else null,
+                                pickedUpAt = pickedUpAtVal
                             )
                         )
                         repairMap[oldId] = newId.toInt()
@@ -3857,6 +4015,36 @@ class AppViewModel @JvmOverloads constructor(
                                     paidBy = obj.optString("paidBy", "").ifBlank { null },
                                     paidAt = obj.optLong("paidAt", -1L).let { if (it <= 0L) null else it },
                                     updatedAt = remoteUpdatedAt
+                                )
+                            )
+                        }
+                    }
+                }
+
+                if (root.has("point_adjustments")) {
+                    val arr = root.getJSONArray("point_adjustments")
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val oldRepairId = obj.optInt("repairId", 0)
+                        val resolvedRepairId = repairMap[oldRepairId] ?: oldRepairId
+                        val oldTechId = obj.optInt("technicianId", 0)
+                        val resolvedTechId = resolveImportedTechId(oldTechId, "", "") ?: oldTechId
+                        val deltaPoints = obj.optInt("deltaPoints", 0)
+                        val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                        val updatedAt = obj.optLong("updatedAt", createdAt)
+                        if (resolvedRepairId <= 0 || resolvedTechId <= 0 || deltaPoints == 0) continue
+                        val existingPa = repository.getPointAdjustmentByCreatedAtAndRepair(createdAt, resolvedRepairId)
+                        if (existingPa == null || updatedAt > existingPa.updatedAt) {
+                            repository.insertPointAdjustment(
+                                PointAdjustment(
+                                    id = existingPa?.id ?: 0,
+                                    repairId = resolvedRepairId,
+                                    technicianId = resolvedTechId,
+                                    deltaPoints = deltaPoints,
+                                    reason = obj.optString("reason", ""),
+                                    createdBy = obj.optString("createdBy", "Admin"),
+                                    createdAt = createdAt,
+                                    updatedAt = updatedAt
                                 )
                             )
                         }

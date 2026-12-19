@@ -43,4 +43,19 @@ class Converters {
             PaymentStatus.LUNAS
         }
     }
+
+    @TypeConverter
+    fun fromIjinStatus(status: IjinStatus): String {
+        return status.name
+    }
+
+    @TypeConverter
+    fun toIjinStatus(status: String): IjinStatus {
+        return try {
+            IjinStatus.valueOf(status.trim().uppercase())
+        } catch (e: Exception) {
+            IjinStatus.DIAJUKAN
+        }
+    }
 }
+

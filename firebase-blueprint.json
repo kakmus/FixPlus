@@ -9,7 +9,8 @@
         "deviceModel": "string",
         "status": "string",
         "totalPrice": "number",
-        "createdAt": "timestamp"
+        "createdAt": "timestamp",
+        "pickedUpAt": "timestamp"
       }
     },
     "SparePart": {
@@ -143,6 +144,77 @@
         "totalPay": "number",
         "status": "string",
         "updatedAt": "timestamp"
+      }
+    },
+    "PointAdjustment": {
+      "collection": "point_adjustments",
+      "fields": {
+        "repairId": "number",
+        "technicianId": "number",
+        "deltaPoints": "number",
+        "reason": "string",
+        "createdBy": "string",
+        "createdAt": "timestamp",
+        "updatedAt": "timestamp"
+      }
+    },
+    "Ijin": {
+      "collection": "ijin",
+      "fields": {
+        "teknisiId": "number",
+        "tanggal": "timestamp",
+        "alasan": "string",
+        "status": "string",
+        "updatedAt": "timestamp"
+      }
+    },
+    "Bon": {
+      "collection": "bon",
+      "fields": {
+        "teknisiId": "number",
+        "tanggal": "timestamp",
+        "nominal": "number",
+        "keterangan": "string",
+        "updatedAt": "timestamp"
+      }
+    },
+    "BonPotongan": {
+      "collection": "bon_potongan",
+      "fields": {
+        "bonId": "number",
+        "tanggal": "timestamp",
+        "nominal": "number",
+        "updatedAt": "timestamp"
+      }
+    },
+    "SnapshotPeriode": {
+      "collection": "snapshot_periode",
+      "fields": {
+        "periode": "string",
+        "teknisiId": "number",
+        "tarifHarian": "number",
+        "nilaiPoin": "number",
+        "targetPoin": "number",
+        "nominalBonus": "number",
+        "updatedAt": "timestamp"
+      }
+    },
+    "SnapshotPeriodeRevision": {
+      "collection": "snapshot_periode_revisions",
+      "fields": {
+        "snapshotId": "number",
+        "periode": "string",
+        "teknisiId": "number",
+        "oldTarifHarian": "number",
+        "oldNilaiPoin": "number",
+        "oldTargetPoin": "number",
+        "oldNominalBonus": "number",
+        "newTarifHarian": "number",
+        "newNilaiPoin": "number",
+        "newTargetPoin": "number",
+        "newNominalBonus": "number",
+        "waktu": "timestamp",
+        "diubahOleh": "string"
       }
     }
   }

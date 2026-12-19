@@ -289,6 +289,14 @@ class FirestoreSyncManager(
     fun employeeRequestDocId(r: EmployeeRequest): String = sanitizeDocId(r.requestCode)
     fun employeeAnnouncementDocId(ann: EmployeeAnnouncement): String = sanitizeDocId(ann.announcementCode.ifBlank { "ann_${ann.createdAt}" })
     fun weeklyPayrollDocId(p: WeeklyPayrollRecord): String = sanitizeDocId(p.payrollCode)
+    fun pointAdjustmentDocId(pa: PointAdjustment): String = "pa_${pa.createdAt}_${pa.repairId}"
+    fun ijinDocId(item: Ijin): String = "ijin_${item.teknisiId}_${item.tanggal}"
+    fun bonDocId(item: Bon): String = "bon_${item.teknisiId}_${item.tanggal}"
+    fun bonPotonganDocId(item: BonPotongan): String = "bonpot_${item.bonId}_${item.tanggal}"
+    fun snapshotPeriodeDocId(item: SnapshotPeriode): String =
+        sanitizeDocId("snap_${item.periode}_${item.teknisiId}")
+    fun snapshotPeriodeRevisionDocId(item: SnapshotPeriodeRevision): String =
+        sanitizeDocId("snaprev_${item.waktu}_${item.periode}_${item.teknisiId}")
 
     fun serviceProductDocId(s: ServiceProduct): String =
         sanitizeDocId("sp_" + s.name.lowercase().trim().replace("\\s+".toRegex(), "_"))
@@ -508,6 +516,24 @@ class FirestoreSyncManager(
                             !it.status.equals(com.example.domain.EmployeePayrollCalculator.PAYROLL_STATUS_PAID, ignoreCase = true)
                     }
                     .forEach { appDao.deleteWeeklyPayroll(it) }
+                "point_adjustments" -> appDao.getAllPointAdjustmentsList()
+                    .filter { pointAdjustmentDocId(it) == docId }
+                    .forEach { appDao.deletePointAdjustment(it) }
+                "ijin" -> appDao.getAllIjinList()
+                    .filter { ijinDocId(it) == docId }
+                    .forEach { appDao.deleteIjin(it) }
+                "bon" -> appDao.getAllBonList()
+                    .filter { bonDocId(it) == docId }
+                    .forEach { appDao.deleteBon(it) }
+                "bon_potongan" -> appDao.getAllBonPotonganList()
+                    .filter { bonPotonganDocId(it) == docId }
+                    .forEach { appDao.deleteBonPotongan(it) }
+                "snapshot_periode" -> appDao.getAllSnapshotPeriodeList()
+                    .filter { snapshotPeriodeDocId(it) == docId }
+                    .forEach { appDao.deleteSnapshotPeriode(it) }
+                "snapshot_periode_revisions" -> appDao.getAllSnapshotPeriodeRevisionsList()
+                    .filter { snapshotPeriodeRevisionDocId(it) == docId }
+                    .forEach { appDao.deleteSnapshotPeriodeRevision(it) }
                 "users" -> appDao.getAllUsers().first()
                     .filter { !isOwnerEmail(it.username) && userDocId(it).equals(docId, ignoreCase = true) }
                     .forEach { appDao.deleteUser(it) }
@@ -638,6 +664,12 @@ class FirestoreSyncManager(
             registerCollectionListener(db, "employee_requests", ::applyRemoteEmployeeRequest)
             registerCollectionListener(db, "employee_announcements", ::applyRemoteEmployeeAnnouncement)
             registerCollectionListener(db, "weekly_payrolls", ::applyRemoteWeeklyPayroll)
+            registerCollectionListener(db, "point_adjustments", ::applyRemotePointAdjustment)
+            registerCollectionListener(db, "ijin", ::applyRemoteIjin)
+            registerCollectionListener(db, "bon", ::applyRemoteBon)
+            registerCollectionListener(db, "bon_potongan", ::applyRemoteBonPotongan)
+            registerCollectionListener(db, "snapshot_periode", ::applyRemoteSnapshotPeriode)
+            registerCollectionListener(db, "snapshot_periode_revisions", ::applyRemoteSnapshotPeriodeRevision)
             registerCollectionListener(db, "users", ::applyRemoteUser)
             registerHeartbeat(db)
         }
@@ -748,7 +780,8 @@ class FirestoreSyncManager(
                 warrantyDays = (data["warrantyDays"] as? Number)?.toInt() ?: 0,
                 isWarrantyClaim = data["isWarrantyClaim"] as? Boolean ?: false,
                 awardedPoints = (data["awardedPoints"] as? Number)?.toInt(),
-                pointsAwardedAt = (data["pointsAwardedAt"] as? Number)?.toLong()
+                pointsAwardedAt = (data["pointsAwardedAt"] as? Number)?.toLong(),
+                pickedUpAt = existing?.pickedUpAt ?: (data["pickedUpAt"] as? Number)?.toLong()
             )
         )
     }
@@ -1222,6 +1255,219 @@ class FirestoreSyncManager(
         )
     }
 
+    private suspend fun applyRemotePointAdjustment(doc: DocumentSnapshot) {
+        if (isTombstoned("point_adjustments", doc.id)) return
+        val data = doc.data ?: return
+        val createdAt = (data["createdAt"] as? Number)?.toLong() ?: return
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: createdAt
+        val deltaPoints = (data["deltaPoints"] as? Number)?.toInt() ?: return
+        if (deltaPoints == 0) return
+
+        val repairCreatedAt = (data["repairCreatedAt"] as? Number)?.toLong()
+        val remoteRepairId = (data["repairId"] as? Number)?.toInt() ?: 0
+        val resolvedRepair = repairCreatedAt?.let { appDao.getRepairByCreatedAt(it) }
+        val localRepairId = resolvedRepair?.id ?: remoteRepairId
+        if (localRepairId <= 0) return
+
+        val techName = data["technicianName"] as? String ?: ""
+        val techEmail = (data["technicianEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val remoteTechId = (data["technicianId"] as? Number)?.toInt() ?: 0
+        val localTechId = if (techEmail.isNotBlank() || techName.isNotBlank()) {
+            resolveLocalTechnicianIdForRemote(techEmail, techName)
+        } else {
+            resolvedRepair?.technicianId ?: remoteTechId
+        }
+        if (localTechId <= 0) return
+
+        val existing = appDao.getPointAdjustmentByCreatedAtAndRepair(createdAt, localRepairId)
+            ?: appDao.getPointAdjustmentByCreatedAt(createdAt)
+        if (existing != null && existing.updatedAt >= updatedAt) return
+
+        appDao.insertPointAdjustment(
+            PointAdjustment(
+                id = existing?.id ?: 0,
+                repairId = localRepairId,
+                technicianId = localTechId,
+                deltaPoints = deltaPoints,
+                reason = data["reason"] as? String ?: "",
+                createdBy = data["createdBy"] as? String ?: "Admin",
+                createdAt = createdAt,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
+    private suspend fun applyRemoteIjin(doc: DocumentSnapshot) {
+        if (isTombstoned("ijin", doc.id)) return
+        val data = doc.data ?: return
+        val tanggal = (data["tanggal"] as? Number)?.toLong() ?: return
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: tanggal
+        val techName = data["teknisiName"] as? String ?: ""
+        val techEmail = (data["teknisiEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val remoteTechId = (data["teknisiId"] as? Number)?.toInt() ?: 0
+        val localTechId = if (techEmail.isNotBlank() || techName.isNotBlank()) {
+            resolveLocalTechnicianIdForRemote(techEmail, techName)
+        } else {
+            remoteTechId
+        }
+        if (localTechId <= 0) return
+
+        val existing = appDao.getIjinByTechAndTanggal(localTechId, tanggal)
+        if (existing != null && existing.updatedAt >= updatedAt) return
+
+        val statusStr = (data["status"] as? String)?.trim()?.uppercase(Locale.ROOT) ?: IjinStatus.DIAJUKAN.name
+        val status = runCatching { IjinStatus.valueOf(statusStr) }.getOrDefault(IjinStatus.DIAJUKAN)
+
+        appDao.insertIjin(
+            Ijin(
+                id = existing?.id ?: 0,
+                teknisiId = localTechId,
+                tanggal = tanggal,
+                alasan = data["alasan"] as? String ?: "",
+                status = status,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
+    private suspend fun applyRemoteBon(doc: DocumentSnapshot) {
+        if (isTombstoned("bon", doc.id)) return
+        val data = doc.data ?: return
+        val tanggal = (data["tanggal"] as? Number)?.toLong() ?: return
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: tanggal
+        val nominal = (data["nominal"] as? Number)?.toDouble() ?: return
+        val techName = data["teknisiName"] as? String ?: ""
+        val techEmail = (data["teknisiEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val remoteTechId = (data["teknisiId"] as? Number)?.toInt() ?: 0
+        val localTechId = if (techEmail.isNotBlank() || techName.isNotBlank()) {
+            resolveLocalTechnicianIdForRemote(techEmail, techName)
+        } else {
+            remoteTechId
+        }
+        if (localTechId <= 0) return
+
+        val existing = appDao.getBonByTechAndTanggal(localTechId, tanggal)
+        if (existing != null && existing.updatedAt >= updatedAt) return
+
+        appDao.insertBon(
+            Bon(
+                id = existing?.id ?: 0,
+                teknisiId = localTechId,
+                tanggal = tanggal,
+                nominal = nominal,
+                keterangan = data["keterangan"] as? String ?: "",
+                updatedAt = updatedAt
+            )
+        )
+    }
+
+    private suspend fun applyRemoteBonPotongan(doc: DocumentSnapshot) {
+        if (isTombstoned("bon_potongan", doc.id)) return
+        val data = doc.data ?: return
+        val tanggal = (data["tanggal"] as? Number)?.toLong() ?: return
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: tanggal
+        val nominal = (data["nominal"] as? Number)?.toDouble() ?: return
+
+        val remoteBonId = (data["bonId"] as? Number)?.toInt() ?: 0
+        val bonTanggal = (data["bonTanggal"] as? Number)?.toLong()
+        val techName = data["bonTeknisiName"] as? String ?: ""
+        val techEmail = (data["bonTeknisiEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val resolvedBon = if (bonTanggal != null && (techEmail.isNotBlank() || techName.isNotBlank())) {
+            val localTechId = resolveLocalTechnicianIdForRemote(techEmail, techName)
+            appDao.getBonByTechAndTanggal(localTechId, bonTanggal)
+        } else {
+            null
+        } ?: appDao.getBonById(remoteBonId)
+        val localBonId = resolvedBon?.id ?: return
+
+        val existing = appDao.getBonPotonganByBonAndTanggal(localBonId, tanggal)
+        if (existing != null && existing.updatedAt >= updatedAt) return
+
+        appDao.insertBonPotongan(
+            BonPotongan(
+                id = existing?.id ?: 0,
+                bonId = localBonId,
+                tanggal = tanggal,
+                nominal = nominal,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
+    private suspend fun applyRemoteSnapshotPeriode(doc: DocumentSnapshot) {
+        if (isTombstoned("snapshot_periode", doc.id)) return
+        val data = doc.data ?: return
+        val periode = (data["periode"] as? String)?.trim()?.takeIf { it.isNotBlank() } ?: return
+        val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+        val techName = data["teknisiName"] as? String ?: ""
+        val techEmail = (data["teknisiEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val remoteTechId = (data["teknisiId"] as? Number)?.toInt() ?: 0
+        val localTechId = if (techEmail.isNotBlank() || techName.isNotBlank()) {
+            resolveLocalTechnicianIdForRemote(techEmail, techName)
+        } else {
+            remoteTechId
+        }
+        if (localTechId <= 0) return
+
+        val existing = appDao.getSnapshotPeriode(periode, localTechId)
+        if (existing != null && existing.updatedAt >= updatedAt && updatedAt > 0L) return
+
+        appDao.insertSnapshotPeriode(
+            SnapshotPeriode(
+                id = existing?.id ?: 0,
+                periode = periode,
+                teknisiId = localTechId,
+                tarifHarian = (data["tarifHarian"] as? Number)?.toDouble() ?: 0.0,
+                nilaiPoin = (data["nilaiPoin"] as? Number)?.toDouble() ?: 0.0,
+                targetPoin = (data["targetPoin"] as? Number)?.toInt() ?: 0,
+                nominalBonus = (data["nominalBonus"] as? Number)?.toDouble() ?: 0.0,
+                updatedAt = if (updatedAt > 0L) updatedAt else System.currentTimeMillis()
+            )
+        )
+    }
+
+    private suspend fun applyRemoteSnapshotPeriodeRevision(doc: DocumentSnapshot) {
+        if (isTombstoned("snapshot_periode_revisions", doc.id)) return
+        val data = doc.data ?: return
+        val periode = (data["periode"] as? String)?.trim()?.takeIf { it.isNotBlank() } ?: return
+        val waktu = (data["waktu"] as? Number)?.toLong() ?: return
+        val techName = data["teknisiName"] as? String ?: ""
+        val techEmail = (data["teknisiEmail"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val remoteTechId = (data["teknisiId"] as? Number)?.toInt() ?: 0
+        val localTechId = if (techEmail.isNotBlank() || techName.isNotBlank()) {
+            resolveLocalTechnicianIdForRemote(techEmail, techName)
+        } else {
+            remoteTechId
+        }
+        if (localTechId <= 0) return
+
+        val existing = appDao.getSnapshotPeriodeRevisionByKey(periode, localTechId, waktu)
+        if (existing != null) return
+
+        val localSnapshotId = appDao.getSnapshotPeriode(periode, localTechId)?.id
+            ?: (data["snapshotId"] as? Number)?.toInt()
+            ?: 0
+
+        appDao.insertSnapshotPeriodeRevision(
+            SnapshotPeriodeRevision(
+                id = 0,
+                snapshotId = localSnapshotId,
+                periode = periode,
+                teknisiId = localTechId,
+                oldTarifHarian = (data["oldTarifHarian"] as? Number)?.toDouble(),
+                oldNilaiPoin = (data["oldNilaiPoin"] as? Number)?.toDouble(),
+                oldTargetPoin = (data["oldTargetPoin"] as? Number)?.toInt(),
+                oldNominalBonus = (data["oldNominalBonus"] as? Number)?.toDouble(),
+                newTarifHarian = (data["newTarifHarian"] as? Number)?.toDouble() ?: 0.0,
+                newNilaiPoin = (data["newNilaiPoin"] as? Number)?.toDouble() ?: 0.0,
+                newTargetPoin = (data["newTargetPoin"] as? Number)?.toInt() ?: 0,
+                newNominalBonus = (data["newNominalBonus"] as? Number)?.toDouble() ?: 0.0,
+                waktu = waktu,
+                diubahOleh = (data["diubahOleh"] as? String)?.trim().orEmpty().ifBlank { "Admin" }
+            )
+        )
+    }
+
     private fun parseRemoteUser(doc: DocumentSnapshot, existing: User?): User? {
         val data = doc.data ?: return null
         val email = (data["username"] as? String)?.trim()?.lowercase(Locale.ROOT) ?: return null
@@ -1461,6 +1707,29 @@ class FirestoreSyncManager(
                 for (pay in appDao.getAllWeeklyPayrollsList()) {
                     if (pushDocInternal(db, "weekly_payrolls", weeklyPayrollDocId(pay), weeklyPayrollToMap(pay), isUserMutation = false)) syncedCount++
                 }
+                val repairsById = appDao.getAllRepairsList().associateBy { it.id }
+                val techsById = appDao.getAllTechniciansList().associateBy { it.id }
+                for (pa in appDao.getAllPointAdjustmentsList()) {
+                    if (pushDocInternal(db, "point_adjustments", pointAdjustmentDocId(pa), pointAdjustmentToMap(pa, repairsById[pa.repairId], techsById[pa.technicianId]), isUserMutation = false)) syncedCount++
+                }
+                for (ijin in appDao.getAllIjinList()) {
+                    if (pushDocInternal(db, "ijin", ijinDocId(ijin), ijinToMap(ijin, techsById[ijin.teknisiId]), isUserMutation = false)) syncedCount++
+                }
+                val bonsById = appDao.getAllBonList().associateBy { it.id }
+                for (bon in bonsById.values) {
+                    if (pushDocInternal(db, "bon", bonDocId(bon), bonToMap(bon, techsById[bon.teknisiId]), isUserMutation = false)) syncedCount++
+                }
+                for (pot in appDao.getAllBonPotonganList()) {
+                    val bon = bonsById[pot.bonId]
+                    val tech = bon?.let { techsById[it.teknisiId] }
+                    if (pushDocInternal(db, "bon_potongan", bonPotonganDocId(pot), bonPotonganToMap(pot, bon, tech), isUserMutation = false)) syncedCount++
+                }
+                for (snap in appDao.getAllSnapshotPeriodeList()) {
+                    if (pushDocInternal(db, "snapshot_periode", snapshotPeriodeDocId(snap), snapshotPeriodeToMap(snap, techsById[snap.teknisiId]), isUserMutation = false)) syncedCount++
+                }
+                for (rev in appDao.getAllSnapshotPeriodeRevisionsList()) {
+                    if (pushDocInternal(db, "snapshot_periode_revisions", snapshotPeriodeRevisionDocId(rev), snapshotPeriodeRevisionToMap(rev, techsById[rev.teknisiId]), isUserMutation = false)) syncedCount++
+                }
                 for (user in appDao.getAllUsers().first().filter { it.username.contains("@") }) {
                     if (pushDocInternal(db, "users", userDocId(user), userToMap(user), isUserMutation = false)) syncedCount++
                 }
@@ -1483,6 +1752,12 @@ class FirestoreSyncManager(
                     pullCollection(db, "employee_requests", ::applyRemoteEmployeeRequest)
                     pullCollection(db, "employee_announcements", ::applyRemoteEmployeeAnnouncement)
                     pullCollection(db, "weekly_payrolls", ::applyRemoteWeeklyPayroll)
+                    pullCollection(db, "point_adjustments", ::applyRemotePointAdjustment)
+                    pullCollection(db, "ijin", ::applyRemoteIjin)
+                    pullCollection(db, "bon", ::applyRemoteBon)
+                    pullCollection(db, "bon_potongan", ::applyRemoteBonPotongan)
+                    pullCollection(db, "snapshot_periode", ::applyRemoteSnapshotPeriode)
+                    pullCollection(db, "snapshot_periode_revisions", ::applyRemoteSnapshotPeriodeRevision)
                     pullCollection(db, "users", ::applyRemoteUser)
                 }
 
@@ -1590,6 +1865,7 @@ class FirestoreSyncManager(
         "isWarrantyClaim" to repair.isWarrantyClaim,
         "awardedPoints" to repair.awardedPoints,
         "pointsAwardedAt" to repair.pointsAwardedAt,
+        "pickedUpAt" to repair.pickedUpAt,
         "sourceDeviceId" to deviceId,
         "syncUpdatedAt" to System.currentTimeMillis()
     )
@@ -1844,6 +2120,100 @@ class FirestoreSyncManager(
         "syncUpdatedAt" to System.currentTimeMillis()
     )
 
+    private fun pointAdjustmentToMap(
+        pa: PointAdjustment,
+        repair: RepairRecord? = null,
+        tech: Technician? = null
+    ) = mapOf(
+        "repairId" to pa.repairId,
+        "technicianId" to pa.technicianId,
+        "repairCreatedAt" to repair?.createdAt,
+        "serviceId" to repair?.let { repairDocId(it) },
+        "technicianName" to tech?.name,
+        "technicianEmail" to tech?.userEmail,
+        "deltaPoints" to pa.deltaPoints,
+        "reason" to pa.reason,
+        "createdBy" to pa.createdBy,
+        "createdAt" to pa.createdAt,
+        "updatedAt" to pa.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun ijinToMap(item: Ijin, tech: Technician? = null) = mapOf(
+        "teknisiId" to item.teknisiId,
+        "teknisiName" to tech?.name,
+        "teknisiEmail" to tech?.userEmail,
+        "tanggal" to item.tanggal,
+        "alasan" to item.alasan,
+        "status" to item.status.name,
+        "updatedAt" to item.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun bonToMap(item: Bon, tech: Technician? = null) = mapOf(
+        "teknisiId" to item.teknisiId,
+        "teknisiName" to tech?.name,
+        "teknisiEmail" to tech?.userEmail,
+        "tanggal" to item.tanggal,
+        "nominal" to item.nominal,
+        "keterangan" to item.keterangan,
+        "updatedAt" to item.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun bonPotonganToMap(
+        item: BonPotongan,
+        bon: Bon? = null,
+        tech: Technician? = null
+    ) = mapOf(
+        "bonId" to item.bonId,
+        "bonTanggal" to bon?.tanggal,
+        "bonTeknisiName" to tech?.name,
+        "bonTeknisiEmail" to tech?.userEmail,
+        "tanggal" to item.tanggal,
+        "nominal" to item.nominal,
+        "updatedAt" to item.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun snapshotPeriodeToMap(item: SnapshotPeriode, tech: Technician? = null) = mapOf(
+        "periode" to item.periode,
+        "teknisiId" to item.teknisiId,
+        "teknisiName" to tech?.name,
+        "teknisiEmail" to tech?.userEmail,
+        "tarifHarian" to item.tarifHarian,
+        "nilaiPoin" to item.nilaiPoin,
+        "targetPoin" to item.targetPoin,
+        "nominalBonus" to item.nominalBonus,
+        "updatedAt" to item.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun snapshotPeriodeRevisionToMap(item: SnapshotPeriodeRevision, tech: Technician? = null) = mapOf(
+        "snapshotId" to item.snapshotId,
+        "periode" to item.periode,
+        "teknisiId" to item.teknisiId,
+        "teknisiName" to tech?.name,
+        "teknisiEmail" to tech?.userEmail,
+        "oldTarifHarian" to item.oldTarifHarian,
+        "oldNilaiPoin" to item.oldNilaiPoin,
+        "oldTargetPoin" to item.oldTargetPoin,
+        "oldNominalBonus" to item.oldNominalBonus,
+        "newTarifHarian" to item.newTarifHarian,
+        "newNilaiPoin" to item.newNilaiPoin,
+        "newTargetPoin" to item.newTargetPoin,
+        "newNominalBonus" to item.newNominalBonus,
+        "waktu" to item.waktu,
+        "diubahOleh" to item.diubahOleh,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
     private fun userToMap(user: User): Map<String, Any?> {
         val email = user.username.trim().lowercase(Locale.ROOT)
         val owner = isOwnerEmail(email)
@@ -1887,6 +2257,18 @@ class FirestoreSyncManager(
     fun pushEmployeeRequest(req: EmployeeRequest) = launchUserPush("employee_requests", employeeRequestDocId(req), employeeRequestToMap(req))
     fun pushEmployeeAnnouncement(ann: EmployeeAnnouncement) = launchUserPush("employee_announcements", employeeAnnouncementDocId(ann), employeeAnnouncementToMap(ann))
     fun pushWeeklyPayroll(pay: WeeklyPayrollRecord) = launchUserPush("weekly_payrolls", weeklyPayrollDocId(pay), weeklyPayrollToMap(pay))
+    fun pushPointAdjustment(pa: PointAdjustment, repair: RepairRecord? = null, tech: Technician? = null) =
+        launchUserPush("point_adjustments", pointAdjustmentDocId(pa), pointAdjustmentToMap(pa, repair, tech))
+    fun pushIjin(item: Ijin, tech: Technician? = null) =
+        launchUserPush("ijin", ijinDocId(item), ijinToMap(item, tech))
+    fun pushBon(item: Bon, tech: Technician? = null) =
+        launchUserPush("bon", bonDocId(item), bonToMap(item, tech))
+    fun pushBonPotongan(item: BonPotongan, bon: Bon? = null, tech: Technician? = null) =
+        launchUserPush("bon_potongan", bonPotonganDocId(item), bonPotonganToMap(item, bon, tech))
+    fun pushSnapshotPeriode(item: SnapshotPeriode, tech: Technician? = null) =
+        launchUserPush("snapshot_periode", snapshotPeriodeDocId(item), snapshotPeriodeToMap(item, tech))
+    fun pushSnapshotPeriodeRevision(item: SnapshotPeriodeRevision, tech: Technician? = null) =
+        launchUserPush("snapshot_periode_revisions", snapshotPeriodeRevisionDocId(item), snapshotPeriodeRevisionToMap(item, tech))
 
     fun pushUser(user: User) {
         if (!user.username.contains("@")) return
@@ -2061,6 +2443,55 @@ class FirestoreSyncManager(
         primaryDocId = weeklyPayrollDocId(pay)
     ) { doc ->
         doc.getString("payrollCode") == pay.payrollCode
+    }
+
+    fun deletePointAdjustmentFromCloud(pa: PointAdjustment) = deleteMatchingFromCloud(
+        collectionName = "point_adjustments",
+        primaryDocId = pointAdjustmentDocId(pa)
+    ) { doc ->
+        ((doc.get("createdAt") as? Number)?.toLong() == pa.createdAt) &&
+            ((doc.get("repairId") as? Number)?.toInt() == pa.repairId)
+    }
+
+    fun deleteIjinFromCloud(item: Ijin) = deleteMatchingFromCloud(
+        collectionName = "ijin",
+        primaryDocId = ijinDocId(item)
+    ) { doc ->
+        ((doc.get("tanggal") as? Number)?.toLong() == item.tanggal) &&
+            ((doc.get("teknisiId") as? Number)?.toInt() == item.teknisiId)
+    }
+
+    fun deleteBonFromCloud(item: Bon) = deleteMatchingFromCloud(
+        collectionName = "bon",
+        primaryDocId = bonDocId(item)
+    ) { doc ->
+        ((doc.get("tanggal") as? Number)?.toLong() == item.tanggal) &&
+            ((doc.get("teknisiId") as? Number)?.toInt() == item.teknisiId)
+    }
+
+    fun deleteBonPotonganFromCloud(item: BonPotongan) = deleteMatchingFromCloud(
+        collectionName = "bon_potongan",
+        primaryDocId = bonPotonganDocId(item)
+    ) { doc ->
+        ((doc.get("tanggal") as? Number)?.toLong() == item.tanggal) &&
+            ((doc.get("bonId") as? Number)?.toInt() == item.bonId)
+    }
+
+    fun deleteSnapshotPeriodeFromCloud(item: SnapshotPeriode) = deleteMatchingFromCloud(
+        collectionName = "snapshot_periode",
+        primaryDocId = snapshotPeriodeDocId(item)
+    ) { doc ->
+        (doc.getString("periode") == item.periode) &&
+            ((doc.get("teknisiId") as? Number)?.toInt() == item.teknisiId)
+    }
+
+    fun deleteSnapshotPeriodeRevisionFromCloud(item: SnapshotPeriodeRevision) = deleteMatchingFromCloud(
+        collectionName = "snapshot_periode_revisions",
+        primaryDocId = snapshotPeriodeRevisionDocId(item)
+    ) { doc ->
+        (doc.getString("periode") == item.periode) &&
+            ((doc.get("teknisiId") as? Number)?.toInt() == item.teknisiId) &&
+            ((doc.get("waktu") as? Number)?.toLong() == item.waktu)
     }
 
     /**

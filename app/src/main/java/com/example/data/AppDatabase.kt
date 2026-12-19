@@ -28,9 +28,15 @@ import com.example.BuildConfig
         EmployeeAttendance::class,
         EmployeeRequest::class,
         EmployeeAnnouncement::class,
-        WeeklyPayrollRecord::class
+        WeeklyPayrollRecord::class,
+        PointAdjustment::class,
+        Ijin::class,
+        Bon::class,
+        BonPotongan::class,
+        SnapshotPeriode::class,
+        SnapshotPeriodeRevision::class
     ],
-    version = 20,
+    version = 24,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -343,6 +349,113 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `point_adjustments` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`repairId` INTEGER NOT NULL, " +
+                        "`technicianId` INTEGER NOT NULL, " +
+                        "`deltaPoints` INTEGER NOT NULL, " +
+                        "`reason` TEXT NOT NULL, " +
+                        "`createdBy` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_point_adjustments_repairId` ON `point_adjustments` (`repairId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_point_adjustments_technicianId` ON `point_adjustments` (`technicianId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_point_adjustments_createdAt` ON `point_adjustments` (`createdAt`)")
+            }
+        }
+
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `repair_records` ADD COLUMN `pickedUpAt` INTEGER DEFAULT NULL")
+                db.execSQL("UPDATE `repair_records` SET `pickedUpAt` = `updatedAt` WHERE `status` = 'DIAMBIL'")
+            }
+        }
+
+        val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ijin` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`teknisiId` INTEGER NOT NULL, " +
+                        "`tanggal` INTEGER NOT NULL, " +
+                        "`alasan` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ijin_teknisiId` ON `ijin` (`teknisiId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ijin_tanggal` ON `ijin` (`tanggal`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ijin_status` ON `ijin` (`status`)")
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bon` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`teknisiId` INTEGER NOT NULL, " +
+                        "`tanggal` INTEGER NOT NULL, " +
+                        "`nominal` REAL NOT NULL, " +
+                        "`keterangan` TEXT NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bon_teknisiId` ON `bon` (`teknisiId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bon_tanggal` ON `bon` (`tanggal`)")
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bon_potongan` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`bonId` INTEGER NOT NULL, " +
+                        "`tanggal` INTEGER NOT NULL, " +
+                        "`nominal` REAL NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`bonId`) REFERENCES `bon`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bon_potongan_bonId` ON `bon_potongan` (`bonId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bon_potongan_tanggal` ON `bon_potongan` (`tanggal`)")
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `snapshot_periode` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`periode` TEXT NOT NULL, " +
+                        "`teknisiId` INTEGER NOT NULL, " +
+                        "`tarifHarian` REAL NOT NULL, " +
+                        "`nilaiPoin` REAL NOT NULL, " +
+                        "`targetPoin` INTEGER NOT NULL, " +
+                        "`nominalBonus` REAL NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_snapshot_periode_periode_teknisiId` ON `snapshot_periode` (`periode`, `teknisiId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_snapshot_periode_periode` ON `snapshot_periode` (`periode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_snapshot_periode_teknisiId` ON `snapshot_periode` (`teknisiId`)")
+            }
+        }
+
+        val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `snapshot_periode_revisions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`snapshotId` INTEGER NOT NULL, " +
+                        "`periode` TEXT NOT NULL, " +
+                        "`teknisiId` INTEGER NOT NULL, " +
+                        "`oldTarifHarian` REAL, " +
+                        "`oldNilaiPoin` REAL, " +
+                        "`oldTargetPoin` INTEGER, " +
+                        "`oldNominalBonus` REAL, " +
+                        "`newTarifHarian` REAL NOT NULL, " +
+                        "`newNilaiPoin` REAL NOT NULL, " +
+                        "`newTargetPoin` INTEGER NOT NULL, " +
+                        "`newNominalBonus` REAL NOT NULL, " +
+                        "`waktu` INTEGER NOT NULL, " +
+                        "`diubahOleh` TEXT NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_snapshot_periode_revisions_snapshotId` ON `snapshot_periode_revisions` (`snapshotId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_snapshot_periode_revisions_periode_teknisiId` ON `snapshot_periode_revisions` (`periode`, `teknisiId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_snapshot_periode_revisions_waktu` ON `snapshot_periode_revisions` (`waktu`)")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val builder = Room.databaseBuilder(
@@ -359,7 +472,11 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_16_17,
                     MIGRATION_17_18,
                     MIGRATION_18_19,
-                    MIGRATION_19_20
+                    MIGRATION_19_20,
+                    MIGRATION_20_21,
+                    MIGRATION_21_22,
+                    MIGRATION_22_23,
+                    MIGRATION_23_24
                 )
                  .fallbackToDestructiveMigration()
 

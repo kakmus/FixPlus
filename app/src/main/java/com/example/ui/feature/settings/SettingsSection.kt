@@ -4064,29 +4064,6 @@ fun PeriodicReportTab(
             shopName = shopName,
             formatCurrency = viewModel::formatCurrency
         )
-
-        val currentUserVal by viewModel.currentUser.collectAsState()
-        val techListVal by viewModel.technicians.collectAsState()
-        val empAttVal by viewModel.employeeAttendances.collectAsState()
-        val empReqVal by viewModel.employeeRequests.collectAsState()
-        val weekPayVal by viewModel.weeklyPayrolls.collectAsState()
-        val payCfgVal by viewModel.payrollConfig.collectAsState()
-        val usersVal by viewModel.users.collectAsState()
-        if (currentUserVal?.role == "Admin") {
-            com.example.ui.feature.employee.AdminEmployeeRecapSection(
-                technicians = techListVal,
-                attendances = empAttVal,
-                requests = empReqVal,
-                weeklyPayrolls = weekPayVal,
-                repairs = repairs,
-                payrollConfig = payCfgVal,
-                formatCurrency = viewModel::formatCurrency,
-                periodStartMillis = startTimestamp,
-                periodEndMillis = endTimestamp,
-                periodTitle = "Periode: $cashDrawerPeriodLabel",
-                users = usersVal
-            )
-        }
     }
 }
 

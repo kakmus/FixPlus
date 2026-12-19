@@ -5,7 +5,6 @@ import com.example.ui.components.EmptyState
 import com.example.ui.*
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.PayrollMode
-import com.example.ui.feature.employee.AdminEmployeeRecapSection
 import com.example.ui.feature.employee.EmployeePayrollDashboardSummaryCard
 import com.example.ui.feature.settings.PeriodicReportTab
 
@@ -109,6 +108,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     val employeeAttendances by viewModel.employeeAttendances.collectAsState()
     val employeeRequests by viewModel.employeeRequests.collectAsState()
     val weeklyPayrolls by viewModel.weeklyPayrolls.collectAsState()
+    val pointAdjustments by viewModel.pointAdjustments.collectAsState()
     val users by viewModel.users.collectAsState()
     val shopName by viewModel.shopName.collectAsState()
 
@@ -133,15 +133,6 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
 
     val isUserAdmin = currentUser?.role == "Admin"
     val matchingTech = viewModel.findTechnicianForUser(currentUser, technicians)
-    val myPayrollMode = remember(matchingTech, users, currentUser) {
-        if (matchingTech != null && matchingTech.userEmail.isNotBlank() &&
-            users.any { it.username.trim().equals(matchingTech.userEmail.trim(), ignoreCase = true) }
-        ) {
-            viewModel.payrollModeFor(matchingTech, users)
-        } else {
-            viewModel.payrollModeForUser(currentUser)
-        }
-    }
     
     // Filter active/assigned tasks based on user identity for non-admins
     val myRepairs = if (isUserAdmin) repairs else repairs.filter { 
@@ -150,6 +141,17 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     }
 
     var reportSubTab by remember { mutableStateOf(0) } // 0 = Ringkasan Dashboard, 1 = Laporan Keuangan, 2 = Grafik & Detail, 3 = Rekap Kas Laci
+    var showTechnicianRecap by remember { mutableStateOf(false) }
+
+    if (showTechnicianRecap && isUserAdmin) {
+        TechnicianRecapScreen(
+            onBack = { showTechnicianRecap = false },
+            isAdmin = isUserAdmin,
+            currentUserName = currentUser?.name ?: "Admin",
+            formatCurrency = viewModel::formatCurrency
+        )
+        return
+    }
 
     // State variables for Tab 2 (Detailed Graphics & Periodic Report)
     var periodType by remember { mutableStateOf("Bulanan") } // "Harian", "Bulanan", "Tahunan", "Kustom"
@@ -263,25 +265,6 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     // Active repairs list for showing customer avatars
     val activeRepairsList = myRepairs.filter { it.status != RepairStatus.DIAMBIL && it.status != RepairStatus.DIBATALKAN && it.status != RepairStatus.TIDAK_BISA }
 
-    // Points and performance for non-admin technician (FULL mode only)
-    val myCompletedRepairs = myRepairs.filter { it.status == RepairStatus.SELESAI || it.status == RepairStatus.DIAMBIL }
-    val myTotalPoints = if (myPayrollMode == PayrollMode.FULL) {
-        myCompletedRepairs.sumOf { r ->
-            if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                difficulty = r.difficulty,
-                pointsReward = r.pointsReward,
-                isWarrantyClaim = false,
-                hasTechnician = true,
-                lowPoints = payrollConfig.pointsLow,
-                mediumPoints = payrollConfig.pointsMedium,
-                highPoints = payrollConfig.pointsHigh
-            ))
-        }
-    } else {
-        0
-    }
-    val myCommissionValue = myTotalPoints * payrollConfig.pointValue
-
     // Best technician calculation (FULL mode only; Owner & Kasir excluded)
     val bestTechName = remember(repairs, technicians, users) {
         EmployeePayrollCalculator.findBestFullModeTechnicianName(
@@ -310,7 +293,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         reportSubTab == 1 -> "LAPORAN KEUANGAN"
                         reportSubTab == 2 -> "ANALISIS GRAFIK & DETAIL"
                         reportSubTab == 3 -> "REKAP KAS LACI & SHIFT"
-                        else -> "REKAP TIM & GAJI"
+                        else -> "REKAP TEKNISI"
                     },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = FontWeight.Bold,
@@ -341,7 +324,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("Ringkasan", "Keuangan", "Grafik", "Kas Laci", "Karyawan").forEachIndexed { index, title ->
+                    listOf("Ringkasan", "Keuangan", "Grafik", "Kas Laci", "Rekap Teknisi").forEachIndexed { index, title ->
                         val isSelected = reportSubTab == index
                         Box(
                             modifier = Modifier
@@ -402,7 +385,6 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            val showPointsCard = !isUserAdmin && myPayrollMode == PayrollMode.FULL
                             BentoSmallActionCard(
                                 title = "Kasir POS",
                                 value = "Buka Kas",
@@ -413,7 +395,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                                 buttonColor = MaterialTheme.colorScheme.surface,
                                 buttonTextColor = MaterialTheme.colorScheme.onSurface,
-                                modifier = if (isUserAdmin || showPointsCard) Modifier.weight(0.8f) else Modifier.fillMaxWidth(),
+                                modifier = if (isUserAdmin) Modifier.weight(0.8f) else Modifier.fillMaxWidth(),
                                 onActionClick = { onNavigateToTab(ShopTab.KASIR) }
                             )
                             if (isUserAdmin) {
@@ -423,15 +405,6 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                     bestTech = bestTechName,
                                     modifier = Modifier.weight(1.2f),
                                     viewModel = viewModel
-                                )
-                            } else if (showPointsCard) {
-                                BentoTechnicianPointsCard(
-                                    totalPoints = myTotalPoints,
-                                    completedCount = myCompletedRepairs.size,
-                                    commissionValue = myCommissionValue,
-                                    modifier = Modifier.weight(1.2f),
-                                    viewModel = viewModel,
-                                    onClick = { onNavigateToTab(ShopTab.KARYAWAN) }
                                 )
                             }
                         }
@@ -477,7 +450,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             )
                         }
 
-                        // 3. Large Revenue or Points card (Points card only for FULL mode technicians)
+                        // 3. Large Revenue card (Admin only)
                         if (isUserAdmin) {
                             BentoRevenueCard(
                                 totalRevenue = monthRevenue,
@@ -485,15 +458,6 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                                 bestTech = bestTechName,
                                 modifier = Modifier.fillMaxWidth(),
                                 viewModel = viewModel
-                            )
-                        } else if (myPayrollMode == PayrollMode.FULL) {
-                            BentoTechnicianPointsCard(
-                                totalPoints = myTotalPoints,
-                                completedCount = myCompletedRepairs.size,
-                                commissionValue = myCommissionValue,
-                                modifier = Modifier.fillMaxWidth(),
-                                viewModel = viewModel,
-                                onClick = { onNavigateToTab(ShopTab.KARYAWAN) }
                             )
                         }
                     }
@@ -1066,7 +1030,8 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                             formatCurrency = viewModel::formatCurrency,
                             onOpenKaryawanTab = { onNavigateToTab(ShopTab.KARYAWAN) },
                             onOpenRecapSubTab = { reportSubTab = 4 },
-                            users = users
+                            users = users,
+                            pointAdjustments = pointAdjustments
                         )
                     }
                 }
@@ -1509,17 +1474,61 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
             }
         } else if (reportSubTab == 4 && isUserAdmin) {
             item {
-                AdminEmployeeRecapSection(
-                    technicians = technicians,
-                    attendances = employeeAttendances,
-                    requests = employeeRequests,
-                    weeklyPayrolls = weeklyPayrolls,
-                    repairs = repairs,
-                    payrollConfig = payrollConfig,
-                    formatCurrency = viewModel::formatCurrency,
-                    onOpenKaryawanTab = { onNavigateToTab(ShopTab.KARYAWAN) },
-                    users = users
-                )
+                Card(
+                    shape = RadiusLarge,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .clickable { showTechnicianRecap = true }
+                        .testTag("open_technician_recap_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RadiusMedium)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Assessment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Rekap Teknisi",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Ringkasan, Kehadiran, Poin, Kerjaan, Gaji, Ijin & Bon",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Buka Rekap Teknisi",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
         }
     }

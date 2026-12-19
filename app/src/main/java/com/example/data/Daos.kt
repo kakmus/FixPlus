@@ -354,6 +354,127 @@ interface AppDao {
         updatedKasbons.forEach { insertEmployeeRequest(it) }
     }
 
+    // === POINT ADJUSTMENTS ===
+    @Query("SELECT * FROM point_adjustments ORDER BY createdAt DESC")
+    fun getAllPointAdjustments(): Flow<List<PointAdjustment>>
+
+    @Query("SELECT * FROM point_adjustments ORDER BY createdAt DESC")
+    suspend fun getAllPointAdjustmentsList(): List<PointAdjustment>
+
+    @Query("SELECT * FROM point_adjustments WHERE repairId = :repairId ORDER BY createdAt DESC")
+    fun getPointAdjustmentsForRepair(repairId: Int): Flow<List<PointAdjustment>>
+
+    @Query("SELECT * FROM point_adjustments WHERE createdAt = :createdAt AND repairId = :repairId LIMIT 1")
+    suspend fun getPointAdjustmentByCreatedAtAndRepair(createdAt: Long, repairId: Int): PointAdjustment?
+
+    @Query("SELECT * FROM point_adjustments WHERE createdAt = :createdAt LIMIT 1")
+    suspend fun getPointAdjustmentByCreatedAt(createdAt: Long): PointAdjustment?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPointAdjustment(adjustment: PointAdjustment): Long
+
+    @Delete
+    suspend fun deletePointAdjustment(adjustment: PointAdjustment)
+
+    // === IJIN ===
+    @Query("SELECT * FROM ijin ORDER BY tanggal DESC")
+    fun getAllIjin(): Flow<List<Ijin>>
+
+    @Query("SELECT * FROM ijin ORDER BY tanggal DESC")
+    suspend fun getAllIjinList(): List<Ijin>
+
+    @Query("SELECT * FROM ijin WHERE teknisiId = :teknisiId AND tanggal = :tanggal LIMIT 1")
+    suspend fun getIjinByTechAndTanggal(teknisiId: Int, tanggal: Long): Ijin?
+
+    @Query("SELECT * FROM ijin WHERE tanggal BETWEEN :from AND :to ORDER BY tanggal DESC")
+    suspend fun getIjinInRange(from: Long, to: Long): List<Ijin>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertIjin(ijin: Ijin): Long
+
+    @Delete
+    suspend fun deleteIjin(ijin: Ijin)
+
+    // === BON ===
+    @Query("SELECT * FROM bon ORDER BY tanggal DESC")
+    fun getAllBon(): Flow<List<Bon>>
+
+    @Query("SELECT * FROM bon ORDER BY tanggal DESC")
+    suspend fun getAllBonList(): List<Bon>
+
+    @Query("SELECT * FROM bon WHERE id = :id LIMIT 1")
+    suspend fun getBonById(id: Int): Bon?
+
+    @Query("SELECT * FROM bon WHERE teknisiId = :teknisiId AND tanggal = :tanggal LIMIT 1")
+    suspend fun getBonByTechAndTanggal(teknisiId: Int, tanggal: Long): Bon?
+
+    @Query("SELECT * FROM bon WHERE tanggal BETWEEN :from AND :to ORDER BY tanggal DESC")
+    suspend fun getBonInRange(from: Long, to: Long): List<Bon>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBon(bon: Bon): Long
+
+    @Delete
+    suspend fun deleteBon(bon: Bon)
+
+    // === BON POTONGAN ===
+    @Query("SELECT * FROM bon_potongan ORDER BY tanggal DESC")
+    fun getAllBonPotongan(): Flow<List<BonPotongan>>
+
+    @Query("SELECT * FROM bon_potongan ORDER BY tanggal DESC")
+    suspend fun getAllBonPotonganList(): List<BonPotongan>
+
+    @Query("SELECT * FROM bon_potongan WHERE bonId = :bonId AND tanggal = :tanggal LIMIT 1")
+    suspend fun getBonPotonganByBonAndTanggal(bonId: Int, tanggal: Long): BonPotongan?
+
+    @Query("SELECT * FROM bon_potongan WHERE tanggal BETWEEN :from AND :to ORDER BY tanggal DESC")
+    suspend fun getBonPotonganInRange(from: Long, to: Long): List<BonPotongan>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBonPotongan(potongan: BonPotongan): Long
+
+    @Delete
+    suspend fun deleteBonPotongan(potongan: BonPotongan)
+
+    // === SNAPSHOT PERIODE ===
+    @Query("SELECT * FROM snapshot_periode ORDER BY periode DESC, teknisiId ASC")
+    fun getAllSnapshotPeriode(): Flow<List<SnapshotPeriode>>
+
+    @Query("SELECT * FROM snapshot_periode ORDER BY periode DESC, teknisiId ASC")
+    suspend fun getAllSnapshotPeriodeList(): List<SnapshotPeriode>
+
+    @Query("SELECT * FROM snapshot_periode WHERE periode = :periode AND teknisiId = :teknisiId LIMIT 1")
+    suspend fun getSnapshotPeriode(periode: String, teknisiId: Int): SnapshotPeriode?
+
+    @Query("SELECT * FROM snapshot_periode WHERE teknisiId = :teknisiId ORDER BY periode DESC, updatedAt DESC LIMIT 1")
+    suspend fun getLatestSnapshotForTechnician(teknisiId: Int): SnapshotPeriode?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSnapshotPeriode(snapshot: SnapshotPeriode): Long
+
+    @Delete
+    suspend fun deleteSnapshotPeriode(snapshot: SnapshotPeriode)
+
+    // === SNAPSHOT PERIODE REVISIONS ===
+    @Query("SELECT * FROM snapshot_periode_revisions ORDER BY waktu DESC")
+    fun getAllSnapshotPeriodeRevisions(): Flow<List<SnapshotPeriodeRevision>>
+
+    @Query("SELECT * FROM snapshot_periode_revisions ORDER BY waktu DESC")
+    suspend fun getAllSnapshotPeriodeRevisionsList(): List<SnapshotPeriodeRevision>
+
+    @Query("SELECT * FROM snapshot_periode_revisions WHERE periode = :periode AND teknisiId = :teknisiId ORDER BY waktu DESC")
+    suspend fun getSnapshotPeriodeRevisionsFor(periode: String, teknisiId: Int): List<SnapshotPeriodeRevision>
+
+    @Query("SELECT * FROM snapshot_periode_revisions WHERE periode = :periode AND teknisiId = :teknisiId AND waktu = :waktu LIMIT 1")
+    suspend fun getSnapshotPeriodeRevisionByKey(periode: String, teknisiId: Int, waktu: Long): SnapshotPeriodeRevision?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision): Long
+
+    @Delete
+    suspend fun deleteSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision)
+
+
     @androidx.room.Transaction
     suspend fun executeCheckoutTransaction(
         repairRecordId: Int?,
@@ -413,7 +534,8 @@ interface AppDao {
                     updatedAt = now,
                     completedAt = pointResult.completedAt ?: now,
                     awardedPoints = pointResult.awardedPoints,
-                    pointsAwardedAt = pointResult.pointsAwardedAt
+                    pointsAwardedAt = pointResult.pointsAwardedAt,
+                    pickedUpAt = repair.pickedUpAt ?: now
                 )
                 insertRepairRecord(updatedRepair)
             }

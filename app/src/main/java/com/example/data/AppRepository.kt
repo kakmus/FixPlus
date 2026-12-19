@@ -121,6 +121,49 @@ interface AppRepository {
     suspend fun insertWeeklyPayroll(record: WeeklyPayrollRecord): Long
     suspend fun deleteWeeklyPayroll(record: WeeklyPayrollRecord)
     suspend fun closeWeeklyPayrollsAtomic(records: List<WeeklyPayrollRecord>, updatedKasbons: List<EmployeeRequest>)
+
+    // === Point Adjustments ===
+    val allPointAdjustments: Flow<List<PointAdjustment>>
+    fun getPointAdjustmentsForRepair(repairId: Int): Flow<List<PointAdjustment>>
+    suspend fun getPointAdjustmentByCreatedAtAndRepair(createdAt: Long, repairId: Int): PointAdjustment?
+    suspend fun insertPointAdjustment(adjustment: PointAdjustment): Long
+    suspend fun deletePointAdjustment(adjustment: PointAdjustment)
+
+    // === Ijin ===
+    val allIjin: Flow<List<Ijin>>
+    suspend fun getAllIjinList(): List<Ijin>
+    suspend fun getIjinInRange(from: Long, to: Long): List<Ijin>
+    suspend fun insertIjin(ijin: Ijin): Long
+    suspend fun deleteIjin(ijin: Ijin)
+
+    // === Bon & Bon Potongan ===
+    val allBon: Flow<List<Bon>>
+    suspend fun getAllBonList(): List<Bon>
+    suspend fun getBonById(id: Int): Bon?
+    suspend fun getBonInRange(from: Long, to: Long): List<Bon>
+    suspend fun insertBon(bon: Bon): Long
+    suspend fun deleteBon(bon: Bon)
+
+    val allBonPotongan: Flow<List<BonPotongan>>
+    suspend fun getAllBonPotonganList(): List<BonPotongan>
+    suspend fun getBonPotonganInRange(from: Long, to: Long): List<BonPotongan>
+    suspend fun insertBonPotongan(potongan: BonPotongan): Long
+    suspend fun deleteBonPotongan(potongan: BonPotongan)
+
+    // === Snapshot Periode ===
+    val allSnapshotPeriode: Flow<List<SnapshotPeriode>>
+    suspend fun getAllSnapshotPeriodeList(): List<SnapshotPeriode>
+    suspend fun getSnapshotPeriode(periode: String, teknisiId: Int): SnapshotPeriode?
+    suspend fun getLatestSnapshotForTechnician(teknisiId: Int): SnapshotPeriode?
+    suspend fun insertSnapshotPeriode(snapshot: SnapshotPeriode): Long
+    suspend fun deleteSnapshotPeriode(snapshot: SnapshotPeriode)
+
+    // === Snapshot Periode Revisions ===
+    val allSnapshotPeriodeRevisions: Flow<List<SnapshotPeriodeRevision>>
+    suspend fun getAllSnapshotPeriodeRevisionsList(): List<SnapshotPeriodeRevision>
+    suspend fun getSnapshotPeriodeRevisionsFor(periode: String, teknisiId: Int): List<SnapshotPeriodeRevision>
+    suspend fun insertSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision): Long
+    suspend fun deleteSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision)
 }
 
 class RoomAppRepository(private val appDao: AppDao) : AppRepository {
@@ -249,4 +292,48 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
     override suspend fun deleteWeeklyPayroll(record: WeeklyPayrollRecord) = appDao.deleteWeeklyPayroll(record)
     override suspend fun closeWeeklyPayrollsAtomic(records: List<WeeklyPayrollRecord>, updatedKasbons: List<EmployeeRequest>) =
         appDao.closeWeeklyPayrollsAtomic(records, updatedKasbons)
+
+    // === Point Adjustments ===
+    override val allPointAdjustments: Flow<List<PointAdjustment>> = appDao.getAllPointAdjustments()
+    override fun getPointAdjustmentsForRepair(repairId: Int) = appDao.getPointAdjustmentsForRepair(repairId)
+    override suspend fun getPointAdjustmentByCreatedAtAndRepair(createdAt: Long, repairId: Int) =
+        appDao.getPointAdjustmentByCreatedAtAndRepair(createdAt, repairId)
+    override suspend fun insertPointAdjustment(adjustment: PointAdjustment) = appDao.insertPointAdjustment(adjustment)
+    override suspend fun deletePointAdjustment(adjustment: PointAdjustment) = appDao.deletePointAdjustment(adjustment)
+
+    // === Ijin ===
+    override val allIjin: Flow<List<Ijin>> = appDao.getAllIjin()
+    override suspend fun getAllIjinList() = appDao.getAllIjinList()
+    override suspend fun getIjinInRange(from: Long, to: Long) = appDao.getIjinInRange(from, to)
+    override suspend fun insertIjin(ijin: Ijin) = appDao.insertIjin(ijin)
+    override suspend fun deleteIjin(ijin: Ijin) = appDao.deleteIjin(ijin)
+
+    // === Bon & Bon Potongan ===
+    override val allBon: Flow<List<Bon>> = appDao.getAllBon()
+    override suspend fun getAllBonList() = appDao.getAllBonList()
+    override suspend fun getBonById(id: Int) = appDao.getBonById(id)
+    override suspend fun getBonInRange(from: Long, to: Long) = appDao.getBonInRange(from, to)
+    override suspend fun insertBon(bon: Bon) = appDao.insertBon(bon)
+    override suspend fun deleteBon(bon: Bon) = appDao.deleteBon(bon)
+
+    override val allBonPotongan: Flow<List<BonPotongan>> = appDao.getAllBonPotongan()
+    override suspend fun getAllBonPotonganList() = appDao.getAllBonPotonganList()
+    override suspend fun getBonPotonganInRange(from: Long, to: Long) = appDao.getBonPotonganInRange(from, to)
+    override suspend fun insertBonPotongan(potongan: BonPotongan) = appDao.insertBonPotongan(potongan)
+    override suspend fun deleteBonPotongan(potongan: BonPotongan) = appDao.deleteBonPotongan(potongan)
+
+    // === Snapshot Periode ===
+    override val allSnapshotPeriode: Flow<List<SnapshotPeriode>> = appDao.getAllSnapshotPeriode()
+    override suspend fun getAllSnapshotPeriodeList() = appDao.getAllSnapshotPeriodeList()
+    override suspend fun getSnapshotPeriode(periode: String, teknisiId: Int) = appDao.getSnapshotPeriode(periode, teknisiId)
+    override suspend fun getLatestSnapshotForTechnician(teknisiId: Int) = appDao.getLatestSnapshotForTechnician(teknisiId)
+    override suspend fun insertSnapshotPeriode(snapshot: SnapshotPeriode) = appDao.insertSnapshotPeriode(snapshot)
+    override suspend fun deleteSnapshotPeriode(snapshot: SnapshotPeriode) = appDao.deleteSnapshotPeriode(snapshot)
+
+    // === Snapshot Periode Revisions ===
+    override val allSnapshotPeriodeRevisions: Flow<List<SnapshotPeriodeRevision>> = appDao.getAllSnapshotPeriodeRevisions()
+    override suspend fun getAllSnapshotPeriodeRevisionsList() = appDao.getAllSnapshotPeriodeRevisionsList()
+    override suspend fun getSnapshotPeriodeRevisionsFor(periode: String, teknisiId: Int) = appDao.getSnapshotPeriodeRevisionsFor(periode, teknisiId)
+    override suspend fun insertSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision) = appDao.insertSnapshotPeriodeRevision(revision)
+    override suspend fun deleteSnapshotPeriodeRevision(revision: SnapshotPeriodeRevision) = appDao.deleteSnapshotPeriodeRevision(revision)
 }

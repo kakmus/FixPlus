@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.EmployeeAnnouncement
 import com.example.data.PayrollConfig
+import com.example.data.PointAdjustment
 import com.example.data.RepairRecord
 import com.example.data.Technician
 import com.example.data.User
@@ -82,9 +84,15 @@ fun EmployeeScreen(
     val announcements by viewModel.employeeAnnouncements.collectAsState()
     val weeklyPayrolls by viewModel.weeklyPayrolls.collectAsState()
     val payrollConfig by viewModel.payrollConfig.collectAsState()
+    val pointAdjustments by viewModel.pointAdjustments.collectAsState()
 
     val user = currentUser ?: return
     val isAdmin = user.role.equals("Admin", ignoreCase = true) || user.permissionUsers
+    LaunchedEffect(isAdmin, user.id) {
+        if (isAdmin) {
+            viewModel.ensureTechniciansForAllUsers()
+        }
+    }
     val myTech = remember(user, technicians) {
         viewModel.findTechnicianForUser(user, technicians)
     }
@@ -253,7 +261,8 @@ fun EmployeeScreen(
                             currentUser = user,
                             myTech = myTech,
                             repairs = repairs,
-                            payrollConfig = payrollConfig
+                            payrollConfig = payrollConfig,
+                            pointAdjustments = pointAdjustments
                         )
                         2 -> EmployeePayrollTab(
                             viewModel = viewModel,
@@ -288,7 +297,8 @@ private fun EmployeeJobsTab(
     currentUser: User,
     myTech: Technician?,
     repairs: List<RepairRecord>,
-    payrollConfig: PayrollConfig
+    payrollConfig: PayrollConfig,
+    pointAdjustments: List<PointAdjustment> = emptyList()
 ) {
     var filterMode by rememberSaveable { mutableStateOf("Minggu Ini") }
     val currentWeek = remember { EmployeePayrollCalculator.getWorkWeekBounds(System.currentTimeMillis()) }
@@ -309,17 +319,20 @@ private fun EmployeeJobsTab(
             EmployeePayrollCalculator.isCompletedStatus(r.status) && ts in currentWeek.weekStartMillis..currentWeek.weekEndMillis
         }
     }
-    val weekPoints = remember(weekCompleted, payrollConfig) {
-        weekCompleted.sumOf { r ->
-            if (r.isWarrantyClaim) 0 else (r.awardedPoints ?: EmployeePayrollCalculator.calculateServicePoints(
-                difficulty = r.difficulty,
-                pointsReward = r.pointsReward,
-                isWarrantyClaim = false,
-                hasTechnician = true,
-                lowPoints = payrollConfig.pointsLow,
-                mediumPoints = payrollConfig.pointsMedium,
-                highPoints = payrollConfig.pointsHigh
-            ))
+    val weekPoints = remember(myTech, repairs, weekCompleted, pointAdjustments, currentWeek, payrollConfig) {
+        if (myTech != null) {
+            EmployeePayrollCalculator.calculateWeeklyServicePointsForTechnician(
+                technician = myTech,
+                repairs = repairs,
+                adjustments = pointAdjustments,
+                weekStartMillis = currentWeek.weekStartMillis,
+                weekEndMillis = currentWeek.weekEndMillis,
+                config = payrollConfig
+            ).totalPoints
+        } else {
+            weekCompleted.sumOf { r ->
+                EmployeePayrollCalculator.calculateEffectiveServicePoints(r, pointAdjustments, payrollConfig)
+            }
         }
     }
 
@@ -428,19 +441,8 @@ private fun EmployeeJobsTab(
         } else {
             items(displayed, key = { it.id }) { repair ->
                 val isCompleted = EmployeePayrollCalculator.isCompletedStatus(repair.status)
-                val pts = when {
-                    repair.isWarrantyClaim -> 0
-                    repair.awardedPoints != null -> repair.awardedPoints
-                    else -> EmployeePayrollCalculator.calculateServicePoints(
-                        difficulty = repair.difficulty,
-                        pointsReward = repair.pointsReward,
-                        isWarrantyClaim = false,
-                        hasTechnician = true,
-                        lowPoints = payrollConfig.pointsLow,
-                        mediumPoints = payrollConfig.pointsMedium,
-                        highPoints = payrollConfig.pointsHigh
-                    )
-                }
+                val hasAdj = pointAdjustments.any { it.repairId == repair.id }
+                val pts = EmployeePayrollCalculator.calculateEffectiveServicePoints(repair, pointAdjustments, payrollConfig)
                 Card(
                     shape = RadiusLarge,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -472,21 +474,22 @@ private fun EmployeeJobsTab(
                             Surface(
                                 shape = RadiusSmall,
                                 color = when {
-                                    repair.isWarrantyClaim -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    repair.isWarrantyClaim && !hasAdj -> MaterialTheme.colorScheme.surfaceContainerHigh
                                     isCompleted -> MaterialTheme.extendedColors.successContainer
                                     else -> MaterialTheme.extendedColors.infoContainer
                                 }
                             ) {
                                 Text(
                                     text = when {
-                                        repair.isWarrantyClaim -> "Garansi (0 pt)"
+                                        repair.isWarrantyClaim && !hasAdj -> "Garansi (0 pt)"
+                                        isCompleted && hasAdj -> "+$pts pt (Disesuaikan)"
                                         isCompleted -> "+$pts pt"
                                         else -> "Est. +$pts pt"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = when {
-                                        repair.isWarrantyClaim -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        repair.isWarrantyClaim && !hasAdj -> MaterialTheme.colorScheme.onSurfaceVariant
                                         isCompleted -> MaterialTheme.extendedColors.onSuccessContainer
                                         else -> MaterialTheme.extendedColors.onInfoContainer
                                     },
