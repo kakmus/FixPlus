@@ -336,24 +336,6 @@ class AppViewModel @JvmOverloads constructor(
                 }
             }
         }
-
-        // Otomatis selaraskan alarm absensi lokasi dengan akun teknisi yang sedang login
-        viewModelScope.launch {
-            kotlinx.coroutines.flow.combine(
-                currentUser,
-                technicians,
-                payrollConfig
-            ) { user, techs, _ ->
-                if (user == null || user.role.equals("Admin", ignoreCase = true)) {
-                    null
-                } else {
-                    findTechnicianForUser(user, techs)?.id
-                }
-            }.collect { techId ->
-                com.example.util.AutoAttendancePreferences.setActiveTechnicianId(getApplication<Application>(), techId)
-                com.example.util.AutoAttendanceScheduler.rescheduleForActiveTechnician(getApplication<Application>())
-            }
-        }
     }
 
     // === Observables ===
@@ -424,6 +406,26 @@ class AppViewModel @JvmOverloads constructor(
     val payrollConfig: StateFlow<PayrollConfig> = repository.payrollConfig
         .map { it ?: PayrollConfig() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PayrollConfig())
+
+    init {
+        // Otomatis selaraskan alarm absensi lokasi dengan akun teknisi yang sedang login
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                currentUser,
+                technicians,
+                payrollConfig
+            ) { user, techs, _ ->
+                if (user == null || user.role.equals("Admin", ignoreCase = true)) {
+                    null
+                } else {
+                    findTechnicianForUser(user, techs)?.id
+                }
+            }.collect { techId ->
+                com.example.util.AutoAttendancePreferences.setActiveTechnicianId(getApplication<Application>(), techId)
+                com.example.util.AutoAttendanceScheduler.rescheduleForActiveTechnician(getApplication<Application>())
+            }
+        }
+    }
 
     val employeeAttendances: StateFlow<List<EmployeeAttendance>> = repository.allEmployeeAttendances
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
