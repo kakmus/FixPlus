@@ -34,7 +34,9 @@ data class RecapSummaryItem(
     val validWeeksCount: Int = 0,
     val missingWeeksCount: Int = 0,
     val totalHariTerlambat: Int = 0,
-    val totalPendapatanServis: Double = 0.0
+    val totalPendapatanServis: Double = 0.0,
+    val totalHariPulangAwal: Int = 0,
+    val totalHariPerluVerifikasi: Int = 0
 ) {
     val snapshotStatus: SnapshotStatus
         get() = if (allWeeksHaveSnapshot) SnapshotStatus.ADA else SnapshotStatus.KOSONG
@@ -54,7 +56,10 @@ data class RecapAttendanceItem(
     val isLate: Boolean,
     val lateMinutes: Int,
     val isHadir: Boolean,
-    val notes: String
+    val notes: String,
+    val sumber: String = "MANUAL",
+    val checkOutSource: String? = null,
+    val lokasiCekList: List<LokasiCek> = emptyList()
 )
 
 data class RecapPointItem(
@@ -110,7 +115,8 @@ data class RecapPayrollItem(
     val pendapatanPoin: Double?,
     val bonusTarget: Double?,
     val potonganBon: Double,
-    val gajiBersih: Double?
+    val gajiBersih: Double?,
+    val perluVerifikasiCount: Int = 0
 )
 
 data class RecapIjinItem(
@@ -186,6 +192,7 @@ class RecapRepository(
             bonPotonganList = appDao.getAllBonPotonganList(),
             snapshots = appDao.getAllSnapshotPeriodeList(),
             weeklyPayrolls = appDao.getAllWeeklyPayrollsList(),
+            lokasiCekList = appDao.getAllLokasiCekList(),
             timeZone = timeZone
         )
     }
@@ -225,6 +232,30 @@ class RecapRepository(
             updatedSnapshot = snapshot
         )
     }
+
+    suspend fun recalculateAfterAttendanceVerification(
+        currentState: RecapUiState,
+        teknisiId: Int,
+        periode: String,
+        updatedAttendance: EmployeeAttendance
+    ): RecapUiState {
+        val allChecksForTech = appDao.getAllLokasiCekList()
+            .filter {
+                it.teknisiId == teknisiId &&
+                    EmployeePayrollCalculator.dateKeyForMillis(it.waktu, timeZone) == updatedAttendance.dateKey
+            }
+            .sortedBy { it.waktu }
+        val snapshot = appDao.getSnapshotPeriode(periode, teknisiId)
+        return RecapAggregator.recalculateAttendanceForTechnicianPeriod(
+            currentState = currentState,
+            teknisiId = teknisiId,
+            periode = periode,
+            updatedAttendance = updatedAttendance,
+            lokasiCekForDay = allChecksForTech,
+            currentSnapshot = snapshot,
+            timeZone = timeZone
+        )
+    }
 }
 
 object RecapAggregator {
@@ -253,6 +284,7 @@ object RecapAggregator {
         bonPotonganList: List<BonPotongan>,
         snapshots: List<SnapshotPeriode>,
         weeklyPayrolls: List<WeeklyPayrollRecord>,
+        lokasiCekList: List<LokasiCek> = emptyList(),
         timeZone: TimeZone = TimeZone.getDefault()
     ): RecapUiState {
         val startMs = minOf(from, to)
@@ -265,6 +297,13 @@ object RecapAggregator {
         val techById = selectedTechs.associateBy { it.id }
 
         val workWeeks = collectWorkWeeks(startMs, endMs, timeZone)
+
+        val checksByTechAndDate: Map<Pair<Int, String>, List<LokasiCek>> = lokasiCekList
+            .filter { it.teknisiId in selectedTechIds }
+            .groupBy { check ->
+                check.teknisiId to EmployeePayrollCalculator.dateKeyForMillis(check.waktu, timeZone)
+            }
+            .mapValues { (_, list) -> list.sortedBy { it.waktu } }
 
         // 1. KEHADIRAN (from existing EmployeeAttendance)
         val kehadiranItems = attendances
@@ -294,7 +333,10 @@ object RecapAggregator {
                     isLate = att.isLate,
                     lateMinutes = att.lateMinutes,
                     isHadir = EmployeePayrollCalculator.isPresentStatus(att.status),
-                    notes = att.notes
+                    notes = att.notes,
+                    sumber = att.sumber.ifBlank { "MANUAL" },
+                    checkOutSource = att.checkOutSource,
+                    lokasiCekList = checksByTechAndDate[tech.id to att.dateKey].orEmpty()
                 )
             }
             .sortedWith(compareByDescending<RecapAttendanceItem> { it.dateKey }.thenBy { it.namaTeknisi })
@@ -605,6 +647,16 @@ object RecapAggregator {
                     gajiPokok + pendapatanPoin + bonusTarget - potonganBonMinggu
                 } else null
 
+                val perluVerifikasiMinggu = kehadiranItems
+                    .filter {
+                        it.teknisiId == tech.id &&
+                            it.dateKey in weekDateKeysInRange &&
+                            it.status.equals(com.example.domain.AutoAttendanceRules.STATUS_NEEDS_VERIFICATION, ignoreCase = true)
+                    }
+                    .map { it.dateKey }
+                    .toSet()
+                    .size
+
                 gajiItems.add(
                     RecapPayrollItem(
                         periode = week.weekCode,
@@ -628,7 +680,8 @@ object RecapAggregator {
                         pendapatanPoin = pendapatanPoin,
                         bonusTarget = bonusTarget,
                         potonganBon = potonganBonMinggu,
-                        gajiBersih = gajiBersih
+                        gajiBersih = gajiBersih,
+                        perluVerifikasiCount = perluVerifikasiMinggu
                     )
                 )
             }
@@ -644,7 +697,17 @@ object RecapAggregator {
             val techPotonganPeriode = techBon.sumOf { it.totalPotonganPeriode }
             val techSisaBon = techBon.sumOf { it.sisaBon }
             val techHariTerlambat = techKehadiran
-                .filter { it.isLate || it.status == EmployeePayrollCalculator.STATUS_ATTENDANCE_LATE }
+                .filter { it.isLate || it.status.equals(EmployeePayrollCalculator.STATUS_ATTENDANCE_LATE, ignoreCase = true) }
+                .map { it.dateKey }
+                .toSet()
+                .size
+            val techHariPulangAwal = techKehadiran
+                .filter { it.status.equals(com.example.domain.AutoAttendanceRules.STATUS_EARLY_CHECKOUT, ignoreCase = true) }
+                .map { it.dateKey }
+                .toSet()
+                .size
+            val techHariPerluVerifikasi = techKehadiran
+                .filter { it.status.equals(com.example.domain.AutoAttendanceRules.STATUS_NEEDS_VERIFICATION, ignoreCase = true) }
                 .map { it.dateKey }
                 .toSet()
                 .size
@@ -662,7 +725,9 @@ object RecapAggregator {
                 totalPotonganBon = techPotonganPeriode,
                 sisaBonAktif = techSisaBon,
                 totalHariTerlambat = techHariTerlambat,
-                totalPendapatanServis = techPendapatanServis
+                totalPendapatanServis = techPendapatanServis,
+                totalHariPulangAwal = techHariPulangAwal,
+                totalHariPerluVerifikasi = techHariPerluVerifikasi
             )
         }
 
@@ -725,11 +790,7 @@ object RecapAggregator {
         if (!hasTech) return 0
         if (repair.awardedPoints != null) return repair.awardedPoints.coerceAtLeast(0)
         if (repair.pointsReward != null && repair.pointsReward > 0) return repair.pointsReward
-        return when (repair.difficulty.trim().lowercase(Locale.ROOT)) {
-            "rendah" -> EmployeePayrollCalculator.DEFAULT_POINTS_LOW
-            "tinggi" -> EmployeePayrollCalculator.DEFAULT_POINTS_HIGH
-            else -> EmployeePayrollCalculator.DEFAULT_POINTS_MEDIUM
-        }
+        return 0
     }
 
     /**
@@ -800,7 +861,9 @@ object RecapAggregator {
                     totalPotonganBon = summary.totalPotonganBon,
                     sisaBonAktif = summary.sisaBonAktif,
                     totalHariTerlambat = summary.totalHariTerlambat,
-                    totalPendapatanServis = summary.totalPendapatanServis
+                    totalPendapatanServis = summary.totalPendapatanServis,
+                    totalHariPulangAwal = summary.totalHariPulangAwal,
+                    totalHariPerluVerifikasi = summary.totalHariPerluVerifikasi
                 )
             } else {
                 summary
@@ -808,6 +871,141 @@ object RecapAggregator {
         }
 
         return currentState.copy(
+            gaji = updatedGaji,
+            ringkasan = updatedRingkasan
+        )
+    }
+
+    /**
+     * Hitung ulang HANYA satu teknisi dan satu periode setelah Admin memverifikasi absensi.
+     */
+    fun recalculateAttendanceForTechnicianPeriod(
+        currentState: RecapUiState,
+        teknisiId: Int,
+        periode: String,
+        updatedAttendance: EmployeeAttendance,
+        lokasiCekForDay: List<LokasiCek>,
+        currentSnapshot: SnapshotPeriode?,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): RecapUiState {
+        val updatedKehadiran = currentState.kehadiran.map { item ->
+            if (item.teknisiId == teknisiId && item.dateKey == updatedAttendance.dateKey) {
+                item.copy(
+                    attendanceId = updatedAttendance.id,
+                    checkInAt = updatedAttendance.checkInAt,
+                    checkOutAt = updatedAttendance.checkOutAt,
+                    status = updatedAttendance.status,
+                    isLate = updatedAttendance.isLate,
+                    lateMinutes = updatedAttendance.lateMinutes,
+                    isHadir = EmployeePayrollCalculator.isPresentStatus(updatedAttendance.status),
+                    notes = updatedAttendance.notes,
+                    sumber = updatedAttendance.sumber.ifBlank { "MANUAL" },
+                    checkOutSource = updatedAttendance.checkOutSource,
+                    lokasiCekList = lokasiCekForDay
+                )
+            } else {
+                item
+            }
+        }
+
+        val startDateKey = EmployeePayrollCalculator.dateKeyForMillis(currentState.fromMillis, timeZone)
+        val endDateKey = EmployeePayrollCalculator.dateKeyForMillis(currentState.toMillis, timeZone)
+
+        val updatedGaji = currentState.gaji.map { item ->
+            if (item.teknisiId == teknisiId && item.periode == periode) {
+                val weekBounds = EmployeePayrollCalculator.getWorkWeekBounds(item.weekStartMillis, timeZone)
+                val weekDateKeysInRange = weekBounds.dateKeys.filter { it in startDateKey..endDateKey }
+                val hadirKeys = updatedKehadiran
+                    .filter { it.teknisiId == teknisiId && it.isHadir && it.dateKey in weekDateKeysInRange }
+                    .map { it.dateKey }
+                    .toSet()
+                val hariHadir = hadirKeys.size
+                val hariIjinDisetujui = currentState.ijin
+                    .filter {
+                        it.teknisiId == teknisiId &&
+                            it.status == IjinStatus.DISETUJUI &&
+                            it.dateKey in weekDateKeysInRange &&
+                            it.dateKey !in hadirKeys
+                    }
+                    .map { it.dateKey }
+                    .toSet()
+                    .size
+                val hariTidakMasuk = (weekDateKeysInRange.size - hariHadir).coerceAtLeast(0)
+                val perluVerif = updatedKehadiran
+                    .filter {
+                        it.teknisiId == teknisiId &&
+                            it.dateKey in weekDateKeysInRange &&
+                            it.status.equals(com.example.domain.AutoAttendanceRules.STATUS_NEEDS_VERIFICATION, ignoreCase = true)
+                    }
+                    .map { it.dateKey }
+                    .toSet()
+                    .size
+
+                val hasSnap = currentSnapshot != null || item.snapshotStatus == SnapshotStatus.ADA
+                val tarif = currentSnapshot?.tarifHarian?.coerceAtLeast(0.0) ?: item.tarifHarian
+                val nilai = currentSnapshot?.nilaiPoin?.coerceAtLeast(0.0) ?: item.nilaiPoin
+                val target = currentSnapshot?.targetPoin?.coerceAtLeast(0) ?: item.targetPoin
+                val nominalBonus = currentSnapshot?.nominalBonus?.coerceAtLeast(0.0) ?: item.nominalBonus
+
+                val gajiPokok = if (hasSnap && tarif != null) hariHadir * tarif else null
+                val pendapatanPoin = if (hasSnap && nilai != null) item.totalPoin * nilai else null
+                val bonusTarget = if (hasSnap && target != null && nominalBonus != null) {
+                    if (target > 0 && item.totalPoin >= target) nominalBonus else 0.0
+                } else null
+                val gajiBersih = if (gajiPokok != null && pendapatanPoin != null && bonusTarget != null) {
+                    gajiPokok + pendapatanPoin + bonusTarget - item.potonganBon
+                } else null
+
+                item.copy(
+                    hariHadir = hariHadir,
+                    hariIjinDisetujui = hariIjinDisetujui,
+                    hariTidakMasuk = hariTidakMasuk,
+                    gajiPokok = gajiPokok,
+                    pendapatanPoin = pendapatanPoin,
+                    bonusTarget = bonusTarget,
+                    gajiBersih = gajiBersih,
+                    perluVerifikasiCount = perluVerif
+                )
+            } else {
+                item
+            }
+        }
+
+        val techKehadiran = updatedKehadiran.filter { it.teknisiId == teknisiId }
+        val techGaji = updatedGaji.filter { it.teknisiId == teknisiId }
+        val techTerlambat = techKehadiran
+            .filter { it.isLate || it.status.equals(EmployeePayrollCalculator.STATUS_ATTENDANCE_LATE, ignoreCase = true) }
+            .map { it.dateKey }.toSet().size
+        val techPulangAwal = techKehadiran
+            .filter { it.status.equals(com.example.domain.AutoAttendanceRules.STATUS_EARLY_CHECKOUT, ignoreCase = true) }
+            .map { it.dateKey }.toSet().size
+        val techPerluVerif = techKehadiran
+            .filter { it.status.equals(com.example.domain.AutoAttendanceRules.STATUS_NEEDS_VERIFICATION, ignoreCase = true) }
+            .map { it.dateKey }.toSet().size
+
+        val updatedRingkasan = currentState.ringkasan.map { summary ->
+            if (summary.teknisiId == teknisiId) {
+                buildSummaryItem(
+                    teknisiId = summary.teknisiId,
+                    namaTeknisi = summary.namaTeknisi,
+                    techGaji = techGaji,
+                    totalKerjaanSelesai = summary.totalKerjaanSelesai,
+                    totalKerjaanGaransi = summary.totalKerjaanGaransi,
+                    totalBonDiambil = summary.totalBonDiambil,
+                    totalPotonganBon = summary.totalPotonganBon,
+                    sisaBonAktif = summary.sisaBonAktif,
+                    totalHariTerlambat = techTerlambat,
+                    totalPendapatanServis = summary.totalPendapatanServis,
+                    totalHariPulangAwal = techPulangAwal,
+                    totalHariPerluVerifikasi = techPerluVerif
+                )
+            } else {
+                summary
+            }
+        }
+
+        return currentState.copy(
+            kehadiran = updatedKehadiran,
             gaji = updatedGaji,
             ringkasan = updatedRingkasan
         )
@@ -823,7 +1021,9 @@ object RecapAggregator {
         totalPotonganBon: Double,
         sisaBonAktif: Double,
         totalHariTerlambat: Int = 0,
-        totalPendapatanServis: Double = 0.0
+        totalPendapatanServis: Double = 0.0,
+        totalHariPulangAwal: Int = 0,
+        totalHariPerluVerifikasi: Int = 0
     ): RecapSummaryItem {
         val validWeeks = techGaji.filter { it.snapshotStatus == SnapshotStatus.ADA }
         val missingCount = techGaji.size - validWeeks.size
@@ -848,7 +1048,9 @@ object RecapAggregator {
             validWeeksCount = validWeeks.size,
             missingWeeksCount = missingCount,
             totalHariTerlambat = totalHariTerlambat,
-            totalPendapatanServis = totalPendapatanServis
+            totalPendapatanServis = totalPendapatanServis,
+            totalHariPulangAwal = totalHariPulangAwal,
+            totalHariPerluVerifikasi = totalHariPerluVerifikasi
         )
     }
 

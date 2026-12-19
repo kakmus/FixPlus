@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -89,36 +90,76 @@ fun RecapPayrollTab(
     val hasMissingSnapshot = remember(state.gaji) {
         state.gaji.any { it.snapshotStatus == SnapshotStatus.KOSONG }
     }
+    val pendingVerificationTotal = remember(state.gaji) {
+        state.gaji.sumOf { it.perluVerifikasiCount }
+    }
     var weekPickerTechId by remember { mutableStateOf<Int?>(null) }
 
-    val warningBanner: (@Composable () -> Unit)? = if (hasMissingSnapshot) {
+    val warningBanner: (@Composable () -> Unit)? = if (hasMissingSnapshot || pendingVerificationTotal > 0) {
         {
-            Card(
-                shape = RadiusMedium,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.extendedColors.warningContainer),
-                border = BorderStroke(1.dp, MaterialTheme.extendedColors.warning.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.extendedColors.onWarningContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Sebagian minggu belum memiliki tarif. Baris kosong ditampilkan \"—\" dan diabaikan dari total.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.extendedColors.onWarningContainer,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hasMissingSnapshot) {
+                    Card(
+                        shape = RadiusMedium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.extendedColors.warningContainer),
+                        border = BorderStroke(1.dp, MaterialTheme.extendedColors.warning.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.extendedColors.onWarningContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Sebagian minggu belum memiliki tarif. Baris kosong ditampilkan \"—\" dan diabaikan dari total.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.extendedColors.onWarningContainer,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (pendingVerificationTotal > 0) {
+                    Card(
+                        shape = RadiusMedium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("recap_gaji_pending_verification_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Menunggu verifikasi ($pendingVerificationTotal hari). Buka tab Kehadiran untuk memutuskan status absensi agar gaji dihitung ulang.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -321,6 +362,16 @@ fun RecapPayrollTab(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                        if (weekItem.perluVerifikasiCount > 0) {
+                                            Text(
+                                                text = "Menunggu verifikasi (${weekItem.perluVerifikasiCount} hari)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                     if (isEmpty) {
                                         Button(
@@ -418,6 +469,16 @@ fun RecapPayrollTab(
                                     text = "Belum lengkap",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.extendedColors.warning,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (item.totalHariPerluVerifikasi > 0) {
+                                Text(
+                                    text = "Menunggu verifikasi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -642,6 +703,16 @@ fun RecapPayrollTab(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isEmpty) MaterialTheme.extendedColors.onWarningContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (weekItem.perluVerifikasiCount > 0) {
+                                        Text(
+                                            text = "Menunggu verifikasi (${weekItem.perluVerifikasiCount} hari)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.error,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                                 TextButton(
                                     onClick = {
@@ -676,11 +747,10 @@ fun RecapPayrollTab(
 fun RecapIjinTab(
     state: RecapUiState,
     isAdmin: Boolean,
-    onUpdateStatus: (RecapIjinItem, IjinStatus) -> Unit
+    onOpenApprovals: () -> Unit = {}
 ) {
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale("id", "ID")) }
     val rows = state.ijin
-    var pendingDecision by remember { mutableStateOf<Pair<RecapIjinItem, IjinStatus>?>(null) }
 
     val countPending = remember(rows) { rows.count { it.status == IjinStatus.DIAJUKAN } }
     val countApproved = remember(rows) { rows.count { it.status == IjinStatus.DISETUJUI } }
@@ -768,35 +838,6 @@ fun RecapIjinTab(
                         )
                     }
                     RecapBadgePill(text = label, containerColor = bg, contentColor = fg)
-
-                    if (isAdmin) {
-                        if (item.status != IjinStatus.DISETUJUI) {
-                            IconButton(
-                                onClick = { pendingDecision = item to IjinStatus.DISETUJUI },
-                                modifier = Modifier.testTag("recap_ijin_approve_${item.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Setujui ijin",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        if (item.status != IjinStatus.DITOLAK) {
-                            IconButton(
-                                onClick = { pendingDecision = item to IjinStatus.DITOLAK },
-                                modifier = Modifier.testTag("recap_ijin_reject_${item.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Tolak ijin",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
                 }
             }
         )
@@ -810,58 +851,32 @@ fun RecapIjinTab(
         initialSortAscending = false,
         emptyTitle = "Belum ada data ijin",
         emptySubtitle = "Pengajuan ijin pada periode ini akan tampil di sini.",
-        tableTestTag = "recap_table_ijin"
-    )
-
-    val decision = pendingDecision
-    if (decision != null && isAdmin) {
-        val (item, nextStatus) = decision
-        val isApprove = nextStatus == IjinStatus.DISETUJUI
-        AlertDialog(
-            onDismissRequest = { pendingDecision = null },
-            title = {
-                Text(
-                    text = if (isApprove) "Setujui Ijin?" else "Tolak Ijin?",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = if (isApprove) {
-                        "Setujui ijin ${item.namaTeknisi} tanggal ${dateFmt.format(Date(item.tanggal))}? " +
-                            "Kehadiran akan tercatat sebagai Ijin (tanpa gaji hari tersebut)."
-                    } else {
-                        "Tolak ijin ${item.namaTeknisi} tanggal ${dateFmt.format(Date(item.tanggal))}? " +
-                            "Kehadiran akan dikoreksi kembali."
-                    }
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onUpdateStatus(item, nextStatus)
-                        pendingDecision = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isApprove) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    ),
+        tableTestTag = "recap_table_ijin",
+        topContent = if (isAdmin) {
+            {
+                OutlinedButton(
+                    onClick = onOpenApprovals,
+                    shape = RadiusMedium,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .testTag("recap_ijin_confirm_button")
+                        .testTag("recap_ijin_open_approvals_button")
                 ) {
-                    Text(if (isApprove) "Ya, Setujui" else "Ya, Tolak")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { pendingDecision = null },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Batal")
+                    Icon(
+                        imageVector = Icons.Default.PendingActions,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Buka Persetujuan",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-        )
-    }
+        } else null
+    )
 }
 
 // =============================================================================
@@ -874,15 +889,10 @@ fun RecapBonTab(
     selectedTechnicianId: String?,
     isAdmin: Boolean,
     formatCurrency: (Double) -> String,
-    onAddBon: (teknisiId: Int, nominal: Double, keterangan: String) -> Unit,
-    onAddPotongan: (bonId: Int, nominal: Double) -> Unit
+    onOpenApprovals: () -> Unit = {}
 ) {
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale("id", "ID")) }
     val rows = state.bon
-    val activeBons = remember(rows) { rows.filter { it.source == "BON" && it.sisaBon > 0.0 } }
-
-    var showAddBonDialog by remember { mutableStateOf(false) }
-    var showPotonganDialog by remember { mutableStateOf(false) }
 
     val totalNominal = remember(rows) { rows.sumOf { it.nominal } }
     val totalPotongan = remember(rows) { rows.sumOf { it.totalPotonganPeriode } }
@@ -995,84 +1005,33 @@ fun RecapBonTab(
         initialSortColumnId = "tanggal",
         initialSortAscending = false,
         emptyTitle = "Belum ada catatan bon",
-        emptySubtitle = if (isAdmin) "Ketuk \"Tambah Bon\" untuk mencatat bon baru." else "Tidak ada data bon pada periode ini.",
+        emptySubtitle = "Tidak ada data bon pada periode ini.",
         tableTestTag = "recap_table_bon",
         topContent = if (isAdmin) {
             {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                OutlinedButton(
+                    onClick = onOpenApprovals,
+                    shape = RadiusMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("recap_bon_open_approvals_button")
                 ) {
-                    Button(
-                        onClick = { showAddBonDialog = true },
-                        enabled = technicians.isNotEmpty(),
-                        shape = RadiusMedium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("recap_add_bon_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Tambah Bon",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { showPotonganDialog = true },
-                        enabled = activeBons.isNotEmpty(),
-                        shape = RadiusMedium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("recap_add_bon_potongan_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Payments,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Catat Potongan",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.PendingActions,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Buka Persetujuan",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         } else null
     )
-
-    if (showAddBonDialog && isAdmin) {
-        AddBonDialog(
-            technicians = technicians,
-            initialTechnicianId = selectedTechnicianId?.toIntOrNull(),
-            onDismiss = { showAddBonDialog = false },
-            onSave = { techId, nominal, keterangan ->
-                onAddBon(techId, nominal, keterangan)
-                showAddBonDialog = false
-            }
-        )
-    }
-
-    if (showPotonganDialog && isAdmin && activeBons.isNotEmpty()) {
-        AddBonPotonganDialog(
-            activeBons = activeBons,
-            formatCurrency = formatCurrency,
-            onDismiss = { showPotonganDialog = false },
-            onSave = { bonId, nominal ->
-                onAddPotongan(bonId, nominal)
-                showPotonganDialog = false
-            }
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

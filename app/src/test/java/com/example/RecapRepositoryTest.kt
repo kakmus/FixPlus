@@ -587,4 +587,106 @@ class RecapRepositoryTest {
         assertEquals(0, nonFullPts.totalPoints)
         assertEquals(0.0, nonFullPts.commissionValue, 0.01)
     }
+
+    @Test
+    fun `completed repair without pointsReward defaults to 0 and reflects PointAdjustment`() {
+        val mon = millis(2026, 12, 14, 0, 0)
+        val sat = millis(2026, 12, 19, 23, 59)
+        val weekCode = EmployeePayrollCalculator.getWorkWeekBounds(mon, tz).weekCode
+        val tech = Technician(id = 7, name = "Dian", dailyRate = 100_000.0)
+        val snapshot = SnapshotPeriode(
+            id = 2,
+            periode = weekCode,
+            teknisiId = 7,
+            tarifHarian = 100_000.0,
+            nilaiPoin = 2_000.0,
+            targetPoin = 50,
+            nominalBonus = 50_000.0
+        )
+
+        val unpointedRepair = RepairRecord(
+            id = 40,
+            customerId = null,
+            customerName = "Tono",
+            customerPhone = "",
+            deviceModel = "POCO X5",
+            damageDescription = "Reball CPU",
+            status = RepairStatus.SELESAI,
+            technicianId = 7,
+            technicianName = "Dian",
+            difficulty = "Tinggi",
+            pointsReward = null,
+            awardedPoints = 0,
+            completedAt = millis(2026, 12, 15, 15, 0),
+            pointsAwardedAt = millis(2026, 12, 15, 15, 0)
+        )
+        val legacyNullAwarded = RepairRecord(
+            id = 41,
+            customerId = null,
+            customerName = "Rudi",
+            customerPhone = "",
+            deviceModel = "Samsung A15",
+            damageDescription = "Ganti baterai",
+            status = RepairStatus.DIAMBIL,
+            technicianId = 7,
+            technicianName = "Dian",
+            difficulty = "Sedang",
+            pointsReward = null,
+            awardedPoints = null,
+            completedAt = millis(2026, 12, 16, 12, 0)
+        )
+
+        val beforeState = RecapAggregator.buildRecap(
+            teknisiId = "7",
+            from = mon,
+            to = sat,
+            technicians = listOf(tech),
+            attendances = emptyList(),
+            repairs = listOf(unpointedRepair, legacyNullAwarded),
+            pointAdjustments = emptyList(),
+            ijinList = emptyList(),
+            employeeRequests = emptyList(),
+            bonList = emptyList(),
+            bonPotonganList = emptyList(),
+            snapshots = listOf(snapshot),
+            weeklyPayrolls = emptyList(),
+            timeZone = tz
+        )
+
+        assertEquals(0, beforeState.ringkasan.single().totalPoin)
+        assertEquals(0, beforeState.gaji.single().totalPoin)
+        assertEquals(2, beforeState.kerjaan.count { it.effectivePoints == 0 })
+
+        val adjustment = PointAdjustment(
+            id = 99,
+            repairId = 40,
+            technicianId = 7,
+            deltaPoints = 35,
+            reason = "Penetapan poin servis oleh Admin",
+            createdBy = "Admin",
+            createdAt = millis(2026, 12, 16, 16, 0)
+        )
+
+        val afterState = RecapAggregator.buildRecap(
+            teknisiId = "7",
+            from = mon,
+            to = sat,
+            technicians = listOf(tech),
+            attendances = emptyList(),
+            repairs = listOf(unpointedRepair, legacyNullAwarded),
+            pointAdjustments = listOf(adjustment),
+            ijinList = emptyList(),
+            employeeRequests = emptyList(),
+            bonList = emptyList(),
+            bonPotonganList = emptyList(),
+            snapshots = listOf(snapshot),
+            weeklyPayrolls = emptyList(),
+            timeZone = tz
+        )
+
+        assertEquals(35, afterState.kerjaan.first { it.repairId == 40 }.effectivePoints)
+        assertEquals(0, afterState.kerjaan.first { it.repairId == 41 }.effectivePoints)
+        assertEquals(35, afterState.gaji.single().totalPoin)
+        assertEquals(70_000.0, afterState.gaji.single().pendapatanPoin!!, 0.01)
+    }
 }

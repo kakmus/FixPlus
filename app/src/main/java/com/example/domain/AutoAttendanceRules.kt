@@ -37,6 +37,8 @@ data class AttendanceEvaluationResult(
     val isLateRunning: Boolean = false,
     val shouldNotifyLateRunning: Boolean = false,
     val shouldNotifyNeedsVerification: Boolean = false,
+    val shouldNotifyBreakReturnTimeout: Boolean = false,
+    val breakEndWindowCompleted: Boolean = false,
     val notificationMessage: String? = null
 )
 
@@ -60,6 +62,7 @@ object AutoAttendanceRules {
     const val DEFAULT_CHECK_IN_INTERVAL_MIN = 5
     const val DEFAULT_CHECK_OUT_INTERVAL_MIN = 10
     const val DEFAULT_POST_CHECKOUT_VERIFY_MIN = 60
+    const val BREAK_RETURN_WINDOW_MINUTES = 30
 
     private const val EARTH_RADIUS_METERS = 6371000.0
 
@@ -165,6 +168,25 @@ object AutoAttendanceRules {
             ((checkInMillis - deadline) / 60_000L).toInt().coerceAtLeast(1)
         } else {
             0
+        }
+    }
+
+    fun formatTimeHourMinute(millis: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        return formatHourMinute(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    }
+
+    fun isBreakEndWindowDone(
+        nowMillis: Long,
+        schedule: EffectiveWorkSchedule,
+        checksToday: List<LokasiCek>
+    ): Boolean {
+        val breakEnd = timeAtDate(nowMillis, schedule.jamIstirahatSelesai, 13, 0)
+        val breakEndLimit = breakEnd + BREAK_RETURN_WINDOW_MINUTES * 60_000L
+        if (nowMillis > breakEndLimit) return true
+        return checksToday.any { check ->
+            check.jenis == JenisLokasiCek.ISTIRAHAT_SELESAI &&
+                (check.dalamRadius || check.waktu >= breakEndLimit)
         }
     }
 
@@ -279,17 +301,52 @@ object AutoAttendanceRules {
             }
 
             JenisLokasiCek.ISTIRAHAT_SELESAI -> {
-                if (!check.dalamRadius && existingAttendance != null) {
-                    val updated = existingAttendance.copy(
-                        notes = appendNote(existingAttendance.notes, NOTE_LATE_BREAK_RETURN),
-                        updatedAt = check.waktu
-                    )
-                    AttendanceEvaluationResult(
-                        updatedAttendance = updated,
-                        shouldSaveAttendance = true
-                    )
-                } else {
-                    AttendanceEvaluationResult()
+                val breakEnd = timeAtDate(check.waktu, schedule.jamIstirahatSelesai, 13, 0)
+                val breakEndLimit = breakEnd + BREAK_RETURN_WINDOW_MINUTES * 60_000L
+                val jamCek = formatTimeHourMinute(check.waktu)
+
+                when {
+                    check.dalamRadius -> {
+                        val lateMin = if (check.waktu > breakEnd) {
+                            ((check.waktu - breakEnd) / 60_000L).toInt().coerceAtLeast(0)
+                        } else {
+                            0
+                        }
+                        if (lateMin > 0 && existingAttendance != null) {
+                            val noteText = "Kembali istirahat jam $jamCek (telat $lateMin mnt)"
+                            val updated = existingAttendance.copy(
+                                notes = appendNote(existingAttendance.notes, noteText),
+                                updatedAt = check.waktu
+                            )
+                            AttendanceEvaluationResult(
+                                updatedAttendance = updated,
+                                shouldSaveAttendance = true,
+                                breakEndWindowCompleted = true
+                            )
+                        } else {
+                            // Tepat waktu atau sebelum jam selesai: tidak ada catatan, jendela selesai
+                            AttendanceEvaluationResult(
+                                breakEndWindowCompleted = true
+                            )
+                        }
+                    }
+
+                    check.waktu >= breakEndLimit -> {
+                        val noteText = "Belum kembali dari istirahat sampai $jamCek"
+                        val updated = existingAttendance?.copy(
+                            notes = appendNote(existingAttendance.notes, noteText),
+                            updatedAt = check.waktu
+                        )
+                        AttendanceEvaluationResult(
+                            updatedAttendance = updated,
+                            shouldSaveAttendance = updated != null,
+                            shouldNotifyBreakReturnTimeout = true,
+                            breakEndWindowCompleted = true,
+                            notificationMessage = "Anda belum kembali dari istirahat sampai $jamCek."
+                        )
+                    }
+
+                    else -> AttendanceEvaluationResult(breakEndWindowCompleted = false)
                 }
             }
 
@@ -373,6 +430,7 @@ object AutoAttendanceRules {
             val startMasuk = timeAtDate(nowMillis, schedule.jamMasuk, 9, 0)
             val breakStart = timeAtDate(nowMillis, schedule.jamIstirahatMulai, 12, 0)
             val breakEnd = timeAtDate(nowMillis, schedule.jamIstirahatSelesai, 13, 0)
+            val breakEndLimit = breakEnd + BREAK_RETURN_WINDOW_MINUTES * 60_000L
             val workEnd = timeAtDate(nowMillis, schedule.jamPulang, 17, 0)
             val verifyLimit = workEnd + schedule.postCheckoutVerifyMinutes * 60_000L
 
@@ -388,8 +446,12 @@ object AutoAttendanceRules {
                     candidates.add(ScheduledLocationAlarm(breakStart, JenisLokasiCek.ISTIRAHAT_MULAI, todayKey))
                 }
             }
-            if (!breakEndDoneToday && breakEnd >= nowMillis) {
-                candidates.add(ScheduledLocationAlarm(breakEnd, JenisLokasiCek.ISTIRAHAT_SELESAI, todayKey))
+            if (!breakEndDoneToday) {
+                val intervalMs = schedule.checkInIntervalMinutes * 60_000L
+                val nextBreakEnd = nextIntervalTrigger(nowMillis, breakEnd, breakEndLimit, intervalMs)
+                if (nextBreakEnd != null) {
+                    candidates.add(ScheduledLocationAlarm(nextBreakEnd, JenisLokasiCek.ISTIRAHAT_SELESAI, todayKey))
+                }
             }
             if (!checkedOutToday && !pulangStoppedToday) {
                 val intervalMs = schedule.checkOutIntervalMinutes * 60_000L

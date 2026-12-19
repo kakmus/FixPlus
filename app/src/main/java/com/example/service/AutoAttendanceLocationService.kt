@@ -104,8 +104,8 @@ class AutoAttendanceLocationService : Service() {
             AppNotificationHelper.showAutoAttendanceAlert(
                 context = ctx,
                 notificationId = 2201,
-                title = "Izin Lokasi Ditolak",
-                message = "Absensi otomatis memerlukan izin lokasi. Gunakan absen manual untuk hari ini."
+                title = "Izin Lokasi Latar Belakang Diperlukan",
+                message = "Izinkan lokasi sepanjang waktu agar absensi otomatis berjalan. Gunakan absen manual untuk hari ini."
             )
             return
         }
@@ -213,6 +213,19 @@ class AutoAttendanceLocationService : Service() {
                 context = ctx,
                 notificationId = 2204,
                 title = "Absensi Perlu Verifikasi",
+                message = evaluation.notificationMessage
+            )
+        }
+
+        if (evaluation.shouldNotifyBreakReturnTimeout &&
+            !evaluation.notificationMessage.isNullOrBlank() &&
+            !AutoAttendancePreferences.wasBreakTimeoutNotifiedToday(ctx, tech.id, todayKey)
+        ) {
+            AutoAttendancePreferences.markBreakTimeoutNotifiedToday(ctx, tech.id, todayKey)
+            AppNotificationHelper.showAutoAttendanceAlert(
+                context = ctx,
+                notificationId = 2205,
+                title = "Belum Kembali dari Istirahat",
                 message = evaluation.notificationMessage
             )
         }

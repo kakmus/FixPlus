@@ -187,11 +187,11 @@ class EmployeePayrollTest {
     }
 
     @Test
-    fun `service points lifecycle locks across completed transitions and clears on rollback`() {
+    fun `service points default to 0 without pointsReward and lock across completed transitions`() {
         val config = PayrollConfig(pointsLow = 10, pointsMedium = 25, pointsHigh = 50)
         val t0 = 1_710_000_000_000L
 
-        val initialRepair = RepairRecord(
+        val repairWithoutManualPoints = RepairRecord(
             id = 10,
             customerId = 1,
             customerName = "Budi",
@@ -201,12 +201,26 @@ class EmployeePayrollTest {
             status = RepairStatus.DIKERJAKAN,
             technicianId = 5,
             technicianName = "Andi",
-            difficulty = "Tinggi"
+            difficulty = "Tinggi",
+            pointsReward = null
         )
 
-        // 1) Naik ke SELESAI -> dapat 50 poin
-        val doneTransition = EmployeePayrollCalculator.applyServicePointTransition(
-            previous = initialRepair,
+        // 0) Default tanpa pointsReward -> difficultyPoints & calculateServicePoints bernilai 0
+        assertEquals(0, repairWithoutManualPoints.difficultyPoints)
+        assertEquals(
+            0,
+            EmployeePayrollCalculator.calculateServicePoints(
+                difficulty = "Tinggi",
+                pointsReward = null,
+                isWarrantyClaim = false,
+                hasTechnician = true,
+                lowPoints = config.pointsLow,
+                mediumPoints = config.pointsMedium,
+                highPoints = config.pointsHigh
+            )
+        )
+        val defaultDoneTransition = EmployeePayrollCalculator.applyServicePointTransition(
+            previous = repairWithoutManualPoints,
             nextStatus = RepairStatus.SELESAI,
             technicianId = 5,
             technicianName = "Andi",
@@ -216,17 +230,33 @@ class EmployeePayrollTest {
             config = config,
             nowMillis = t0
         )
+        assertEquals(0, defaultDoneTransition.awardedPoints)
+
+        // 1) Admin menetapkan pointsReward = 50 -> naik ke SELESAI dapat 50 poin
+        val adminSetRepair = repairWithoutManualPoints.copy(pointsReward = 50)
+        assertEquals(50, adminSetRepair.difficultyPoints)
+        val doneTransition = EmployeePayrollCalculator.applyServicePointTransition(
+            previous = adminSetRepair,
+            nextStatus = RepairStatus.SELESAI,
+            technicianId = 5,
+            technicianName = "Andi",
+            difficulty = "Tinggi",
+            pointsReward = 50,
+            isWarrantyClaim = false,
+            config = config,
+            nowMillis = t0
+        )
         assertEquals(50, doneTransition.awardedPoints)
         assertEquals(t0, doneTransition.completedAt)
 
-        val doneRepair = initialRepair.copy(
+        val doneRepair = adminSetRepair.copy(
             status = RepairStatus.SELESAI,
             completedAt = doneTransition.completedAt,
             awardedPoints = doneTransition.awardedPoints,
             pointsAwardedAt = doneTransition.pointsAwardedAt
         )
 
-        // 2) Tabel config diubah jadi 999, lalu status bolak-balik SELESAI <-> DIAMBIL -> poin TETAP 50!
+        // 2) Status bolak-balik SELESAI <-> DIAMBIL -> awardedPoints TETAP 50 meski pointsReward/config berubah
         val updatedConfig = config.copy(pointsHigh = 999)
         val pickedUpTransition = EmployeePayrollCalculator.applyServicePointTransition(
             previous = doneRepair,
@@ -234,7 +264,7 @@ class EmployeePayrollTest {
             technicianId = 5,
             technicianName = "Andi",
             difficulty = "Tinggi",
-            pointsReward = null,
+            pointsReward = 80,
             isWarrantyClaim = false,
             config = updatedConfig,
             nowMillis = t0 + 10_000L
@@ -258,7 +288,7 @@ class EmployeePayrollTest {
         assertNull(revertedTransition.completedAt)
         assertNull(revertedTransition.pointsAwardedAt)
 
-        // 4) Klaim garansi -> selalu 0 poin; pointsReward menimpa tabel jika bukan garansi
+        // 4) Klaim garansi -> selalu 0 poin; pointsReward berlaku jika bukan garansi
         assertEquals(
             0,
             EmployeePayrollCalculator.calculateServicePoints(
@@ -461,7 +491,15 @@ class EmployeePayrollTest {
 
         // Buka via Room HANYA dengan MIGRATION_18_19 dan TANPA fallbackToDestructiveMigration
         val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(AppDatabase.MIGRATION_18_19, AppDatabase.MIGRATION_19_20)
+            .addMigrations(
+                AppDatabase.MIGRATION_18_19,
+                AppDatabase.MIGRATION_19_20,
+                AppDatabase.MIGRATION_20_21,
+                AppDatabase.MIGRATION_21_22,
+                AppDatabase.MIGRATION_22_23,
+                AppDatabase.MIGRATION_23_24,
+                AppDatabase.MIGRATION_24_25
+            )
             .allowMainThreadQueries()
             .build()
 

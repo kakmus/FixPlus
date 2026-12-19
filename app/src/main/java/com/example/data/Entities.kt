@@ -109,12 +109,7 @@ data class RepairRecord(
             isWarrantyClaim -> 0
             awardedPoints != null -> awardedPoints
             pointsReward != null && pointsReward!! > 0 -> pointsReward!!
-            else -> when (difficulty) {
-                "Rendah" -> 10
-                "Sedang" -> 25
-                "Tinggi" -> 50
-                else -> 25
-            }
+            else -> 0
         }
 }
 

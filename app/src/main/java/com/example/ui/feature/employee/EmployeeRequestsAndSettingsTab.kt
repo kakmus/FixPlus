@@ -60,6 +60,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,6 +69,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -919,9 +923,6 @@ fun EmployeeTeamAndConfigTab(
     var pointValueStr by rememberSaveable { mutableStateOf(payrollConfig.pointValue.toLong().toString()) }
     var targetPtsStr by rememberSaveable { mutableStateOf(payrollConfig.targetPoints.toString()) }
     var targetBonusStr by rememberSaveable { mutableStateOf(payrollConfig.targetBonusAmount.toLong().toString()) }
-    var ptsLowStr by rememberSaveable { mutableStateOf(payrollConfig.pointsLow.toString()) }
-    var ptsMedStr by rememberSaveable { mutableStateOf(payrollConfig.pointsMedium.toString()) }
-    var ptsHighStr by rememberSaveable { mutableStateOf(payrollConfig.pointsHigh.toString()) }
     var autoAttEnabled by rememberSaveable { mutableStateOf(payrollConfig.absensiOtomatisAktif) }
     var shopLat by rememberSaveable { mutableStateOf(payrollConfig.shopLatitude) }
     var shopLng by rememberSaveable { mutableStateOf(payrollConfig.shopLongitude) }
@@ -933,6 +934,26 @@ fun EmployeeTeamAndConfigTab(
     var checkOutIntervalStr by rememberSaveable { mutableStateOf(payrollConfig.checkOutIntervalMinutes.toString()) }
     var postVerifyStr by rememberSaveable { mutableStateOf(payrollConfig.postCheckoutVerifyMinutes.toString()) }
     var isFetchingLocation by remember { mutableStateOf(false) }
+    var hasForegroundLocation by remember {
+        mutableStateOf(AutoAttendanceScheduler.hasForegroundLocationPermission(context))
+    }
+    var hasBackgroundLocation by remember {
+        mutableStateOf(AutoAttendanceScheduler.hasBackgroundLocationPermission(context))
+    }
+    var showBackgroundDisclosureDialog by remember { mutableStateOf(false) }
+    var pendingCaptureShopAfterFg by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasForegroundLocation = AutoAttendanceScheduler.hasForegroundLocationPermission(context)
+                hasBackgroundLocation = AutoAttendanceScheduler.hasBackgroundLocationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val captureShopLocation: () -> Unit = {
         scope.launch {
@@ -966,12 +987,35 @@ fun EmployeeTeamAndConfigTab(
     val shopLocationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val fgGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
-            captureShopLocation()
+        val bgGranted = AutoAttendanceScheduler.hasBackgroundLocationPermission(context)
+        hasForegroundLocation = fgGranted
+        hasBackgroundLocation = bgGranted
+        val shouldCapture = pendingCaptureShopAfterFg
+        pendingCaptureShopAfterFg = false
+        if (fgGranted) {
+            if (shouldCapture) {
+                captureShopLocation()
+            } else if (!bgGranted) {
+                showBackgroundDisclosureDialog = true
+            }
         } else {
             Toast.makeText(context, "Izin lokasi diperlukan untuk mengambil koordinat toko.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val startTwoStepLocationFlow: () -> Unit = {
+        if (!hasForegroundLocation) {
+            pendingCaptureShopAfterFg = false
+            shopLocationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        } else if (!hasBackgroundLocation) {
+            showBackgroundDisclosureDialog = true
         }
     }
 
@@ -982,9 +1026,6 @@ fun EmployeeTeamAndConfigTab(
         pointValueStr = payrollConfig.pointValue.toLong().toString()
         targetPtsStr = payrollConfig.targetPoints.toString()
         targetBonusStr = payrollConfig.targetBonusAmount.toLong().toString()
-        ptsLowStr = payrollConfig.pointsLow.toString()
-        ptsMedStr = payrollConfig.pointsMedium.toString()
-        ptsHighStr = payrollConfig.pointsHigh.toString()
         autoAttEnabled = payrollConfig.absensiOtomatisAktif
         shopLat = payrollConfig.shopLatitude
         shopLng = payrollConfig.shopLongitude
@@ -1098,36 +1139,6 @@ fun EmployeeTeamAndConfigTab(
                         )
                     }
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = ptsLowStr,
-                            onValueChange = { ptsLowStr = it.filter { c -> c.isDigit() } },
-                            label = { Text("Poin Rendah") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            shape = RadiusMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = ptsMedStr,
-                            onValueChange = { ptsMedStr = it.filter { c -> c.isDigit() } },
-                            label = { Text("Poin Sedang") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            shape = RadiusMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = ptsHighStr,
-                            onValueChange = { ptsHighStr = it.filter { c -> c.isDigit() } },
-                            label = { Text("Poin Tinggi") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            shape = RadiusMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
                     // === Pengaturan Absensi Otomatis Berbasis Lokasi ===
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -1159,12 +1170,44 @@ fun EmployeeTeamAndConfigTab(
                         )
                     }
 
+                    if (!hasForegroundLocation || !hasBackgroundLocation) {
+                        Surface(
+                            shape = RadiusMedium,
+                            color = MaterialTheme.extendedColors.warningContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("banner_team_bg_location_permission")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Izinkan lokasi sepanjang waktu agar absensi otomatis berjalan.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.extendedColors.onWarningContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = startTwoStepLocationFlow,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_team_setup_bg_location")
+                                ) {
+                                    Text(if (!hasForegroundLocation) "Langkah 1/2" else "Langkah 2/2")
+                                }
+                            }
+                        }
+                    }
+
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton(
                             onClick = {
-                                if (AutoAttendanceScheduler.hasLocationPermission(context)) {
+                                if (AutoAttendanceScheduler.hasForegroundLocationPermission(context)) {
                                     captureShopLocation()
                                 } else {
+                                    pendingCaptureShopAfterFg = true
                                     shopLocationPermissionLauncher.launch(
                                         arrayOf(
                                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -1276,9 +1319,9 @@ fun EmployeeTeamAndConfigTab(
                                     pointValue = pointValueStr.toDoubleOrNull() ?: 2000.0,
                                     targetPoints = targetPtsStr.toIntOrNull() ?: 50,
                                     targetBonusAmount = targetBonusStr.toDoubleOrNull() ?: 50000.0,
-                                    pointsLow = ptsLowStr.toIntOrNull() ?: 10,
-                                    pointsMedium = ptsMedStr.toIntOrNull() ?: 25,
-                                    pointsHigh = ptsHighStr.toIntOrNull() ?: 50,
+                                    pointsLow = payrollConfig.pointsLow,
+                                    pointsMedium = payrollConfig.pointsMedium,
+                                    pointsHigh = payrollConfig.pointsHigh,
                                     absensiOtomatisAktif = autoAttEnabled,
                                     shopLatitude = shopLat,
                                     shopLongitude = shopLng,
@@ -1825,10 +1868,20 @@ fun EmployeeTeamAndConfigTab(
             }
         )
     }
+
+    if (showBackgroundDisclosureDialog) {
+        BackgroundLocationDisclosureDialog(
+            onOpenSettings = {
+                showBackgroundDisclosureDialog = false
+                AutoAttendanceScheduler.openAppPermissionSettings(context)
+            },
+            onDismiss = { showBackgroundDisclosureDialog = false }
+        )
+    }
 }
 
 @Composable
-private fun DatePickField(
+internal fun DatePickField(
     label: String,
     value: String,
     onPick: (String) -> Unit,
@@ -1862,7 +1915,7 @@ private fun DatePickField(
 }
 
 @Composable
-private fun RequestStatusChip(status: String) {
+internal fun RequestStatusChip(status: String) {
     val (bg, fg) = when (status) {
         EmployeePayrollCalculator.REQUEST_STATUS_APPROVED ->
             MaterialTheme.extendedColors.successContainer to MaterialTheme.extendedColors.onSuccessContainer

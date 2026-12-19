@@ -12,6 +12,7 @@ object AutoAttendancePreferences {
     private const val KEY_LATE_RUNNING_DATE = "late_running_date_"
     private const val KEY_LATE_NOTIFIED_DATE = "late_notified_date_"
     private const val KEY_PULANG_STOPPED_DATE = "pulang_stopped_date_"
+    private const val KEY_BREAK_TIMEOUT_NOTIFIED_DATE = "break_timeout_notified_date_"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -70,5 +71,13 @@ object AutoAttendancePreferences {
     fun markPulangStoppedToday(context: Context, technicianId: Int, todayKey: String) {
         if (technicianId <= 0) return
         prefs(context).edit().putString("$KEY_PULANG_STOPPED_DATE$technicianId", todayKey).apply()
+    }
+
+    fun wasBreakTimeoutNotifiedToday(context: Context, technicianId: Int, todayKey: String): Boolean =
+        technicianId > 0 && prefs(context).getString("$KEY_BREAK_TIMEOUT_NOTIFIED_DATE$technicianId", null) == todayKey
+
+    fun markBreakTimeoutNotifiedToday(context: Context, technicianId: Int, todayKey: String) {
+        if (technicianId <= 0) return
+        prefs(context).edit().putString("$KEY_BREAK_TIMEOUT_NOTIFIED_DATE$technicianId", todayKey).apply()
     }
 }

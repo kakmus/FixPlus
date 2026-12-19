@@ -19,18 +19,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,6 +59,7 @@ import com.example.data.PointAdjustment
 import com.example.data.RepairRecord
 import com.example.data.Technician
 import com.example.data.User
+import com.example.domain.AutoAttendanceRules
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.PayrollMode
 import com.example.domain.model.RepairStatus
@@ -66,6 +70,12 @@ import com.example.ui.theme.RadiusMedium
 import com.example.ui.theme.RadiusSmall
 import com.example.ui.theme.extendedColors
 
+private enum class AdminEmployeeDestination {
+    MAIN,
+    APPROVALS,
+    TEAM_SETTINGS
+}
+
 /**
  * Halaman Karyawan menggunakan top-tabs di dalam satu bottom-bar tab "Karyawan"
  * (strictly no second bottom navigation bar).
@@ -73,7 +83,10 @@ import com.example.ui.theme.extendedColors
 @Composable
 fun EmployeeScreen(
     viewModel: AppViewModel,
-    isTablet: Boolean
+    isTablet: Boolean,
+    onOpenAttendanceVerification: () -> Unit = {},
+    openApprovalsTrigger: Boolean = false,
+    onConsumeOpenApprovals: () -> Unit = {}
 ) {
     val currentUser by viewModel.currentUser.collectAsState()
     val technicians by viewModel.technicians.collectAsState()
@@ -107,14 +120,71 @@ fun EmployeeScreen(
     }
     val isBaseOnly = !isAdmin && myMode == PayrollMode.BASE_ONLY
 
-    val topTabs = remember(isAdmin, isBaseOnly) {
-        when {
-            isAdmin -> listOf("Absensi Tim", "Penggajian", "Pengajuan", "Tim & Aturan")
-            isBaseOnly -> listOf("Absensi", "Pendapatan", "Pengajuan")
-            else -> listOf("Absensi", "Pekerjaan", "Pendapatan", "Pengajuan")
+    if (!isAdmin) {
+        val dashboardListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+        var activeDestinationName by rememberSaveable { mutableStateOf(TechnicianDestination.DASHBOARD.name) }
+        val activeDestination = runCatching {
+            TechnicianDestination.valueOf(activeDestinationName)
+        }.getOrDefault(TechnicianDestination.DASHBOARD)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = if (isTablet) 960.dp else 640.dp)
+            ) {
+                EmployeeTechnicianDashboard(
+                    viewModel = viewModel,
+                    currentUser = user,
+                    myTech = myTech,
+                    users = users,
+                    technicians = technicians,
+                    repairs = repairs,
+                    attendances = attendances,
+                    requests = requests,
+                    announcements = announcements,
+                    weeklyPayrolls = weeklyPayrolls,
+                    payrollConfig = payrollConfig,
+                    pointAdjustments = pointAdjustments,
+                    isBaseOnly = isBaseOnly,
+                    activeDestination = activeDestination,
+                    onNavigate = { activeDestinationName = it.name },
+                    dashboardListState = dashboardListState
+                )
+            }
+        }
+        return
+    }
+
+    var adminDestinationName by rememberSaveable { mutableStateOf(AdminEmployeeDestination.MAIN.name) }
+    val adminDestination = runCatching {
+        AdminEmployeeDestination.valueOf(adminDestinationName)
+    }.getOrDefault(AdminEmployeeDestination.MAIN)
+
+    LaunchedEffect(openApprovalsTrigger) {
+        if (openApprovalsTrigger) {
+            adminDestinationName = AdminEmployeeDestination.APPROVALS.name
+            onConsumeOpenApprovals()
         }
     }
-    var selectedTopTab by rememberSaveable(isAdmin, isBaseOnly) { mutableStateOf(0) }
+
+    val pendingRequestsCount = remember(requests) {
+        requests.count { it.status == EmployeePayrollCalculator.REQUEST_STATUS_PENDING }
+    }
+    val needsVerificationCount = remember(attendances) {
+        attendances.count {
+            it.status.equals(AutoAttendanceRules.STATUS_NEEDS_VERIFICATION, ignoreCase = true) ||
+                it.status.equals(AutoAttendanceRules.STATUS_EARLY_CHECKOUT, ignoreCase = true)
+        }
+    }
+
+    val topTabs = remember { listOf("Hari Ini", "Gaji") }
+    var selectedTopTab by rememberSaveable { mutableStateOf(0) }
     if (selectedTopTab !in topTabs.indices) {
         selectedTopTab = 0
     }
@@ -130,161 +200,156 @@ fun EmployeeScreen(
                 .fillMaxSize()
                 .widthIn(max = if (isTablet) 960.dp else 640.dp)
         ) {
-            // Single Top Tab Strip inside Karyawan tab (no nested bottom bar)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                topTabs.forEachIndexed { idx, title ->
-                    val isSelected = selectedTopTab == idx
-                    Surface(
-                        shape = RadiusMedium,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RadiusMedium)
-                            .clickable { selectedTopTab = idx }
-                            .testTag("employee_top_tab_$idx")
+            when (adminDestination) {
+                AdminEmployeeDestination.APPROVALS -> {
+                    TechnicianSubScreenScaffold(
+                        title = "Persetujuan",
+                        onBack = { adminDestinationName = AdminEmployeeDestination.MAIN.name }
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        EmployeeRequestsTab(
+                            viewModel = viewModel,
+                            currentUser = user,
+                            myTech = myTech,
+                            requests = requests,
+                            isAdmin = true
+                        )
                     }
                 }
-            }
 
-            if (announcements.isNotEmpty()) {
-                EmployeeAnnouncementBanner(announcements = announcements)
-            }
-
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (isAdmin) {
-                    when (selectedTopTab) {
-                        0 -> EmployeeAttendanceTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            technicians = technicians,
-                            attendances = attendances,
-                            requests = requests,
-                            payrollConfig = payrollConfig,
-                            isAdmin = true
-                        )
-                        1 -> EmployeePayrollTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            technicians = technicians,
-                            users = users,
-                            attendances = attendances,
-                            requests = requests,
-                            repairs = repairs,
-                            weeklyPayrolls = weeklyPayrolls,
-                            payrollConfig = payrollConfig,
-                            isAdmin = true
-                        )
-                        2 -> EmployeeRequestsTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            requests = requests,
-                            isAdmin = true
-                        )
-                        else -> EmployeeTeamAndConfigTab(
+                AdminEmployeeDestination.TEAM_SETTINGS -> {
+                    TechnicianSubScreenScaffold(
+                        title = "Tim & Aturan",
+                        onBack = { adminDestinationName = AdminEmployeeDestination.MAIN.name }
+                    ) {
+                        EmployeeTeamAndConfigTab(
                             viewModel = viewModel,
                             technicians = technicians,
                             users = users,
                             payrollConfig = payrollConfig
                         )
                     }
-                } else if (isBaseOnly) {
-                    when (selectedTopTab) {
-                        0 -> EmployeeAttendanceTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            technicians = technicians,
-                            attendances = attendances,
-                            requests = requests,
-                            payrollConfig = payrollConfig,
-                            isAdmin = false
+                }
+
+                AdminEmployeeDestination.MAIN -> {
+                    // Header Admin Karyawan dengan ikon pengaturan (hanya Admin)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Tim & Gaji",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                        1 -> EmployeePayrollTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            technicians = technicians,
-                            users = users,
-                            attendances = attendances,
-                            requests = requests,
-                            repairs = repairs,
-                            weeklyPayrolls = weeklyPayrolls,
-                            payrollConfig = payrollConfig,
-                            isAdmin = false
-                        )
-                        else -> EmployeeRequestsTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            requests = requests,
-                            isAdmin = false,
-                            isBaseOnly = true
-                        )
+                        IconButton(
+                            onClick = { adminDestinationName = AdminEmployeeDestination.TEAM_SETTINGS.name },
+                            modifier = Modifier.testTag("btn_admin_employee_settings")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Pengaturan Tim & Aturan",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                } else {
-                    when (selectedTopTab) {
-                        0 -> EmployeeAttendanceTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            technicians = technicians,
-                            attendances = attendances,
-                            requests = requests,
-                            payrollConfig = payrollConfig,
-                            isAdmin = false
-                        )
-                        1 -> EmployeeJobsTab(
-                            currentUser = user,
-                            myTech = myTech,
-                            repairs = repairs,
-                            payrollConfig = payrollConfig,
-                            pointAdjustments = pointAdjustments
-                        )
-                        2 -> EmployeePayrollTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            technicians = technicians,
-                            users = users,
-                            attendances = attendances,
-                            requests = requests,
-                            repairs = repairs,
-                            weeklyPayrolls = weeklyPayrolls,
-                            payrollConfig = payrollConfig,
-                            isAdmin = false
-                        )
-                        else -> EmployeeRequestsTab(
-                            viewModel = viewModel,
-                            currentUser = user,
-                            myTech = myTech,
-                            requests = requests,
-                            isAdmin = false,
-                            isBaseOnly = false
-                        )
+
+                    // 2-Tab Strip Admin: "Hari Ini" (dengan badge pending) dan "Gaji"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        topTabs.forEachIndexed { idx, title ->
+                            val isSelected = selectedTopTab == idx
+                            val badgeCount = if (idx == 0) pendingRequestsCount else 0
+                            Surface(
+                                shape = RadiusMedium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RadiusMedium)
+                                    .clickable { selectedTopTab = idx }
+                                    .testTag("employee_top_tab_$idx")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (badgeCount > 0) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.error
+                                        ) {
+                                            Text(
+                                                text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onError,
+                                                maxLines = 1,
+                                                modifier = Modifier
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .testTag("badge_pending_approvals_count")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (announcements.isNotEmpty()) {
+                        EmployeeAnnouncementBanner(announcements = announcements)
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (selectedTopTab) {
+                            0 -> EmployeeAdminTodayTab(
+                                viewModel = viewModel,
+                                currentUser = user,
+                                myTech = myTech,
+                                technicians = technicians,
+                                attendances = attendances,
+                                payrollConfig = payrollConfig,
+                                pendingRequestsCount = pendingRequestsCount,
+                                needsVerificationCount = needsVerificationCount,
+                                onOpenApprovals = { adminDestinationName = AdminEmployeeDestination.APPROVALS.name },
+                                onOpenAttendanceVerification = onOpenAttendanceVerification
+                            )
+                            else -> EmployeePayrollTab(
+                                viewModel = viewModel,
+                                currentUser = user,
+                                myTech = myTech,
+                                technicians = technicians,
+                                users = users,
+                                attendances = attendances,
+                                requests = requests,
+                                repairs = repairs,
+                                weeklyPayrolls = weeklyPayrolls,
+                                payrollConfig = payrollConfig,
+                                isAdmin = true
+                            )
+                        }
                     }
                 }
             }
@@ -293,7 +358,7 @@ fun EmployeeScreen(
 }
 
 @Composable
-private fun EmployeeJobsTab(
+internal fun EmployeeJobsTab(
     currentUser: User,
     myTech: Technician?,
     repairs: List<RepairRecord>,
@@ -443,6 +508,7 @@ private fun EmployeeJobsTab(
                 val isCompleted = EmployeePayrollCalculator.isCompletedStatus(repair.status)
                 val hasAdj = pointAdjustments.any { it.repairId == repair.id }
                 val pts = EmployeePayrollCalculator.calculateEffectiveServicePoints(repair, pointAdjustments, payrollConfig)
+                val isWaitingAdminPoints = !repair.isWarrantyClaim && pts == 0
                 Card(
                     shape = RadiusLarge,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -464,7 +530,11 @@ private fun EmployeeJobsTab(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${repair.customerName} • Tingkat: ${repair.difficulty}",
+                                    text = if (isWaitingAdminPoints) {
+                                        "${repair.customerName} • Menunggu poin dari Admin"
+                                    } else {
+                                        "${repair.customerName} • Tingkat: ${repair.difficulty}"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -474,7 +544,7 @@ private fun EmployeeJobsTab(
                             Surface(
                                 shape = RadiusSmall,
                                 color = when {
-                                    repair.isWarrantyClaim && !hasAdj -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    (repair.isWarrantyClaim && !hasAdj) || isWaitingAdminPoints -> MaterialTheme.colorScheme.surfaceContainerHigh
                                     isCompleted -> MaterialTheme.extendedColors.successContainer
                                     else -> MaterialTheme.extendedColors.infoContainer
                                 }
@@ -482,6 +552,7 @@ private fun EmployeeJobsTab(
                                 Text(
                                     text = when {
                                         repair.isWarrantyClaim && !hasAdj -> "Garansi (0 pt)"
+                                        isWaitingAdminPoints -> "0"
                                         isCompleted && hasAdj -> "+$pts pt (Disesuaikan)"
                                         isCompleted -> "+$pts pt"
                                         else -> "Est. +$pts pt"
@@ -489,7 +560,7 @@ private fun EmployeeJobsTab(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = when {
-                                        repair.isWarrantyClaim && !hasAdj -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        (repair.isWarrantyClaim && !hasAdj) || isWaitingAdminPoints -> MaterialTheme.colorScheme.onSurfaceVariant
                                         isCompleted -> MaterialTheme.extendedColors.onSuccessContainer
                                         else -> MaterialTheme.extendedColors.onInfoContainer
                                     },

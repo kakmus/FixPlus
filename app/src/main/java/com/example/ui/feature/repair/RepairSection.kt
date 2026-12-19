@@ -116,7 +116,7 @@ fun RepairSection(
     val context = LocalContext.current
     val repairs by viewModel.repairs.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
-    val isUserAdmin = currentUser?.role == "Admin"
+    val isUserAdmin = currentUser?.let { it.role.equals("Admin", ignoreCase = true) || it.permissionUsers } == true
     var selectedDatePeriod by remember { mutableStateOf(DatePeriodFilter.HARI_INI) }
     var showPickedUpRepairs by remember { mutableStateOf(false) }
     var selectedViewModeName by rememberSaveable { mutableStateOf(RepairListMode.DIBUAT.name) }
@@ -1168,28 +1168,24 @@ fun RepairSection(
 
                                     // Tingkat Kesulitan, Poin & Klaim Garansi
                                     Text(
-                                        text = "Tingkat Kesulitan & Poin Teknisi",
+                                        text = if (isUserAdmin) "Tingkat Kesulitan & Poin Teknisi" else "Tingkat Kesulitan Servis",
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    val difficultyOptions = listOf(
-                                        "Rendah" to payrollConfig.pointsLow,
-                                        "Sedang" to payrollConfig.pointsMedium,
-                                        "Tinggi" to payrollConfig.pointsHigh
-                                    )
+                                    val difficultyOptions = listOf("Rendah", "Sedang", "Tinggi")
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        difficultyOptions.forEach { (level, pts) ->
+                                        difficultyOptions.forEach { level ->
                                             val isSelected = inputDifficulty.equals(level, ignoreCase = true)
                                             FilterChip(
                                                 selected = isSelected,
                                                 onClick = { inputDifficulty = level },
                                                 label = {
                                                     Text(
-                                                        text = "$level ($pts)",
+                                                        text = level,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                         maxLines = 1,
@@ -1203,21 +1199,23 @@ fun RepairSection(
                                         }
                                     }
 
-                                    OutlinedTextField(
-                                        value = inputPointsReward,
-                                        onValueChange = { raw ->
-                                            inputPointsReward = raw.filter { it.isDigit() }
-                                        },
-                                        label = { Text("Poin Manual (Opsional, menimpa tabel)") },
-                                        placeholder = { Text("Kosongkan untuk pakai tabel ($inputDifficulty)") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        singleLine = true,
-                                        enabled = !inputIsWarrantyClaim,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("input_repair_manual_points"),
-                                        shape = RadiusMedium
-                                    )
+                                    if (isUserAdmin) {
+                                        OutlinedTextField(
+                                            value = inputPointsReward,
+                                            onValueChange = { raw ->
+                                                inputPointsReward = raw.filter { it.isDigit() }
+                                            },
+                                            label = { Text("Poin Servis (Khusus Admin)") },
+                                            placeholder = { Text("Default 0 • isi untuk menetapkan poin") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            enabled = !inputIsWarrantyClaim,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("input_repair_manual_points"),
+                                            shape = RadiusMedium
+                                        )
+                                    }
 
                                     Row(
                                         modifier = Modifier
@@ -1589,6 +1587,12 @@ fun RepairSection(
                                                     it.name.equals(name, ignoreCase = true)
                                                 }?.id
                                             }
+                                            val existingRepairForSave = if (editRepairId != 0) repairs.firstOrNull { it.id == editRepairId } else null
+                                            val resolvedFormPointsReward = if (isUserAdmin) {
+                                                inputPointsReward.toIntOrNull()?.takeIf { it > 0 }
+                                            } else {
+                                                existingRepairForSave?.pointsReward
+                                            }
                                             val newRepair = viewModel.saveRepairRecordAndGet(
                                                 id = editRepairId,
                                                 customerId = finalCustomerId,
@@ -1609,9 +1613,9 @@ fun RepairSection(
                                                 downPayment = inputDownPayment.toDoubleOrNull(),
                                                 estimatedCompletionTime = inputEstimatedCompletionTime,
                                                 createdByUser = currentLoggedUser,
-                                                pointsReward = inputPointsReward.toIntOrNull()?.takeIf { it > 0 },
+                                                pointsReward = resolvedFormPointsReward,
                                                 isWarrantyClaim = inputIsWarrantyClaim,
-                                                clearPointsReward = (editRepairId != 0)
+                                                clearPointsReward = isUserAdmin && (editRepairId != 0)
                                             )
                                             if (editRepairId == 0 && isQuickService) {
                                                 onCheckoutRepair(newRepair)
@@ -2330,6 +2334,8 @@ fun RepairItemCard(
     val (statusColor, statusContentColor) = repairStatusColors(repair.status)
     val allPointAdjustments by viewModel.pointAdjustments.collectAsState()
     val payrollConfig by viewModel.payrollConfig.collectAsState()
+    val cardCurrentUser by viewModel.currentUser.collectAsState()
+    val isCardAdmin = cardCurrentUser?.let { it.role.equals("Admin", ignoreCase = true) || it.permissionUsers } == true
     val repairAdjustments = remember(allPointAdjustments, repair.id) {
         allPointAdjustments.filter { it.repairId == repair.id }
     }
@@ -2416,25 +2422,28 @@ fun RepairItemCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
+                val isCompleted = EmployeePayrollCalculator.isCompletedStatus(repair.status)
+                val isUnassignedCompletedForAdmin = isCardAdmin && isCompleted && !repair.isWarrantyClaim && effectivePoints == 0
                 val badgeText = when {
                     repair.isWarrantyClaim && !hasAdjustments -> "Garansi • 0 poin"
                     hasAdjustments -> "+$effectivePoints poin (Disesuaikan)"
+                    isUnassignedCompletedForAdmin -> "Poin belum ditetapkan"
                     repair.awardedPoints != null -> "+$effectivePoints poin"
                     else -> "${repair.difficulty} • ${repair.difficultyPoints} poin"
                 }
-                val badgeBg = if (repair.isWarrantyClaim && !hasAdjustments) {
-                    MaterialTheme.extendedColors.warningContainer
-                } else if (hasAdjustments || repair.awardedPoints != null) {
-                    MaterialTheme.extendedColors.successContainer
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer
+                val badgeBg = when {
+                    (repair.isWarrantyClaim && !hasAdjustments) || isUnassignedCompletedForAdmin ->
+                        MaterialTheme.extendedColors.warningContainer
+                    hasAdjustments || (repair.awardedPoints != null && effectivePoints > 0) ->
+                        MaterialTheme.extendedColors.successContainer
+                    else -> MaterialTheme.colorScheme.secondaryContainer
                 }
-                val badgeFg = if (repair.isWarrantyClaim && !hasAdjustments) {
-                    MaterialTheme.extendedColors.onWarningContainer
-                } else if (hasAdjustments || repair.awardedPoints != null) {
-                    MaterialTheme.extendedColors.onSuccessContainer
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
+                val badgeFg = when {
+                    (repair.isWarrantyClaim && !hasAdjustments) || isUnassignedCompletedForAdmin ->
+                        MaterialTheme.extendedColors.onWarningContainer
+                    hasAdjustments || (repair.awardedPoints != null && effectivePoints > 0) ->
+                        MaterialTheme.extendedColors.onSuccessContainer
+                    else -> MaterialTheme.colorScheme.onSecondaryContainer
                 }
                 Surface(shape = RadiusSmall, color = badgeBg) {
                     Text(
@@ -2786,13 +2795,18 @@ fun RepairDetailDialog(
                                     repair.isWarrantyClaim -> "Klaim Garansi (0 poin)"
                                     repair.awardedPoints != null -> "${repair.difficulty} • $effectivePoints poin (Tercatat)"
                                     repair.pointsReward != null && repair.pointsReward!! > 0 -> "${repair.difficulty} • ${repair.pointsReward} poin (Manual)"
-                                    else -> "${repair.difficulty} • ${repair.difficultyPoints} poin (Estimasi)"
+                                    repair.difficultyPoints == 0 -> "${repair.difficulty} • Poin belum ditetapkan"
+                                    else -> "${repair.difficulty} • ${repair.difficultyPoints} poin"
                                 }
                                 Text(
                                     text = ptsDesc,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (repair.isWarrantyClaim && repairAdjustments.isEmpty()) MaterialTheme.extendedColors.warning else MaterialTheme.colorScheme.primary,
+                                    color = when {
+                                        repair.isWarrantyClaim && repairAdjustments.isEmpty() -> MaterialTheme.extendedColors.warning
+                                        repair.awardedPoints == null && repair.difficultyPoints == 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        else -> MaterialTheme.colorScheme.primary
+                                    },
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.End,

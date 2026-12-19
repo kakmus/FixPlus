@@ -4,10 +4,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
+import com.example.data.AuditLog
 import com.example.data.Bon
 import com.example.data.BonPotongan
 import com.example.data.Ijin
 import com.example.data.IjinStatus
+import com.example.data.RecapAttendanceItem
 import com.example.data.RecapIjinItem
 import com.example.data.RecapRepository
 import com.example.data.RecapUiState
@@ -15,6 +17,7 @@ import com.example.data.SnapshotPeriode
 import com.example.data.SnapshotPeriodeRevision
 import com.example.data.Technician
 import com.example.data.sync.FirestoreSyncManager
+import com.example.domain.AutoAttendanceRules
 import com.example.domain.EmployeePayrollCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +25,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 
 class RecapViewModel @JvmOverloads constructor(
@@ -381,6 +387,132 @@ class RecapViewModel @JvmOverloads constructor(
                 }
             } catch (e: Exception) {
                 _errorMessage.value = "Gagal menyimpan tarif: ${e.localizedMessage ?: "Terjadi kesalahan"}"
+            }
+        }
+    }
+
+    fun verifyAttendance(
+        item: RecapAttendanceItem,
+        newStatus: String,
+        checkOutHour: Int?,
+        checkOutMinute: Int?,
+        note: String,
+        isAdmin: Boolean,
+        verifiedBy: String
+    ) {
+        if (!isAdmin) {
+            _errorMessage.value = "Hanya Admin yang dapat memverifikasi absensi."
+            return
+        }
+        val cleanNote = note.trim()
+        if (cleanNote.isEmpty()) {
+            _errorMessage.value = "Catatan verifikasi wajib diisi."
+            return
+        }
+        val allowedStatuses = setOf(
+            EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT,
+            AutoAttendanceRules.STATUS_EARLY_CHECKOUT,
+            EmployeePayrollCalculator.STATUS_ATTENDANCE_ALPHA
+        )
+        val normalizedStatus = newStatus.trim().uppercase(Locale.ROOT)
+        if (normalizedStatus !in allowedStatuses) {
+            _errorMessage.value = "Status verifikasi tidak valid."
+            return
+        }
+        if ((checkOutHour != null) != (checkOutMinute != null)) {
+            _errorMessage.value = "Isi jam dan menit pulang secara lengkap."
+            return
+        }
+        if (checkOutHour != null && checkOutMinute != null && (checkOutHour !in 0..23 || checkOutMinute !in 0..59)) {
+            _errorMessage.value = "Jam pulang tidak valid (00:00 – 23:59)."
+            return
+        }
+
+        viewModelScope.launch {
+            _errorMessage.value = null
+            try {
+                val now = System.currentTimeMillis()
+                val actor = verifiedBy.trim().ifBlank { "Admin" }
+                val updatedRecord = withContext(Dispatchers.IO) {
+                    val existing = appDao.getAllEmployeeAttendancesList()
+                        .firstOrNull {
+                            it.id == item.attendanceId ||
+                                (it.technicianId == item.teknisiId && it.dateKey == item.dateKey)
+                        } ?: throw IllegalStateException("Data absensi tidak ditemukan.")
+
+                    val newCheckOutAt: Long? = if (checkOutHour != null && checkOutMinute != null) {
+                        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { this.timeZone = timeZone }
+                        val baseDate = runCatching { sdf.parse(existing.dateKey) }.getOrNull()
+                            ?: Date(existing.checkInAt)
+                        Calendar.getInstance(timeZone).apply {
+                            time = baseDate
+                            set(Calendar.HOUR_OF_DAY, checkOutHour)
+                            set(Calendar.MINUTE, checkOutMinute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                    } else if (normalizedStatus == EmployeePayrollCalculator.STATUS_ATTENDANCE_ALPHA) {
+                        null
+                    } else {
+                        existing.checkOutAt
+                    }
+
+                    val timeFmt = SimpleDateFormat("dd MMM yyyy HH:mm", Locale("id", "ID")).apply {
+                        this.timeZone = timeZone
+                    }
+                    val verifNote = "Diverifikasi oleh $actor (${timeFmt.format(Date(now))}): $cleanNote"
+                    val mergedNotes = if (existing.notes.isBlank()) {
+                        verifNote
+                    } else {
+                        "${existing.notes.trim()}; $verifNote"
+                    }
+
+                    val effectiveStatus = if (
+                        normalizedStatus == EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT && existing.isLate
+                    ) {
+                        EmployeePayrollCalculator.STATUS_ATTENDANCE_LATE
+                    } else {
+                        normalizedStatus
+                    }
+
+                    val updated = existing.copy(
+                        checkOutAt = newCheckOutAt,
+                        status = effectiveStatus,
+                        isLate = if (normalizedStatus == EmployeePayrollCalculator.STATUS_ATTENDANCE_ALPHA) false else existing.isLate,
+                        lateMinutes = if (normalizedStatus == EmployeePayrollCalculator.STATUS_ATTENDANCE_ALPHA) 0 else existing.lateMinutes,
+                        checkOutSource = AutoAttendanceRules.SOURCE_MANUAL,
+                        notes = mergedNotes,
+                        updatedAt = now
+                    )
+                    appDao.upsertAttendance(updated)
+                    syncManager.pushEmployeeAttendance(updated)
+
+                    val jamPulangLog = newCheckOutAt?.let {
+                        SimpleDateFormat("HH:mm", Locale("id", "ID")).apply { this.timeZone = timeZone }.format(Date(it))
+                    } ?: "—"
+                    appDao.insertAuditLog(
+                        AuditLog(
+                            action = "VERIFIKASI_ABSENSI",
+                            details = "Verifikasi absensi ${existing.technicianName} (${existing.dateKey}): status $effectiveStatus, pulang $jamPulangLog, catatan: $cleanNote",
+                            performedBy = actor,
+                            timestamp = now
+                        )
+                    )
+                    updated
+                }
+
+                val recalculated = withContext(Dispatchers.IO) {
+                    recapRepository.recalculateAfterAttendanceVerification(
+                        currentState = _recapState.value,
+                        teknisiId = item.teknisiId,
+                        periode = item.weekCode,
+                        updatedAttendance = updatedRecord
+                    )
+                }
+                _recapState.value = recalculated
+                _actionMessage.value = "Absensi ${item.namaTeknisi} (${item.dateKey}) berhasil diverifikasi dan dihitung ulang."
+            } catch (e: Exception) {
+                _errorMessage.value = "Gagal memverifikasi absensi: ${e.localizedMessage ?: "Terjadi kesalahan"}"
             }
         }
     }

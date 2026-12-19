@@ -394,6 +394,7 @@ object EmployeePayrollCalculator {
         return isLate to lateMinutes
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun calculateServicePoints(
         difficulty: String,
         pointsReward: Int?,
@@ -404,12 +405,7 @@ object EmployeePayrollCalculator {
         highPoints: Int = DEFAULT_POINTS_HIGH
     ): Int {
         if (!hasTechnician || isWarrantyClaim) return 0
-        if (pointsReward != null && pointsReward > 0) return pointsReward
-        return when (difficulty.trim().lowercase(Locale.ROOT)) {
-            "rendah" -> lowPoints.coerceAtLeast(0)
-            "tinggi" -> highPoints.coerceAtLeast(0)
-            else -> mediumPoints.coerceAtLeast(0)
-        }
+        return if (pointsReward != null && pointsReward > 0) pointsReward else 0
     }
 
     fun isCompletedStatus(status: RepairStatus): Boolean =

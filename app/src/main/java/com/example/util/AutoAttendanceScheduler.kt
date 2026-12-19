@@ -7,7 +7,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.example.data.AppDatabase
@@ -35,8 +38,8 @@ class AutoAttendanceReceiver : BroadcastReceiver() {
             AppNotificationHelper.showAutoAttendanceAlert(
                 context = appCtx,
                 notificationId = 2201,
-                title = "Izin Lokasi Diperlukan",
-                message = "Absensi otomatis tidak dapat mengecek lokasi. Buka aplikasi untuk mengizinkan lokasi atau gunakan absen manual."
+                title = "Izin Lokasi Latar Belakang Diperlukan",
+                message = "Izinkan lokasi sepanjang waktu agar absensi otomatis berjalan. Gunakan absen manual untuk sementara."
             )
             return
         }
@@ -67,7 +70,7 @@ object AutoAttendanceScheduler {
     const val EXTRA_TECHNICIAN_ID = "extra_auto_att_tech_id"
     const val EXTRA_JENIS = "extra_auto_att_jenis"
 
-    fun hasLocationPermission(context: Context): Boolean {
+    fun hasForegroundLocationPermission(context: Context): Boolean {
         val fine = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
@@ -79,11 +82,60 @@ object AutoAttendanceScheduler {
         return fine || coarse
     }
 
+    fun hasBackgroundLocationPermission(context: Context): Boolean {
+        if (!hasForegroundLocationPermission(context)) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    /**
+     * Digunakan oleh alarm latar belakang & layanan cek lokasi otomatis:
+     * wajib memiliki izin lokasi saat digunakan DAN izin lokasi latar belakang (Android 10+).
+     */
+    fun hasLocationPermission(context: Context): Boolean =
+        hasForegroundLocationPermission(context) && hasBackgroundLocationPermission(context)
+
     fun hasFineLocationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+        } else {
+            true
+        }
+    }
+
+    fun openAppPermissionSettings(context: Context) {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to open app details settings", e)
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {
+                // Ignore if system settings cannot be launched
+            }
+        }
+    }
 
     fun cancelAll(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -149,7 +201,7 @@ object AutoAttendanceScheduler {
         val checkedInToday = todayAttendance != null && todayAttendance.checkInAt > 0L
         val checkedOutToday = todayAttendance?.checkOutAt != null
         val breakStartDoneToday = todayChecks.any { it.jenis == JenisLokasiCek.ISTIRAHAT_MULAI }
-        val breakEndDoneToday = todayChecks.any { it.jenis == JenisLokasiCek.ISTIRAHAT_SELESAI }
+        val breakEndDoneToday = AutoAttendanceRules.isBreakEndWindowDone(now, schedule, todayChecks)
         val pulangStoppedToday = AutoAttendancePreferences.isPulangStoppedToday(appCtx, tech.id, todayKey)
 
         if (checkedInToday) {

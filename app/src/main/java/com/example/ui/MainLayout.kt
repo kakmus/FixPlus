@@ -204,7 +204,16 @@ fun MainLayout(
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val isAdminUser = currentUser?.let {
+        it.role.equals("Admin", ignoreCase = true) || it.permissionUsers
+    } == true
+    val homeTab = if (currentUser != null && !isAdminUser) ShopTab.KARYAWAN else ShopTab.KASIR
+
     var selectedTab by rememberSaveable { mutableStateOf(ShopTab.KASIR) }
+    var initializedUserKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingReportSubTab by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingRecapSubTab by rememberSaveable { mutableStateOf<Int?>(null) }
+    var openEmployeeApprovalsRequested by rememberSaveable { mutableStateOf(false) }
     var pendingAiPrompt by remember { mutableStateOf<String?>(null) }
     var showExitDialog by remember { mutableStateOf(false) }
 
@@ -249,23 +258,42 @@ fun MainLayout(
                 selectedTab = ShopTab.SETTING
                 onConsumeRequestedTab()
             }
+            AppNotificationHelper.TAB_KARYAWAN -> {
+                selectedTab = ShopTab.KARYAWAN
+                onConsumeRequestedTab()
+            }
         }
     }
 
-    BackHandler(enabled = selectedTab == ShopTab.KASIR) {
+    BackHandler(enabled = selectedTab == homeTab) {
         showExitDialog = true
     }
 
-    BackHandler(enabled = selectedTab != ShopTab.KASIR) {
-        selectedTab = ShopTab.KASIR
+    BackHandler(enabled = selectedTab != homeTab) {
+        selectedTab = homeTab
     }
 
-    // Auto-redirect to first available tab on login / permission update
+    // Set initial tab once per login/launch (non-Admin -> KARYAWAN, Admin -> KASIR),
+    // and fallback to first allowed tab only when current tab is disallowed.
     LaunchedEffect(currentUser) {
         val u = currentUser
-        if (u != null && !isTabAllowed(selectedTab, u)) {
+        if (u == null) {
+            initializedUserKey = null
+            return@LaunchedEffect
+        }
+        val userKey = "${u.id}_${u.username}"
+        val userIsAdmin = u.role.equals("Admin", ignoreCase = true) || u.permissionUsers
+        if (initializedUserKey != userKey) {
+            initializedUserKey = userKey
+            if (requestedTabKey == null && !userIsAdmin && isTabAllowed(ShopTab.KARYAWAN, u)) {
+                selectedTab = ShopTab.KARYAWAN
+            } else if (requestedTabKey == null && userIsAdmin && isTabAllowed(ShopTab.KASIR, u)) {
+                selectedTab = ShopTab.KASIR
+            }
+        }
+        if (!isTabAllowed(selectedTab, u)) {
             val allowedTabs = ShopTab.values().filter { isTabAllowed(it, u) }
-            selectedTab = allowedTabs.firstOrNull() ?: ShopTab.KASIR
+            selectedTab = allowedTabs.firstOrNull() ?: homeTab
         }
     }
     
@@ -608,13 +636,18 @@ fun MainLayout(
             ) {
                 val bottomTabs = listOf(ShopTab.SERVIS, ShopTab.KASIR, ShopTab.INVENTARIS, ShopTab.KARYAWAN)
                 bottomTabs.filter { isTabAllowed(it, currentUser) }.forEach { tab ->
+                    val tabLabel = if (tab == ShopTab.KARYAWAN && !isAdminUser) {
+                        "Dashboard"
+                    } else {
+                        tab.label
+                    }
                     NavigationBarItem(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        icon = { Icon(tab.icon, contentDescription = tabLabel) },
                         label = {
                             Text(
-                                text = tab.label,
+                                text = tabLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -728,7 +761,20 @@ fun MainLayout(
                         label = "TabTransition"
                     ) { tab ->
                 when (tab) {
-                    ShopTab.LAPORAN -> ReportSection(viewModel, isTablet) { selectedTab = it }
+                    ShopTab.LAPORAN -> ReportSection(
+                        viewModel = viewModel,
+                        isTablet = isTablet,
+                        initialReportSubTab = pendingReportSubTab,
+                        initialRecapSubTab = pendingRecapSubTab,
+                        onConsumeInitialSubTabs = {
+                            pendingReportSubTab = null
+                            pendingRecapSubTab = null
+                        },
+                        onOpenApprovals = {
+                            openEmployeeApprovalsRequested = true
+                            selectedTab = ShopTab.KARYAWAN
+                        }
+                    ) { selectedTab = it }
                     ShopTab.SERVIS -> RepairSection(
                         viewModel = viewModel,
                         isTablet = isTablet,
@@ -742,16 +788,26 @@ fun MainLayout(
                         onNavigateToTab = { selectedTab = it }
                     )
                     ShopTab.INVENTARIS -> InventorySection(isTablet = isTablet)
-                    ShopTab.KARYAWAN -> EmployeeScreen(viewModel = viewModel, isTablet = isTablet)
+                    ShopTab.KARYAWAN -> EmployeeScreen(
+                        viewModel = viewModel,
+                        isTablet = isTablet,
+                        onOpenAttendanceVerification = {
+                            pendingReportSubTab = 4
+                            pendingRecapSubTab = 1
+                            selectedTab = ShopTab.LAPORAN
+                        },
+                        openApprovalsTrigger = openEmployeeApprovalsRequested,
+                        onConsumeOpenApprovals = { openEmployeeApprovalsRequested = false }
+                    )
                     ShopTab.BELANJA -> ShoppingSection(isTablet = isTablet)
                     ShopTab.PELANGGAN -> CustomerSection(isTablet = isTablet)
-                    ShopTab.SETTING -> SettingsSection(viewModel, isTablet, onBackToHome = { selectedTab = ShopTab.KASIR })
+                    ShopTab.SETTING -> SettingsSection(viewModel, isTablet, onBackToHome = { selectedTab = homeTab })
                     ShopTab.AI_ASISTEN -> AiAssistantSection(
                         isTablet = isTablet,
                         pendingInitialPrompt = pendingAiPrompt,
                         onConsumeInitialPrompt = { pendingAiPrompt = null },
                         onOpenNotesTab = { selectedTab = ShopTab.CATATAN },
-                        onBackToHome = { selectedTab = ShopTab.KASIR }
+                        onBackToHome = { selectedTab = homeTab }
                     )
                     ShopTab.CATATAN -> NotesRemindersSection(
                         currentUserName = currentUser?.name ?: "Admin",
@@ -761,7 +817,7 @@ fun MainLayout(
                             selectedTab = ShopTab.AI_ASISTEN
                         },
                         onOpenAiAssistant = { selectedTab = ShopTab.AI_ASISTEN },
-                        onBackToHome = { selectedTab = ShopTab.KASIR }
+                        onBackToHome = { selectedTab = homeTab }
                     )
                 }
             }

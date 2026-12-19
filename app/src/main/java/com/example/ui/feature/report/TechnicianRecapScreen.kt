@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.IjinStatus
+import com.example.data.RecapAttendanceItem
 import com.example.data.RecapPayrollItem
 import com.example.data.RecapPointItem
 import com.example.data.RecapSummaryItem
@@ -70,11 +71,13 @@ import com.example.data.RecapWorkItem
 import com.example.data.SnapshotPeriode
 import com.example.data.SnapshotPeriodeRevision
 import com.example.data.SnapshotStatus
+import com.example.domain.AutoAttendanceRules
 import com.example.domain.EmployeePayrollCalculator
 import com.example.domain.model.RepairStatus
 import com.example.ui.theme.RadiusLarge
 import com.example.ui.theme.RadiusMedium
 import com.example.ui.theme.extendedColors
+import com.example.util.AutoAttendancePreferences
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -84,6 +87,9 @@ import java.util.Locale
 private enum class AttendanceRowStatus(val label: String) {
     HADIR("Hadir"),
     TELAT("Telat"),
+    PULANG_AWAL("Pulang awal"),
+    PERLU_VERIFIKASI("Perlu verifikasi"),
+    TERLAMBAT_BERJALAN("Terlambat (berjalan)"),
     IJIN("Ijin"),
     ALPA("Alpa")
 }
@@ -95,7 +101,10 @@ private data class AttendanceDisplayRow(
     val teknisiName: String,
     val checkInText: String,
     val checkOutText: String,
-    val status: AttendanceRowStatus
+    val status: AttendanceRowStatus,
+    val statusDisplayLabel: String,
+    val sourceText: String,
+    val attendanceItem: RecapAttendanceItem? = null
 )
 
 @Composable
@@ -106,6 +115,7 @@ fun RecapContent(
     recapViewModel: RecapViewModel = viewModel(),
     selectedTabIndex: Int = 0,
     onTabSelected: ((Int) -> Unit)? = null,
+    onOpenApprovals: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by recapViewModel.recapState.collectAsState()
@@ -391,11 +401,24 @@ fun RecapContent(
                 when (activeTabIndex) {
                     0 -> RecapSummaryTab(
                         state = uiState,
+                        singleTechnicianSelected = !selectedTechId.isNullOrBlank(),
                         formatCurrency = formatCurrency
                     )
                     1 -> RecapAttendanceTab(
                         state = uiState,
-                        singleTechnicianSelected = !selectedTechId.isNullOrBlank()
+                        singleTechnicianSelected = !selectedTechId.isNullOrBlank(),
+                        isAdmin = isAdmin,
+                        onVerifyAttendance = { item, newStatus, hour, minute, note ->
+                            recapViewModel.verifyAttendance(
+                                item = item,
+                                newStatus = newStatus,
+                                checkOutHour = hour,
+                                checkOutMinute = minute,
+                                note = note,
+                                isAdmin = isAdmin,
+                                verifiedBy = currentUserName
+                            )
+                        }
                     )
                     2 -> RecapPointsTab(
                         state = uiState,
@@ -414,14 +437,7 @@ fun RecapContent(
                     5 -> RecapIjinTab(
                         state = uiState,
                         isAdmin = isAdmin,
-                        onUpdateStatus = { item, newStatus ->
-                            recapViewModel.updateIjinStatus(
-                                item = item,
-                                newStatus = newStatus,
-                                isAdmin = isAdmin,
-                                reviewedBy = currentUserName
-                            )
-                        }
+                        onOpenApprovals = onOpenApprovals
                     )
                     6 -> RecapBonTab(
                         state = uiState,
@@ -429,12 +445,7 @@ fun RecapContent(
                         selectedTechnicianId = selectedTechId,
                         isAdmin = isAdmin,
                         formatCurrency = formatCurrency,
-                        onAddBon = { techId, nominal, keterangan ->
-                            recapViewModel.addBon(techId, nominal, keterangan, isAdmin)
-                        },
-                        onAddPotongan = { bonId, nominal ->
-                            recapViewModel.addBonPotongan(bonId, nominal, isAdmin)
-                        }
+                        onOpenApprovals = onOpenApprovals
                     )
                 }
             }
@@ -474,12 +485,15 @@ fun RecapContent(
 @Composable
 private fun RecapSummaryTab(
     state: RecapUiState,
+    singleTechnicianSelected: Boolean,
     formatCurrency: (Double) -> String
 ) {
     val rows = state.ringkasan
     val validRows = remember(rows) { rows.filter { !it.isCompletelyEmpty } }
     val hasAnyIncomplete = remember(rows) { rows.any { !it.allWeeksHaveSnapshot } }
     val totalHadir = remember(rows) { rows.sumOf { it.totalHariHadir } }
+    val totalTelat = remember(rows) { rows.sumOf { it.totalHariTerlambat } }
+    val totalPerluVerif = remember(rows) { rows.sumOf { it.totalHariPerluVerifikasi } }
     val totalPoin = remember(rows) { rows.sumOf { it.totalPoin } }
     val totalSelesai = remember(rows) { rows.sumOf { it.totalKerjaanSelesai } }
     val totalGajiBersih = remember(validRows) {
@@ -487,130 +501,192 @@ private fun RecapSummaryTab(
     }
     val totalSisaBon = remember(rows) { rows.sumOf { it.sisaBonAktif } }
 
-    val columns = remember(totalHadir, totalPoin, totalSelesai, totalGajiBersih, totalSisaBon, formatCurrency) {
-        listOf<RecapColumn<RecapSummaryItem>>(
-            RecapColumn(
-                id = "teknisi",
-                title = "Teknisi",
-                widthPercent = 24f,
-                minWidth = 116.dp,
-                sortSelector = { it.namaTeknisi.lowercase(Locale.ROOT) },
-                totalText = "Total"
-            ) { item ->
-                Column {
+    val columns = remember(
+        totalHadir,
+        totalTelat,
+        totalPerluVerif,
+        totalPoin,
+        totalSelesai,
+        totalGajiBersih,
+        totalSisaBon,
+        singleTechnicianSelected,
+        formatCurrency
+    ) {
+        buildList<RecapColumn<RecapSummaryItem>> {
+            add(
+                RecapColumn(
+                    id = "teknisi",
+                    title = "Teknisi",
+                    widthPercent = if (singleTechnicianSelected) 24f else 20f,
+                    minWidth = 116.dp,
+                    sortSelector = { it.namaTeknisi.lowercase(Locale.ROOT) },
+                    totalText = "Total"
+                ) { item ->
+                    Column {
+                        Text(
+                            text = item.namaTeknisi,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (item.isCompletelyEmpty) {
+                            Text(
+                                text = "Tarif belum diatur",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.extendedColors.warning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else if (item.missingWeeksCount > 0) {
+                            Text(
+                                text = "Belum lengkap",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.extendedColors.warning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            )
+            add(
+                RecapColumn(
+                    id = "hadir",
+                    title = "Hadir",
+                    widthPercent = if (singleTechnicianSelected) 12f else 9f,
+                    minWidth = 64.dp,
+                    textAlign = TextAlign.Center,
+                    sortSelector = { it.totalHariHadir },
+                    totalText = "${totalHadir}h"
+                ) { item ->
                     Text(
-                        text = item.namaTeknisi,
+                        text = "${item.totalHariHadir}h",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            )
+            if (!singleTechnicianSelected) {
+                add(
+                    RecapColumn(
+                        id = "telat",
+                        title = "Telat",
+                        widthPercent = 9f,
+                        minWidth = 64.dp,
+                        textAlign = TextAlign.Center,
+                        sortSelector = { it.totalHariTerlambat },
+                        totalText = "${totalTelat}h"
+                    ) { item ->
+                        Text(
+                            text = "${item.totalHariTerlambat}h",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (item.totalHariTerlambat > 0) FontWeight.Bold else FontWeight.Normal,
+                            color = if (item.totalHariTerlambat > 0) MaterialTheme.extendedColors.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                )
+                add(
+                    RecapColumn(
+                        id = "perlu_verif",
+                        title = "Perlu verif",
+                        widthPercent = 10f,
+                        minWidth = 78.dp,
+                        textAlign = TextAlign.Center,
+                        sortSelector = { it.totalHariPerluVerifikasi },
+                        totalText = "${totalPerluVerif}h"
+                    ) { item ->
+                        Text(
+                            text = "${item.totalHariPerluVerifikasi}h",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (item.totalHariPerluVerifikasi > 0) FontWeight.Bold else FontWeight.Normal,
+                            color = if (item.totalHariPerluVerifikasi > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                )
+            }
+            add(
+                RecapColumn(
+                    id = "poin",
+                    title = "Poin",
+                    widthPercent = if (singleTechnicianSelected) 12f else 9f,
+                    minWidth = 64.dp,
+                    textAlign = TextAlign.Center,
+                    sortSelector = { it.totalPoin },
+                    totalText = "$totalPoin"
+                ) { item ->
+                    Text(
+                        text = "${item.totalPoin}",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                }
+            )
+            add(
+                RecapColumn(
+                    id = "selesai",
+                    title = "Selesai",
+                    widthPercent = if (singleTechnicianSelected) 12f else 9f,
+                    minWidth = 70.dp,
+                    textAlign = TextAlign.Center,
+                    sortSelector = { it.totalKerjaanSelesai },
+                    totalText = "$totalSelesai"
+                ) { item ->
+                    Text(
+                        text = "${item.totalKerjaanSelesai}",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            )
+            add(
+                RecapColumn(
+                    id = "gaji",
+                    title = "Gaji bersih",
+                    widthPercent = if (singleTechnicianSelected) 22f else 18f,
+                    minWidth = 114.dp,
+                    textAlign = TextAlign.End,
+                    sortSelector = { it.totalGajiBersih ?: Double.NEGATIVE_INFINITY },
+                    totalText = totalGajiBersih?.let { formatCurrency(it) } ?: "—"
+                ) { item ->
+                    val v = item.totalGajiBersih
+                    Text(
+                        text = v?.let { formatCurrency(it) } ?: "—",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (v == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (item.isCompletelyEmpty) {
-                        Text(
-                            text = "Tarif belum diatur",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.extendedColors.warning,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    } else if (item.missingWeeksCount > 0) {
-                        Text(
-                            text = "Belum lengkap",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.extendedColors.warning,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
-            },
-            RecapColumn(
-                id = "hadir",
-                title = "Hadir",
-                widthPercent = 12f,
-                minWidth = 68.dp,
-                textAlign = TextAlign.Center,
-                sortSelector = { it.totalHariHadir },
-                totalText = "${totalHadir}h"
-            ) { item ->
-                Text(
-                    text = "${item.totalHariHadir}h",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            },
-            RecapColumn(
-                id = "poin",
-                title = "Poin",
-                widthPercent = 12f,
-                minWidth = 68.dp,
-                textAlign = TextAlign.Center,
-                sortSelector = { it.totalPoin },
-                totalText = "$totalPoin"
-            ) { item ->
-                Text(
-                    text = "${item.totalPoin}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1
-                )
-            },
-            RecapColumn(
-                id = "selesai",
-                title = "Selesai",
-                widthPercent = 12f,
-                minWidth = 74.dp,
-                textAlign = TextAlign.Center,
-                sortSelector = { it.totalKerjaanSelesai },
-                totalText = "$totalSelesai"
-            ) { item ->
-                Text(
-                    text = "${item.totalKerjaanSelesai}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            },
-            RecapColumn(
-                id = "gaji",
-                title = "Gaji bersih",
-                widthPercent = 22f,
-                minWidth = 114.dp,
-                textAlign = TextAlign.End,
-                sortSelector = { it.totalGajiBersih ?: Double.NEGATIVE_INFINITY },
-                totalText = totalGajiBersih?.let { formatCurrency(it) } ?: "—"
-            ) { item ->
-                val v = item.totalGajiBersih
-                Text(
-                    text = v?.let { formatCurrency(it) } ?: "—",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (v == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            RecapColumn(
-                id = "bon",
-                title = "Sisa bon",
-                widthPercent = 18f,
-                minWidth = 104.dp,
-                textAlign = TextAlign.End,
-                sortSelector = { it.sisaBonAktif },
-                totalText = formatCurrency(totalSisaBon)
-            ) { item ->
-                Text(
-                    text = formatCurrency(item.sisaBonAktif),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (item.sisaBonAktif > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        )
+            )
+            add(
+                RecapColumn(
+                    id = "bon",
+                    title = "Sisa bon",
+                    widthPercent = if (singleTechnicianSelected) 18f else 16f,
+                    minWidth = 104.dp,
+                    textAlign = TextAlign.End,
+                    sortSelector = { it.sisaBonAktif },
+                    totalText = formatCurrency(totalSisaBon)
+                ) { item ->
+                    Text(
+                        text = formatCurrency(item.sisaBonAktif),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (item.sisaBonAktif > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            )
+        }
     }
 
     RecapTable(
@@ -739,28 +815,47 @@ private fun PointsRankingCard(rows: List<RecapSummaryItem>) {
 @Composable
 private fun RecapAttendanceTab(
     state: RecapUiState,
-    singleTechnicianSelected: Boolean
+    singleTechnicianSelected: Boolean,
+    isAdmin: Boolean,
+    onVerifyAttendance: (
+        item: RecapAttendanceItem,
+        newStatus: String,
+        checkOutHour: Int?,
+        checkOutMinute: Int?,
+        note: String
+    ) -> Unit
 ) {
+    val context = LocalContext.current
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale("id", "ID")) }
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale("id", "ID")) }
+    val todayKey = remember { EmployeePayrollCalculator.dateKeyForMillis(System.currentTimeMillis()) }
+    var selectedDetailRow by remember { mutableStateOf<AttendanceDisplayRow?>(null) }
 
     val totalHadir = remember(state.ringkasan) { state.ringkasan.sumOf { it.totalHariHadir } }
-    val totalIjin = remember(state.ringkasan) { state.ringkasan.sumOf { it.totalHariIjinDisetujui } }
-    val totalAlpa = remember(state.ringkasan) {
-        (state.ringkasan.sumOf { it.totalHariTidakMasuk } - state.ringkasan.sumOf { it.totalHariIjinDisetujui })
-            .coerceAtLeast(0)
-    }
+    val totalTelat = remember(state.ringkasan) { state.ringkasan.sumOf { it.totalHariTerlambat } }
+    val totalPulangAwal = remember(state.ringkasan) { state.ringkasan.sumOf { it.totalHariPulangAwal } }
+    val totalPerluVerifikasi = remember(state.ringkasan) { state.ringkasan.sumOf { it.totalHariPerluVerifikasi } }
 
-    val rows = remember(state, singleTechnicianSelected) {
+    val rows = remember(state, singleTechnicianSelected, todayKey) {
         val list = mutableListOf<AttendanceDisplayRow>()
         val seenKeys = mutableSetOf<Pair<Int, String>>()
 
         state.kehadiran.forEach { att ->
             seenKeys.add(att.teknisiId to att.dateKey)
-            val rowStatus = if (att.isLate || att.status.equals("TERLAMBAT", ignoreCase = true)) {
-                AttendanceRowStatus.TELAT
-            } else {
-                AttendanceRowStatus.HADIR
+            val (rowStatus, label) = when {
+                att.status.equals(AutoAttendanceRules.STATUS_NEEDS_VERIFICATION, ignoreCase = true) ->
+                    AttendanceRowStatus.PERLU_VERIFIKASI to "Perlu verifikasi"
+                att.status.equals(AutoAttendanceRules.STATUS_EARLY_CHECKOUT, ignoreCase = true) ->
+                    AttendanceRowStatus.PULANG_AWAL to "Pulang awal"
+                att.status.equals(EmployeePayrollCalculator.STATUS_ATTENDANCE_ALPHA, ignoreCase = true) ->
+                    AttendanceRowStatus.ALPA to "Alpa"
+                att.status.equals(EmployeePayrollCalculator.STATUS_ATTENDANCE_IZIN, ignoreCase = true) ->
+                    AttendanceRowStatus.IJIN to "Ijin"
+                att.isLate || att.status.equals(EmployeePayrollCalculator.STATUS_ATTENDANCE_LATE, ignoreCase = true) -> {
+                    val m = att.lateMinutes.coerceAtLeast(0)
+                    AttendanceRowStatus.TELAT to if (m > 0) "Telat ($m mnt)" else "Telat"
+                }
+                else -> AttendanceRowStatus.HADIR to "Hadir"
             }
             list.add(
                 AttendanceDisplayRow(
@@ -769,10 +864,40 @@ private fun RecapAttendanceTab(
                     dateMillis = att.checkInAt,
                     teknisiName = att.namaTeknisi,
                     checkInText = timeFmt.format(Date(att.checkInAt)),
-                    checkOutText = att.checkOutAt?.let { timeFmt.format(Date(it)) } ?: "-",
-                    status = rowStatus
+                    checkOutText = att.checkOutAt?.let { timeFmt.format(Date(it)) } ?: "—",
+                    status = rowStatus,
+                    statusDisplayLabel = label,
+                    sourceText = formatAttendanceSourceLabel(att.sumber, att.checkOutSource),
+                    attendanceItem = att
                 )
             )
+        }
+
+        // Tambah status sementara "Terlambat (berjalan)" hari ini bila belum ada record masuk
+        val startDateKey = if (state.fromMillis > 0L) EmployeePayrollCalculator.dateKeyForMillis(state.fromMillis) else ""
+        val endDateKey = if (state.toMillis > 0L) EmployeePayrollCalculator.dateKeyForMillis(state.toMillis) else ""
+        if (todayKey in startDateKey..endDateKey) {
+            state.ringkasan.forEach { tech ->
+                if ((tech.teknisiId to todayKey) !in seenKeys &&
+                    AutoAttendancePreferences.isLateRunningToday(context, tech.teknisiId, todayKey)
+                ) {
+                    seenKeys.add(tech.teknisiId to todayKey)
+                    list.add(
+                        AttendanceDisplayRow(
+                            id = "late_running_${tech.teknisiId}_$todayKey",
+                            dateKey = todayKey,
+                            dateMillis = parseDateKeyMillis(todayKey),
+                            teknisiName = tech.namaTeknisi,
+                            checkInText = "—",
+                            checkOutText = "—",
+                            status = AttendanceRowStatus.TERLAMBAT_BERJALAN,
+                            statusDisplayLabel = AutoAttendanceRules.STATUS_LATE_RUNNING,
+                            sourceText = "Auto",
+                            attendanceItem = null
+                        )
+                    )
+                }
+            }
         }
 
         state.ijin.filter { it.status == IjinStatus.DISETUJUI }.forEach { ij ->
@@ -783,9 +908,12 @@ private fun RecapAttendanceTab(
                         dateKey = ij.dateKey,
                         dateMillis = ij.tanggal,
                         teknisiName = ij.namaTeknisi,
-                        checkInText = "-",
-                        checkOutText = "-",
-                        status = AttendanceRowStatus.IJIN
+                        checkInText = "—",
+                        checkOutText = "—",
+                        status = AttendanceRowStatus.IJIN,
+                        statusDisplayLabel = "Ijin",
+                        sourceText = "Manual",
+                        attendanceItem = null
                     )
                 )
             }
@@ -803,9 +931,12 @@ private fun RecapAttendanceTab(
                             dateKey = dk,
                             dateMillis = ms,
                             teknisiName = tech.namaTeknisi,
-                            checkInText = "-",
-                            checkOutText = "-",
-                            status = AttendanceRowStatus.ALPA
+                            checkInText = "—",
+                            checkOutText = "—",
+                            status = AttendanceRowStatus.ALPA,
+                            statusDisplayLabel = "Alpa",
+                            sourceText = "—",
+                            attendanceItem = null
                         )
                     )
                 }
@@ -815,13 +946,13 @@ private fun RecapAttendanceTab(
         list.sortedWith(compareByDescending<AttendanceDisplayRow> { it.dateKey }.thenBy { it.teknisiName })
     }
 
-    val columns = remember(totalHadir, totalIjin, totalAlpa, singleTechnicianSelected) {
+    val columns = remember(totalHadir, totalTelat, totalPulangAwal, totalPerluVerifikasi, singleTechnicianSelected) {
         listOf<RecapColumn<AttendanceDisplayRow>>(
             RecapColumn(
                 id = "tanggal",
                 title = "Tanggal",
-                widthPercent = 34f,
-                minWidth = 122.dp,
+                widthPercent = 24f,
+                minWidth = 116.dp,
                 sortSelector = { it.dateKey },
                 totalText = "Ringkas"
             ) { row ->
@@ -848,8 +979,8 @@ private fun RecapAttendanceTab(
             RecapColumn(
                 id = "masuk",
                 title = "Masuk",
-                widthPercent = 20f,
-                minWidth = 76.dp,
+                widthPercent = 14f,
+                minWidth = 68.dp,
                 textAlign = TextAlign.Center,
                 sortSelector = { it.checkInText },
                 totalText = "${totalHadir}h"
@@ -864,11 +995,11 @@ private fun RecapAttendanceTab(
             RecapColumn(
                 id = "pulang",
                 title = "Pulang",
-                widthPercent = 20f,
-                minWidth = 76.dp,
+                widthPercent = 14f,
+                minWidth = 68.dp,
                 textAlign = TextAlign.Center,
                 sortSelector = { it.checkOutText },
-                totalText = "${totalIjin}i"
+                totalText = "${totalTelat}t"
             ) { row ->
                 Text(
                     text = row.checkOutText,
@@ -880,13 +1011,32 @@ private fun RecapAttendanceTab(
             RecapColumn(
                 id = "status",
                 title = "Status",
-                widthPercent = 26f,
-                minWidth = 92.dp,
+                widthPercent = 30f,
+                minWidth = 132.dp,
                 textAlign = TextAlign.Center,
                 sortSelector = { it.status.ordinal },
-                totalText = "${totalAlpa}a"
+                totalText = if (totalPerluVerifikasi > 0) "${totalPerluVerifikasi} verif" else "${totalPulangAwal} p.awal"
             ) { row ->
-                AttendanceStatusChip(status = row.status)
+                AttendanceStatusChip(status = row.status, label = row.statusDisplayLabel)
+            },
+            RecapColumn(
+                id = "sumber",
+                title = "Sumber",
+                widthPercent = 18f,
+                minWidth = 82.dp,
+                textAlign = TextAlign.Center,
+                sortSelector = { it.sourceText },
+                totalText = ""
+            ) { row ->
+                val isAuto = row.sourceText.startsWith("Auto")
+                Text(
+                    text = row.sourceText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         )
     }
@@ -899,6 +1049,7 @@ private fun RecapAttendanceTab(
         initialSortAscending = false,
         emptyTitle = "Belum ada catatan kehadiran",
         emptySubtitle = "Data absensi dan ijin disetujui akan muncul di sini.",
+        onRowClick = { row -> selectedDetailRow = row },
         tableTestTag = "recap_table_kehadiran",
         topContent = {
             Row(
@@ -913,15 +1064,22 @@ private fun RecapAttendanceTab(
                     modifier = Modifier.weight(1f)
                 )
                 MetricMiniCard(
-                    label = "Ijin",
-                    value = "$totalIjin",
+                    label = "Telat",
+                    value = "$totalTelat",
+                    containerColor = MaterialTheme.extendedColors.warningContainer,
+                    contentColor = MaterialTheme.extendedColors.onWarningContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                MetricMiniCard(
+                    label = "Pulang awal",
+                    value = "$totalPulangAwal",
                     containerColor = MaterialTheme.extendedColors.infoContainer,
                     contentColor = MaterialTheme.extendedColors.onInfoContainer,
                     modifier = Modifier.weight(1f)
                 )
                 MetricMiniCard(
-                    label = "Alpa",
-                    value = "$totalAlpa",
+                    label = "Perlu verif",
+                    value = "$totalPerluVerifikasi",
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.weight(1f)
@@ -929,17 +1087,40 @@ private fun RecapAttendanceTab(
             }
         }
     )
+
+    val detail = selectedDetailRow
+    if (detail != null) {
+        AttendanceDetailDialog(
+            teknisiName = detail.teknisiName,
+            dateKey = detail.dateKey,
+            dateMillis = detail.dateMillis,
+            checkInText = detail.checkInText,
+            checkOutText = detail.checkOutText,
+            statusLabel = detail.statusDisplayLabel,
+            sourceText = detail.sourceText,
+            attendanceItem = detail.attendanceItem,
+            isAdmin = isAdmin,
+            onDismiss = { selectedDetailRow = null },
+            onVerify = { item, newStatus, hour, minute, note ->
+                onVerifyAttendance(item, newStatus, hour, minute, note)
+                selectedDetailRow = null
+            }
+        )
+    }
 }
 
 @Composable
-private fun AttendanceStatusChip(status: AttendanceRowStatus) {
+private fun AttendanceStatusChip(status: AttendanceRowStatus, label: String) {
     val (bg, fg) = when (status) {
         AttendanceRowStatus.HADIR -> MaterialTheme.extendedColors.successContainer to MaterialTheme.extendedColors.onSuccessContainer
         AttendanceRowStatus.TELAT -> MaterialTheme.extendedColors.warningContainer to MaterialTheme.extendedColors.onWarningContainer
+        AttendanceRowStatus.PULANG_AWAL -> MaterialTheme.extendedColors.infoContainer to MaterialTheme.extendedColors.onInfoContainer
+        AttendanceRowStatus.PERLU_VERIFIKASI -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        AttendanceRowStatus.TERLAMBAT_BERJALAN -> MaterialTheme.extendedColors.warningContainer to MaterialTheme.extendedColors.onWarningContainer
         AttendanceRowStatus.IJIN -> MaterialTheme.extendedColors.infoContainer to MaterialTheme.extendedColors.onInfoContainer
         AttendanceRowStatus.ALPA -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
-    StatusPill(text = status.label, containerColor = bg, contentColor = fg)
+    StatusPill(text = label, containerColor = bg, contentColor = fg)
 }
 
 // =============================================================================
@@ -953,6 +1134,13 @@ private fun RecapPointsTab(
     val dateFmt = remember { SimpleDateFormat("dd MMM", Locale("id", "ID")) }
     val rows = state.poin
     val totalPoints = remember(rows) { rows.sumOf { it.points }.coerceAtLeast(0) }
+    val unassignedServicesCount = remember(state.kerjaan) {
+        state.kerjaan.count {
+            EmployeePayrollCalculator.isCompletedStatus(it.status) &&
+                !it.isWarrantyClaim &&
+                it.effectivePoints <= 0
+        }
+    }
     val targetPoints = remember(state.gaji, defaultTargetPoints) {
         val snapTarget = state.gaji.mapNotNull { it.targetPoin }.filter { it > 0 }.sum()
         if (snapTarget > 0) snapTarget else defaultTargetPoints
@@ -1149,6 +1337,24 @@ private fun RecapPointsTab(
                         else MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Belum ditetapkan: $unassignedServicesCount servis",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (unassignedServicesCount > 0) FontWeight.Bold else FontWeight.Medium,
+                            color = if (unassignedServicesCount > 0) {
+                                MaterialTheme.extendedColors.onWarningContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.testTag("recap_unassigned_points_count")
+                        )
+                    }
                 }
             }
         }

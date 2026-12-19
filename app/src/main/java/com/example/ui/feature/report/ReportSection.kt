@@ -94,7 +94,15 @@ import androidx.compose.ui.window.DialogProperties
 // 1. REPORT SECTION (LAPORAN & ANALYTICS)
 // ==========================================
 @Composable
-fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (ShopTab) -> Unit) {
+fun ReportSection(
+    viewModel: AppViewModel,
+    isTablet: Boolean,
+    initialReportSubTab: Int? = null,
+    initialRecapSubTab: Int? = null,
+    onConsumeInitialSubTabs: () -> Unit = {},
+    onOpenApprovals: () -> Unit = {},
+    onNavigateToTab: (ShopTab) -> Unit
+) {
     val repairs by viewModel.repairs.collectAsState()
     val parts by viewModel.spareParts.collectAsState()
     val transactions by viewModel.transactions.collectAsState()
@@ -146,6 +154,14 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
     var reportSubTab by rememberSaveable { mutableStateOf(0) } // 0 = Ringkasan Dashboard, 1 = Laporan Keuangan, 2 = Grafik & Detail, 3 = Rekap Kas Laci, 4 = Teknisi
     var recapSubTabIndex by rememberSaveable { mutableStateOf(0) }
     val recapViewModel: RecapViewModel? = if (isUserAdmin) viewModel() else null
+
+    LaunchedEffect(initialReportSubTab, initialRecapSubTab) {
+        if (initialReportSubTab != null || initialRecapSubTab != null) {
+            initialReportSubTab?.let { reportSubTab = it }
+            initialRecapSubTab?.let { recapSubTabIndex = it }
+            onConsumeInitialSubTabs()
+        }
+    }
 
     // State variables for Tab 2 (Detailed Graphics & Periodic Report)
     var periodType by remember { mutableStateOf("Bulanan") } // "Harian", "Bulanan", "Tahunan", "Kustom"
@@ -398,6 +414,7 @@ fun ReportSection(viewModel: AppViewModel, isTablet: Boolean, onNavigateToTab: (
                 recapViewModel = recapViewModel,
                 selectedTabIndex = recapSubTabIndex,
                 onTabSelected = { recapSubTabIndex = it },
+                onOpenApprovals = onOpenApprovals,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

@@ -717,6 +717,73 @@ class AppViewModel @JvmOverloads constructor(
         }
     }
 
+    private fun isCurrentUserAdmin(): Boolean {
+        val activeUser = currentUser.value ?: return false
+        return activeUser.role.equals("Admin", ignoreCase = true) || activeUser.permissionUsers
+    }
+
+    private suspend fun recordCompletedRepairPointDeltaIfNeeded(
+        isAdmin: Boolean,
+        previousRepair: RepairRecord?,
+        savedRepair: RepairRecord
+    ) {
+        if (!isAdmin || previousRepair == null) return
+        if (!EmployeePayrollCalculator.isCompletedStatus(previousRepair.status)) return
+        if (!EmployeePayrollCalculator.isCompletedStatus(savedRepair.status)) return
+        if (savedRepair.isWarrantyClaim) return
+        if (savedRepair.pointsReward == previousRepair.pointsReward) return
+
+        val allAdjustments = repository.allPointAdjustments.first()
+        val baseAfterTransition = (savedRepair.awardedPoints ?: 0).coerceAtLeast(0)
+        val existingAdjSum = allAdjustments.filter { it.repairId == savedRepair.id }.sumOf { it.deltaPoints }
+        val effectiveAfterTransition = (baseAfterTransition + existingAdjSum).coerceAtLeast(0)
+        val targetPoints = (savedRepair.pointsReward ?: 0).coerceAtLeast(0)
+        val delta = targetPoints - effectiveAfterTransition
+        if (delta == 0) return
+
+        val allTechs = repository.allTechnicians.first()
+        val tech = savedRepair.technicianId?.takeIf { it > 0 }?.let { tId ->
+            allTechs.firstOrNull { it.id == tId }
+        } ?: savedRepair.technicianName?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
+            allTechs.firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+        }
+        val resolvedTechId = tech?.id ?: savedRepair.technicianId?.takeIf { it > 0 } ?: 0
+        if (resolvedTechId <= 0) return
+
+        var ts = System.currentTimeMillis()
+        while (repository.getPointAdjustmentByCreatedAtAndRepair(ts, savedRepair.id) != null) {
+            ts += 1L
+        }
+        val activeUser = currentUser.value
+        val actor = activeUser?.name?.ifBlank { "Admin" } ?: "Admin"
+        val adjReason = if ((previousRepair.pointsReward ?: 0) <= 0) {
+            "Penetapan poin servis oleh Admin"
+        } else {
+            "Perubahan poin servis oleh Admin"
+        }
+        val adj = PointAdjustment(
+            id = 0,
+            repairId = savedRepair.id,
+            technicianId = resolvedTechId,
+            deltaPoints = delta,
+            reason = adjReason,
+            createdBy = actor,
+            createdAt = ts,
+            updatedAt = ts
+        )
+        val adjId = repository.insertPointAdjustment(adj).toInt()
+        val savedAdj = adj.copy(id = if (adjId > 0) adjId else adj.id)
+        firestoreSyncManager.pushPointAdjustment(savedAdj, savedRepair, tech)
+        val deltaText = if (delta > 0) "+$delta" else "$delta"
+        repository.insertAuditLog(
+            AuditLog(
+                action = "PENYESUAIAN_POIN",
+                details = "Servis #${savedRepair.id} (${savedRepair.serviceId} • ${savedRepair.deviceModel}): $deltaText poin ($adjReason)",
+                performedBy = actor
+            )
+        )
+    }
+
     fun saveRepairRecord(
         id: Int,
         customerId: Int?,
@@ -743,11 +810,20 @@ class AppViewModel @JvmOverloads constructor(
     ) {
         viewModelScope.launch {
             val currentRepair = if (id != 0) repository.getRepairById(id) else null
+            val isAdmin = isCurrentUserAdmin()
             val resolvedCustomerId = customerId?.takeIf { it > 0 }
             val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
             val resolvedCustomerPhone = customerPhone.trim()
             val resolvedDifficulty = difficulty.ifBlank { currentRepair?.difficulty ?: "Sedang" }
-            val resolvedPointsReward = if (clearPointsReward) pointsReward else if (id != 0 && pointsReward == null) currentRepair?.pointsReward else pointsReward
+            val resolvedPointsReward = if (!isAdmin) {
+                currentRepair?.pointsReward
+            } else if (clearPointsReward) {
+                pointsReward
+            } else if (id != 0 && pointsReward == null) {
+                currentRepair?.pointsReward
+            } else {
+                pointsReward
+            }
             val resolvedWarrantyClaim = isWarrantyClaim ?: currentRepair?.isWarrantyClaim ?: false
             val now = System.currentTimeMillis()
             val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
@@ -799,6 +875,11 @@ class AppViewModel @JvmOverloads constructor(
             val resolvedId = if (repair.id > 0) repair.id else newId.toInt()
             val savedRepair = repair.copy(id = resolvedId)
             firestoreSyncManager.pushRepair(savedRepair)
+            recordCompletedRepairPointDeltaIfNeeded(
+                isAdmin = isAdmin,
+                previousRepair = currentRepair,
+                savedRepair = savedRepair
+            )
             val appCtx = getApplication<Application>()
 
             if (status == RepairStatus.SELESAI && currentRepair?.status != RepairStatus.SELESAI) {
@@ -844,11 +925,20 @@ class AppViewModel @JvmOverloads constructor(
         clearPointsReward: Boolean = false
     ): RepairRecord {
         val currentRepair = if (id != 0) repository.getRepairById(id) else null
+        val isAdmin = isCurrentUserAdmin()
         val resolvedCustomerId = customerId?.takeIf { it > 0 }
         val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
         val resolvedCustomerPhone = customerPhone.trim()
         val resolvedDifficulty = difficulty.ifBlank { currentRepair?.difficulty ?: "Sedang" }
-        val resolvedPointsReward = if (clearPointsReward) pointsReward else if (id != 0 && pointsReward == null) currentRepair?.pointsReward else pointsReward
+        val resolvedPointsReward = if (!isAdmin) {
+            currentRepair?.pointsReward
+        } else if (clearPointsReward) {
+            pointsReward
+        } else if (id != 0 && pointsReward == null) {
+            currentRepair?.pointsReward
+        } else {
+            pointsReward
+        }
         val resolvedWarrantyClaim = isWarrantyClaim ?: currentRepair?.isWarrantyClaim ?: false
         val now = System.currentTimeMillis()
         val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
@@ -899,6 +989,11 @@ class AppViewModel @JvmOverloads constructor(
         val newId = repository.insertRepairRecord(repair)
         val savedRepair = repair.copy(id = if (repair.id > 0) repair.id else newId.toInt())
         firestoreSyncManager.pushRepair(savedRepair)
+        recordCompletedRepairPointDeltaIfNeeded(
+            isAdmin = isAdmin,
+            previousRepair = currentRepair,
+            savedRepair = savedRepair
+        )
         if (currentRepair != null && currentRepair.status != status) {
             TelegramBotEngine.notifyRepairStatusUpdateIfSubscribed(getApplication(), savedRepair)
         }

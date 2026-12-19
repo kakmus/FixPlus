@@ -193,7 +193,32 @@ class AutoAttendanceRulesTest {
     }
 
     @Test
-    fun evaluateCheck_breakEndOutsideRadius_addsNoteWithoutChangingStatus() {
+    fun evaluateCheck_breakEndInRadiusOnTime_noNoteAndCompletesWindow() {
+        val inTime = millisOn(2026, Calendar.MAY, 11, 8, 55)
+        val breakEnd = millisOn(2026, Calendar.MAY, 11, 13, 0)
+        val existing = EmployeeAttendance(
+            attendanceCode = "ATT-1",
+            technicianId = defaultTech.id,
+            technicianName = defaultTech.name,
+            userEmail = defaultTech.userEmail,
+            dateKey = EmployeePayrollCalculator.dateKeyForMillis(inTime),
+            weekCode = EmployeePayrollCalculator.getWorkWeekBounds(inTime).weekCode,
+            checkInAt = inTime,
+            status = EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT,
+            sumber = AutoAttendanceRules.SOURCE_AUTO
+        )
+        val schedule = AutoAttendanceRules.resolveSchedule(defaultTech, defaultConfig)
+        val check = LokasiCek(4, defaultTech.id, breakEnd, JenisLokasiCek.ISTIRAHAT_SELESAI, dalamRadius = true, jarak = 15.0)
+        val result = AutoAttendanceRules.evaluateCheck(check, defaultTech, schedule, existing, emptyList())
+
+        assertFalse(result.shouldSaveAttendance)
+        assertTrue(result.breakEndWindowCompleted)
+        assertFalse(result.shouldNotifyBreakReturnTimeout)
+        assertTrue(AutoAttendanceRules.isBreakEndWindowDone(breakEnd, schedule, listOf(check)))
+    }
+
+    @Test
+    fun evaluateCheck_breakEndOutsideBeforeLimit_keepsPollingWithoutNote() {
         val inTime = millisOn(2026, Calendar.MAY, 11, 8, 55)
         val breakEnd = millisOn(2026, Calendar.MAY, 11, 13, 0)
         val existing = EmployeeAttendance(
@@ -211,9 +236,88 @@ class AutoAttendanceRulesTest {
         val check = LokasiCek(4, defaultTech.id, breakEnd, JenisLokasiCek.ISTIRAHAT_SELESAI, dalamRadius = false, jarak = 300.0)
         val result = AutoAttendanceRules.evaluateCheck(check, defaultTech, schedule, existing, emptyList())
 
+        assertFalse(result.shouldSaveAttendance)
+        assertFalse(result.breakEndWindowCompleted)
+        assertFalse(result.shouldNotifyBreakReturnTimeout)
+        assertFalse(AutoAttendanceRules.isBreakEndWindowDone(breakEnd + 10_000L, schedule, listOf(check)))
+
+        val next = AutoAttendanceRules.computeNextAlarm(
+            nowMillis = breakEnd + 10_000L,
+            schedule = schedule,
+            checkedInToday = true,
+            checkedOutToday = false,
+            breakStartDoneToday = true,
+            breakEndDoneToday = false,
+            pulangStoppedToday = false
+        )
+        assertNotNull(next)
+        assertEquals(JenisLokasiCek.ISTIRAHAT_SELESAI, next?.jenis)
+        assertEquals(millisOn(2026, Calendar.MAY, 11, 13, 5), next?.triggerAtMillis)
+    }
+
+    @Test
+    fun evaluateCheck_breakEndInsideAfterEnd_recordsLateReturnNoteWithoutChangingStatus() {
+        val inTime = millisOn(2026, Calendar.MAY, 11, 8, 55)
+        val returnTime = millisOn(2026, Calendar.MAY, 11, 13, 15)
+        val existing = EmployeeAttendance(
+            attendanceCode = "ATT-1",
+            technicianId = defaultTech.id,
+            technicianName = defaultTech.name,
+            userEmail = defaultTech.userEmail,
+            dateKey = EmployeePayrollCalculator.dateKeyForMillis(inTime),
+            weekCode = EmployeePayrollCalculator.getWorkWeekBounds(inTime).weekCode,
+            checkInAt = inTime,
+            status = EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT,
+            sumber = AutoAttendanceRules.SOURCE_AUTO
+        )
+        val schedule = AutoAttendanceRules.resolveSchedule(defaultTech, defaultConfig)
+        val check = LokasiCek(5, defaultTech.id, returnTime, JenisLokasiCek.ISTIRAHAT_SELESAI, dalamRadius = true, jarak = 20.0)
+        val result = AutoAttendanceRules.evaluateCheck(check, defaultTech, schedule, existing, emptyList())
+
         assertTrue(result.shouldSaveAttendance)
+        assertTrue(result.breakEndWindowCompleted)
+        assertFalse(result.shouldNotifyBreakReturnTimeout)
         assertEquals(EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT, result.updatedAttendance?.status)
-        assertTrue(result.updatedAttendance?.notes?.contains(AutoAttendanceRules.NOTE_LATE_BREAK_RETURN) == true)
+        assertTrue(result.updatedAttendance?.notes?.contains("Kembali istirahat jam 13:15 (telat 15 mnt)") == true)
+        assertTrue(AutoAttendanceRules.isBreakEndWindowDone(returnTime, schedule, listOf(check)))
+
+        val next = AutoAttendanceRules.computeNextAlarm(
+            nowMillis = returnTime + 5_000L,
+            schedule = schedule,
+            checkedInToday = true,
+            checkedOutToday = false,
+            breakStartDoneToday = true,
+            breakEndDoneToday = true,
+            pulangStoppedToday = false
+        )
+        assertEquals(JenisLokasiCek.PULANG, next?.jenis)
+    }
+
+    @Test
+    fun evaluateCheck_breakEndOutsideAt30MinLimit_recordsTimeoutAndNotifiesWithoutChangingStatus() {
+        val inTime = millisOn(2026, Calendar.MAY, 11, 8, 55)
+        val limitTime = millisOn(2026, Calendar.MAY, 11, 13, 30)
+        val existing = EmployeeAttendance(
+            attendanceCode = "ATT-1",
+            technicianId = defaultTech.id,
+            technicianName = defaultTech.name,
+            userEmail = defaultTech.userEmail,
+            dateKey = EmployeePayrollCalculator.dateKeyForMillis(inTime),
+            weekCode = EmployeePayrollCalculator.getWorkWeekBounds(inTime).weekCode,
+            checkInAt = inTime,
+            status = EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT,
+            sumber = AutoAttendanceRules.SOURCE_AUTO
+        )
+        val schedule = AutoAttendanceRules.resolveSchedule(defaultTech, defaultConfig)
+        val check = LokasiCek(6, defaultTech.id, limitTime, JenisLokasiCek.ISTIRAHAT_SELESAI, dalamRadius = false, jarak = 450.0)
+        val result = AutoAttendanceRules.evaluateCheck(check, defaultTech, schedule, existing, emptyList())
+
+        assertTrue(result.shouldSaveAttendance)
+        assertTrue(result.breakEndWindowCompleted)
+        assertTrue(result.shouldNotifyBreakReturnTimeout)
+        assertEquals(EmployeePayrollCalculator.STATUS_ATTENDANCE_PRESENT, result.updatedAttendance?.status)
+        assertTrue(result.updatedAttendance?.notes?.contains("Belum kembali dari istirahat sampai 13:30") == true)
+        assertTrue(AutoAttendanceRules.isBreakEndWindowDone(limitTime, schedule, listOf(check)))
     }
 
     @Test

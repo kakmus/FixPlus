@@ -124,8 +124,14 @@ fun EmployeeAttendanceTab(
     }
 
     val techIdForAuto = myTech?.id ?: -1
-    var hasLocationPermission by remember {
-        mutableStateOf(AutoAttendanceScheduler.hasLocationPermission(context))
+    var hasForegroundLocation by remember {
+        mutableStateOf(AutoAttendanceScheduler.hasForegroundLocationPermission(context))
+    }
+    var hasBackgroundLocation by remember {
+        mutableStateOf(AutoAttendanceScheduler.hasBackgroundLocationPermission(context))
+    }
+    var isIgnoringBatteryOpt by remember {
+        mutableStateOf(AutoAttendanceScheduler.isIgnoringBatteryOptimizations(context))
     }
     var autoEnabledForMe by remember(techIdForAuto) {
         mutableStateOf(
@@ -135,14 +141,18 @@ fun EmployeeAttendanceTab(
         )
     }
     var showAutoConsentDialog by remember { mutableStateOf(false) }
-    var permissionDeniedBanner by remember { mutableStateOf(false) }
+    var showBackgroundDisclosureDialog by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                hasLocationPermission = AutoAttendanceScheduler.hasLocationPermission(context)
-                if (hasLocationPermission) permissionDeniedBanner = false
+                hasForegroundLocation = AutoAttendanceScheduler.hasForegroundLocationPermission(context)
+                hasBackgroundLocation = AutoAttendanceScheduler.hasBackgroundLocationPermission(context)
+                isIgnoringBatteryOpt = AutoAttendanceScheduler.isIgnoringBatteryOptimizations(context)
+                if (hasForegroundLocation && hasBackgroundLocation && techIdForAuto > 0 && autoEnabledForMe) {
+                    AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -152,15 +162,36 @@ fun EmployeeAttendanceTab(
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val fgGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        hasLocationPermission = granted
-        permissionDeniedBanner = !granted
-        if (granted && techIdForAuto > 0 && autoEnabledForMe) {
-            AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(context)
-            Toast.makeText(context, "Absensi otomatis berbasis lokasi aktif.", Toast.LENGTH_SHORT).show()
-        } else if (!granted) {
-            Toast.makeText(context, "Izin lokasi ditolak. Gunakan absen manual.", Toast.LENGTH_LONG).show()
+        val bgGranted = AutoAttendanceScheduler.hasBackgroundLocationPermission(context)
+        hasForegroundLocation = fgGranted
+        hasBackgroundLocation = bgGranted
+        isIgnoringBatteryOpt = AutoAttendanceScheduler.isIgnoringBatteryOptimizations(context)
+        when {
+            fgGranted && !bgGranted -> {
+                showBackgroundDisclosureDialog = true
+            }
+            fgGranted && bgGranted && techIdForAuto > 0 && autoEnabledForMe -> {
+                AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(context)
+                Toast.makeText(context, "Absensi otomatis berbasis lokasi aktif.", Toast.LENGTH_SHORT).show()
+            }
+            !fgGranted -> {
+                Toast.makeText(context, "Izin lokasi ditolak. Gunakan absen manual.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val startTwoStepLocationFlow: () -> Unit = {
+        if (!hasForegroundLocation) {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        } else if (!hasBackgroundLocation) {
+            showBackgroundDisclosureDialog = true
         }
     }
 
@@ -263,8 +294,8 @@ fun EmployeeAttendanceTab(
                         }
                     }
 
-                    // Banner izin lokasi ditolak (fallback ke absen manual)
-                    if (payrollConfig.absensiOtomatisAktif && (!hasLocationPermission || permissionDeniedBanner) && autoEnabledForMe) {
+                    // Banner izin lokasi latar belakang belum diberikan (fallback ke absen manual)
+                    if (payrollConfig.absensiOtomatisAktif && (!hasForegroundLocation || !hasBackgroundLocation)) {
                         Surface(
                             shape = RadiusMedium,
                             color = MaterialTheme.extendedColors.warningContainer,
@@ -279,28 +310,21 @@ fun EmployeeAttendanceTab(
                             ) {
                                 Icon(
                                     Icons.Default.Warning,
-                                    contentDescription = "Izin lokasi diperlukan",
+                                    contentDescription = "Izin lokasi sepanjang waktu diperlukan",
                                     tint = MaterialTheme.extendedColors.onWarningContainer,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Izin lokasi ditolak. Absensi otomatis nonaktif — silakan gunakan absen manual.",
+                                    text = "Izinkan lokasi sepanjang waktu agar absensi otomatis berjalan. Untuk sementara gunakan absen manual.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.extendedColors.onWarningContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(
-                                    onClick = {
-                                        locationPermissionLauncher.launch(
-                                            arrayOf(
-                                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                                Manifest.permission.ACCESS_COARSE_LOCATION
-                                            )
-                                        )
-                                    },
+                                    onClick = startTwoStepLocationFlow,
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Izinkan")
+                                    Text("Atur")
                                 }
                             }
                         }
@@ -349,13 +373,8 @@ fun EmployeeAttendanceTab(
                                             } else {
                                                 AutoAttendancePreferences.setConsentAndEnabled(context, techIdForAuto, true, true)
                                                 autoEnabledForMe = true
-                                                if (!hasLocationPermission) {
-                                                    locationPermissionLauncher.launch(
-                                                        arrayOf(
-                                                            Manifest.permission.ACCESS_FINE_LOCATION,
-                                                            Manifest.permission.ACCESS_COARSE_LOCATION
-                                                        )
-                                                    )
+                                                if (!hasForegroundLocation || !hasBackgroundLocation) {
+                                                    startTwoStepLocationFlow()
                                                 } else {
                                                     AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(context)
                                                 }
@@ -441,6 +460,110 @@ fun EmployeeAttendanceTab(
                         }
                     }
 
+                    // Status Auto Hari Ini (jam masuk terdeteksi, jadwal pulang teknisi, status izin lokasi)
+                    val permissionStatusText = when {
+                        hasForegroundLocation && hasBackgroundLocation -> "Sepanjang waktu"
+                        hasForegroundLocation -> "Saat aplikasi dipakai"
+                        else -> "Belum diizinkan"
+                    }
+                    val permissionStatusColor = when {
+                        hasForegroundLocation && hasBackgroundLocation -> MaterialTheme.colorScheme.primary
+                        hasForegroundLocation -> MaterialTheme.extendedColors.warning
+                        else -> MaterialTheme.colorScheme.error
+                    }
+                    val autoCheckInStatusText = when {
+                        myTodayAttendance != null && myTodayAttendance.sumber.equals(AutoAttendanceRules.SOURCE_AUTO, ignoreCase = true) ->
+                            "Terdeteksi pukul ${formatTimeOnly(myTodayAttendance.checkInAt)}"
+                        myTodayAttendance != null ->
+                            "Absen manual pukul ${formatTimeOnly(myTodayAttendance.checkInAt)}"
+                        isLateRunningToday ->
+                            AutoAttendanceRules.STATUS_LATE_RUNNING
+                        else ->
+                            "Belum terdeteksi"
+                    }
+                    Surface(
+                        shape = RadiusMedium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("card_auto_status_today")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Status Auto Hari Ini",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Masuk otomatis",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = autoCheckInStatusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = when {
+                                        isLateRunningToday && myTodayAttendance == null -> MaterialTheme.extendedColors.warning
+                                        myTodayAttendance != null -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Jadwal pulang",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = effectiveSchedule.jamPulang,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Izin lokasi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = permissionStatusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = permissionStatusColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
                     if (myTodayAttendance == null || myTodayAttendance.checkOutAt == null) {
                         OutlinedTextField(
                             value = attendanceNote,
@@ -519,6 +642,16 @@ fun EmployeeAttendanceTab(
                 }
             }
             }
+        }
+
+        // Kartu diagnosa izin absensi otomatis (lokasi, latar belakang, penghemat baterai)
+        item {
+            AutoAttendancePermissionDiagnosticsCard(
+                hasForegroundLocation = hasForegroundLocation,
+                hasBackgroundLocation = hasBackgroundLocation,
+                isIgnoringBatteryOptimizations = isIgnoringBatteryOpt,
+                onRequestLocationPermission = startTwoStepLocationFlow
+            )
         }
 
         // Navigator Minggu Kerja Senin-Sabtu
@@ -795,13 +928,8 @@ fun EmployeeAttendanceTab(
                         showAutoConsentDialog = false
                         AutoAttendancePreferences.setConsentAndEnabled(context, techIdForAuto, true, true)
                         autoEnabledForMe = true
-                        if (!hasLocationPermission) {
-                            locationPermissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                )
-                            )
+                        if (!hasForegroundLocation || !hasBackgroundLocation) {
+                            startTwoStepLocationFlow()
                         } else {
                             AutoAttendanceScheduler.rescheduleForActiveTechnicianAsync(context)
                             Toast.makeText(context, "Absensi otomatis berbasis lokasi aktif.", Toast.LENGTH_SHORT).show()
@@ -819,16 +947,26 @@ fun EmployeeAttendanceTab(
             }
         )
     }
+
+    if (showBackgroundDisclosureDialog) {
+        BackgroundLocationDisclosureDialog(
+            onOpenSettings = {
+                showBackgroundDisclosureDialog = false
+                AutoAttendanceScheduler.openAppPermissionSettings(context)
+            },
+            onDismiss = { showBackgroundDisclosureDialog = false }
+        )
+    }
 }
 
-private data class AttendanceBadgeStyle(
+internal data class AttendanceBadgeStyle(
     val label: String,
     val containerColor: androidx.compose.ui.graphics.Color,
     val contentColor: androidx.compose.ui.graphics.Color
 )
 
 @Composable
-private fun attendanceStatusBadge(
+internal fun attendanceStatusBadge(
     status: String,
     isLate: Boolean,
     lateMinutes: Int

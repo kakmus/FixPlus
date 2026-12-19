@@ -76,6 +76,7 @@ fun <T> RecapTable(
     emptySubtitle: String = "Ubah filter teknisi atau rentang tanggal untuk melihat data lain.",
     topContent: (@Composable () -> Unit)? = null,
     bottomContent: (@Composable () -> Unit)? = null,
+    onRowClick: ((T) -> Unit)? = null,
     tableTestTag: String = "recap_table"
 ) {
     if (columns.isEmpty()) return
@@ -257,6 +258,13 @@ fun <T> RecapTable(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(rowBg)
+                            .let { base ->
+                                if (onRowClick != null) {
+                                    base.clickable { onRowClick(item) }
+                                } else {
+                                    base
+                                }
+                            }
                     ) {
                         Row(
                             modifier = Modifier
