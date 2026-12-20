@@ -817,7 +817,7 @@ private fun JobsAndPointsDashboardCard(
                         else -> "Est. +$pts pt"
                     }
                     val subtitleText = if (isWaitingAdminPoints) {
-                        "${repair.customerName} • $typeLabel • Menunggu poin dari Admin"
+                        "${repair.customerName} • $typeLabel • 0 · Menunggu poin dari Admin"
                     } else {
                         "${repair.customerName} • $typeLabel"
                     }

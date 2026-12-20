@@ -394,6 +394,41 @@ object EmployeePayrollCalculator {
         return isLate to lateMinutes
     }
 
+    fun catalogPointsForJenis(
+        jenisServis: String?,
+        pointCatalog: List<com.example.data.PointCatalog>
+    ): Int {
+        val clean = jenisServis?.trim().orEmpty()
+        if (clean.isEmpty()) return 0
+        val matched = pointCatalog.firstOrNull {
+            it.aktif && it.jenisServis.trim().equals(clean, ignoreCase = true)
+        } ?: return 0
+        return matched.poin.coerceAtLeast(0)
+    }
+
+    /**
+     * Mencari servis selesai (SELESAI/DIAMBIL), non-garansi, punya teknisi, poin efektif = 0,
+     * dan jenisServis cocok (case-insensitive) dengan nama jenis katalog yang dimasukkan.
+     */
+    fun findMatchingUnassignedCompletedRepairs(
+        jenisServis: String,
+        repairs: List<RepairRecord>,
+        adjustments: List<PointAdjustment>,
+        config: PayrollConfig = PayrollConfig()
+    ): List<RepairRecord> {
+        val clean = jenisServis.trim()
+        if (clean.isEmpty()) return emptyList()
+        return repairs.filter { repair ->
+            if (!isCompletedStatus(repair.status)) return@filter false
+            if (repair.isWarrantyClaim) return@filter false
+            val hasTech = (repair.technicianId != null && repair.technicianId > 0) || !repair.technicianName.isNullOrBlank()
+            if (!hasTech) return@filter false
+            val repairJenis = repair.jenisServis?.trim().orEmpty()
+            if (!repairJenis.equals(clean, ignoreCase = true)) return@filter false
+            calculateEffectiveServicePoints(repair, adjustments, config) == 0
+        }
+    }
+
     @Suppress("UNUSED_PARAMETER")
     fun calculateServicePoints(
         difficulty: String,
@@ -402,10 +437,12 @@ object EmployeePayrollCalculator {
         hasTechnician: Boolean,
         lowPoints: Int = DEFAULT_POINTS_LOW,
         mediumPoints: Int = DEFAULT_POINTS_MEDIUM,
-        highPoints: Int = DEFAULT_POINTS_HIGH
+        highPoints: Int = DEFAULT_POINTS_HIGH,
+        catalogPoints: Int = 0
     ): Int {
         if (!hasTechnician || isWarrantyClaim) return 0
-        return if (pointsReward != null && pointsReward > 0) pointsReward else 0
+        if (pointsReward != null && pointsReward > 0) return pointsReward
+        return catalogPoints.coerceAtLeast(0)
     }
 
     fun isCompletedStatus(status: RepairStatus): Boolean =
@@ -413,7 +450,8 @@ object EmployeePayrollCalculator {
 
     fun baseServicePoints(
         repair: RepairRecord,
-        config: PayrollConfig = PayrollConfig()
+        config: PayrollConfig = PayrollConfig(),
+        pointCatalog: List<com.example.data.PointCatalog> = emptyList()
     ): Int {
         if (repair.isWarrantyClaim) return 0
         val hasTech = (repair.technicianId != null && repair.technicianId > 0) || !repair.technicianName.isNullOrBlank()
@@ -424,7 +462,8 @@ object EmployeePayrollCalculator {
             hasTechnician = hasTech,
             lowPoints = config.pointsLow,
             mediumPoints = config.pointsMedium,
-            highPoints = config.pointsHigh
+            highPoints = config.pointsHigh,
+            catalogPoints = catalogPointsForJenis(repair.jenisServis, pointCatalog)
         )
     }
 
@@ -480,7 +519,9 @@ object EmployeePayrollCalculator {
         pointsReward: Int?,
         isWarrantyClaim: Boolean,
         config: PayrollConfig = PayrollConfig(),
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        jenisServis: String? = previous?.jenisServis,
+        pointCatalog: List<com.example.data.PointCatalog> = emptyList()
     ): PointTransitionResult {
         if (!isCompletedStatus(nextStatus)) {
             return PointTransitionResult(
@@ -492,6 +533,7 @@ object EmployeePayrollCalculator {
 
         val hasTech = (technicianId != null && technicianId > 0) || !technicianName.isNullOrBlank()
         val previouslyCompleted = previous != null && isCompletedStatus(previous.status) && previous.awardedPoints != null
+        val resolvedCatalogPoints = catalogPointsForJenis(jenisServis, pointCatalog)
 
         if (previouslyCompleted && previous != null) {
             if (isWarrantyClaim) {
@@ -510,7 +552,8 @@ object EmployeePayrollCalculator {
                     hasTechnician = true,
                     lowPoints = config.pointsLow,
                     mediumPoints = config.pointsMedium,
-                    highPoints = config.pointsHigh
+                    highPoints = config.pointsHigh,
+                    catalogPoints = resolvedCatalogPoints
                 )
                 return PointTransitionResult(
                     completedAt = previous.completedAt ?: nowMillis,
@@ -532,7 +575,8 @@ object EmployeePayrollCalculator {
             hasTechnician = hasTech,
             lowPoints = config.pointsLow,
             mediumPoints = config.pointsMedium,
-            highPoints = config.pointsHigh
+            highPoints = config.pointsHigh,
+            catalogPoints = resolvedCatalogPoints
         )
         val resolvedCompletedAt = previous?.completedAt?.takeIf { isCompletedStatus(previous.status) } ?: nowMillis
         return PointTransitionResult(

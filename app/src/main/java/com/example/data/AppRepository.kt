@@ -171,6 +171,24 @@ interface AppRepository {
     suspend fun getLokasiCekForTechInRange(teknisiId: Int, from: Long, to: Long): List<LokasiCek>
     suspend fun insertLokasiCek(item: LokasiCek): Long
     suspend fun deleteLokasiCek(item: LokasiCek)
+
+    // === Point Catalog ===
+    val allPointCatalogs: Flow<List<PointCatalog>>
+    suspend fun getAllPointCatalogsList(): List<PointCatalog>
+    suspend fun getPointCatalogByJenis(jenis: String): PointCatalog?
+    suspend fun getPointCatalogById(id: Int): PointCatalog?
+    suspend fun insertPointCatalog(item: PointCatalog): Long
+    suspend fun updatePointCatalog(item: PointCatalog)
+    suspend fun deletePointCatalog(item: PointCatalog)
+
+    // === Point Suggestions ===
+    val allPointSuggestions: Flow<List<PointSuggestion>>
+    suspend fun getAllPointSuggestionsList(): List<PointSuggestion>
+    suspend fun getPointSuggestionByRepairId(repairId: Int): PointSuggestion?
+    suspend fun getPointSuggestionById(id: Int): PointSuggestion?
+    suspend fun insertPointSuggestion(item: PointSuggestion): Long
+    suspend fun updatePointSuggestion(item: PointSuggestion)
+    suspend fun deletePointSuggestion(item: PointSuggestion)
 }
 
 class RoomAppRepository(private val appDao: AppDao) : AppRepository {
@@ -351,4 +369,22 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
         appDao.getLokasiCekForTechInRange(teknisiId, from, to)
     override suspend fun insertLokasiCek(item: LokasiCek) = appDao.insertLokasiCek(item)
     override suspend fun deleteLokasiCek(item: LokasiCek) = appDao.deleteLokasiCek(item)
+
+    // === Point Catalog ===
+    override val allPointCatalogs: Flow<List<PointCatalog>> = appDao.getAllPointCatalogs()
+    override suspend fun getAllPointCatalogsList() = appDao.getAllPointCatalogsList()
+    override suspend fun getPointCatalogByJenis(jenis: String) = appDao.getPointCatalogByJenis(jenis)
+    override suspend fun getPointCatalogById(id: Int) = appDao.getPointCatalogById(id)
+    override suspend fun insertPointCatalog(item: PointCatalog) = appDao.insertPointCatalog(item)
+    override suspend fun updatePointCatalog(item: PointCatalog) = appDao.updatePointCatalog(item)
+    override suspend fun deletePointCatalog(item: PointCatalog) = appDao.deletePointCatalog(item)
+
+    // === Point Suggestions ===
+    override val allPointSuggestions: Flow<List<PointSuggestion>> = appDao.getAllPointSuggestions()
+    override suspend fun getAllPointSuggestionsList() = appDao.getAllPointSuggestionsList()
+    override suspend fun getPointSuggestionByRepairId(repairId: Int) = appDao.getPointSuggestionByRepairId(repairId)
+    override suspend fun getPointSuggestionById(id: Int) = appDao.getPointSuggestionById(id)
+    override suspend fun insertPointSuggestion(item: PointSuggestion) = appDao.insertPointSuggestion(item)
+    override suspend fun updatePointSuggestion(item: PointSuggestion) = appDao.updatePointSuggestion(item)
+    override suspend fun deletePointSuggestion(item: PointSuggestion) = appDao.deletePointSuggestion(item)
 }

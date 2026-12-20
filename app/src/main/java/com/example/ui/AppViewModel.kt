@@ -176,7 +176,9 @@ class AppViewModel @JvmOverloads constructor(
             "employee_requests",
             "employee_announcements",
             "weekly_payrolls",
-            "point_adjustments"
+            "point_adjustments",
+            "point_catalog",
+            "point_suggestions"
         )
     }
 
@@ -440,6 +442,12 @@ class AppViewModel @JvmOverloads constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val pointAdjustments: StateFlow<List<PointAdjustment>> = repository.allPointAdjustments
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val pointCatalogs: StateFlow<List<PointCatalog>> = repository.allPointCatalogs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val pointSuggestions: StateFlow<List<PointSuggestion>> = repository.allPointSuggestions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // === CRUD Operations ===
@@ -784,6 +792,472 @@ class AppViewModel @JvmOverloads constructor(
         )
     }
 
+    suspend fun savePointCatalogItem(
+        id: Int = 0,
+        jenisServis: String,
+        poin: Int,
+        kataKunci: String,
+        aktif: Boolean = true
+    ): Result<PointCatalog> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(IllegalStateException("Hanya Admin yang dapat mengelola Katalog Poin."))
+        }
+        val cleanJenis = jenisServis.trim()
+        if (cleanJenis.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Nama jenis servis wajib diisi."))
+        }
+        if (poin < 0) {
+            return Result.failure(IllegalArgumentException("Poin tidak boleh bernilai negatif."))
+        }
+        val existingByName = repository.getPointCatalogByJenis(cleanJenis)
+        if (existingByName != null && existingByName.id != id) {
+            return Result.failure(IllegalArgumentException("Jenis servis \"$cleanJenis\" sudah ada di katalog."))
+        }
+        val existingById = if (id > 0) repository.getPointCatalogById(id) else null
+        val actor = currentUser.value?.name?.ifBlank { "Admin" } ?: "Admin"
+        val now = System.currentTimeMillis()
+        val item = PointCatalog(
+            id = existingById?.id ?: 0,
+            jenisServis = cleanJenis,
+            poin = poin.coerceAtLeast(0),
+            kataKunci = kataKunci.split(",").map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", "),
+            aktif = aktif,
+            updatedBy = actor,
+            updatedAt = now
+        )
+        val rowId = repository.insertPointCatalog(item).toInt()
+        val saved = item.copy(id = if (item.id > 0) item.id else rowId)
+        firestoreSyncManager.pushPointCatalog(saved)
+        val action = if (existingById == null) "TAMBAH_KATALOG_POIN" else "UBAH_KATALOG_POIN"
+        val statusText = if (saved.aktif) "Aktif" else "Nonaktif"
+        repository.insertAuditLog(
+            AuditLog(
+                action = action,
+                details = "Katalog poin \"${saved.jenisServis}\": ${saved.poin} pt ($statusText)",
+                performedBy = actor
+            )
+        )
+        return Result.success(saved)
+    }
+
+    suspend fun togglePointCatalogActive(item: PointCatalog, aktif: Boolean): Result<PointCatalog> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(IllegalStateException("Hanya Admin yang dapat mengubah status katalog."))
+        }
+        val actor = currentUser.value?.name?.ifBlank { "Admin" } ?: "Admin"
+        val updated = item.copy(
+            aktif = aktif,
+            updatedBy = actor,
+            updatedAt = System.currentTimeMillis()
+        )
+        repository.updatePointCatalog(updated)
+        firestoreSyncManager.pushPointCatalog(updated)
+        repository.insertAuditLog(
+            AuditLog(
+                action = if (aktif) "AKTIFKAN_KATALOG_POIN" else "NONAKTIFKAN_KATALOG_POIN",
+                details = "${if (aktif) "Mengaktifkan" else "Menonaktifkan"} katalog poin \"${updated.jenisServis}\"",
+                performedBy = actor
+            )
+        )
+        return Result.success(updated)
+    }
+
+    suspend fun loadInitialPointCatalog(): Result<com.example.domain.PointCatalogSeedResult> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(IllegalStateException("Hanya Admin yang dapat memuat daftar awal Katalog Poin."))
+        }
+        val existingList = repository.getAllPointCatalogsList()
+        val preview = com.example.domain.PointCatalogSeed.preview(existingList)
+        val actor = currentUser.value?.name?.ifBlank { "Admin" } ?: "Admin"
+        val now = System.currentTimeMillis()
+        var addedCount = 0
+
+        for (seedItem in preview.toAdd) {
+            // Cek ulang langsung ke DB supaya tidak pernah menimpa entri yang baru dibuat
+            if (repository.getPointCatalogByJenis(seedItem.jenisServis) != null) continue
+            val entity = PointCatalog(
+                id = 0,
+                jenisServis = seedItem.jenisServis.trim(),
+                poin = seedItem.poin.coerceAtLeast(0),
+                kataKunci = seedItem.kataKunci
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .joinToString(", "),
+                aktif = true,
+                updatedBy = actor,
+                updatedAt = now
+            )
+            val rowId = repository.insertPointCatalog(entity).toInt()
+            if (rowId > 0) {
+                val saved = entity.copy(id = rowId)
+                firestoreSyncManager.pushPointCatalog(saved)
+                addedCount++
+            }
+        }
+
+        val skippedCount = com.example.domain.PointCatalogSeed.items.size - addedCount
+        if (addedCount > 0) {
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "MUAT_DAFTAR_AWAL_KATALOG_POIN",
+                    details = "Memuat daftar awal Katalog Poin: $addedCount ditambah, $skippedCount dilewati",
+                    performedBy = actor
+                )
+            )
+        }
+        return Result.success(
+            com.example.domain.PointCatalogSeedResult(
+                addedCount = addedCount,
+                skippedCount = skippedCount
+            )
+        )
+    }
+
+    suspend fun addCatalogItemAndOptionallyApply(
+        jenisServis: String,
+        poin: Int,
+        kataKunci: String,
+        applyToExisting: Boolean
+    ): Result<Pair<PointCatalog, Int>> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(IllegalStateException("Hanya Admin yang dapat menambahkan Katalog Poin."))
+        }
+        val cleanJenis = jenisServis.trim()
+        val existingCatalog = repository.getPointCatalogByJenis(cleanJenis)
+        val saveResult = savePointCatalogItem(
+            id = existingCatalog?.id ?: 0,
+            jenisServis = cleanJenis,
+            poin = poin,
+            kataKunci = kataKunci,
+            aktif = true
+        )
+        val savedCatalog = saveResult.getOrElse { return Result.failure(it) }
+
+        if (!applyToExisting || savedCatalog.poin <= 0) {
+            return Result.success(savedCatalog to 0)
+        }
+
+        val allRepairs = repository.allRepairs.first()
+        val allAdjustments = repository.allPointAdjustments.first()
+        val allTechs = repository.allTechnicians.first()
+        val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+        val matchingRepairs = EmployeePayrollCalculator.findMatchingUnassignedCompletedRepairs(
+            jenisServis = savedCatalog.jenisServis,
+            repairs = allRepairs,
+            adjustments = allAdjustments,
+            config = cfg
+        )
+        val actor = currentUser.value?.name?.ifBlank { "Admin" } ?: "Admin"
+        val reason = "Katalog poin: ${savedCatalog.jenisServis}"
+        var appliedCount = 0
+
+        for (repair in matchingRepairs) {
+            val tech = repair.technicianId?.takeIf { it > 0 }?.let { tId ->
+                allTechs.firstOrNull { it.id == tId }
+            } ?: repair.technicianName?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
+                allTechs.firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+            }
+            val resolvedTechId = tech?.id ?: repair.technicianId?.takeIf { it > 0 } ?: 0
+            if (resolvedTechId <= 0) continue
+
+            var ts = System.currentTimeMillis()
+            while (repository.getPointAdjustmentByCreatedAtAndRepair(ts, repair.id) != null) {
+                ts += 1L
+            }
+            val adj = PointAdjustment(
+                id = 0,
+                repairId = repair.id,
+                technicianId = resolvedTechId,
+                deltaPoints = savedCatalog.poin,
+                reason = reason,
+                createdBy = actor,
+                createdAt = ts,
+                updatedAt = ts
+            )
+            val adjId = repository.insertPointAdjustment(adj).toInt()
+            val savedAdj = adj.copy(id = if (adjId > 0) adjId else adj.id)
+            firestoreSyncManager.pushPointAdjustment(savedAdj, repair, tech)
+            appliedCount++
+        }
+
+        if (appliedCount > 0) {
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "PENYESUAIAN_POIN",
+                    details = "Terapkan katalog \"${savedCatalog.jenisServis}\" (+${savedCatalog.poin} pt) ke $appliedCount servis selesai yang belum bernilai",
+                    performedBy = actor
+                )
+            )
+        }
+        return Result.success(savedCatalog to appliedCount)
+    }
+
+    private suspend fun maybeCreatePointSuggestionForCompletedRepair(savedRepair: RepairRecord) {
+        if (!EmployeePayrollCalculator.isCompletedStatus(savedRepair.status)) return
+        if (savedRepair.isWarrantyClaim) return
+        if ((savedRepair.pointsReward ?: 0) > 0) return
+        if ((savedRepair.awardedPoints ?: 0) > 0) return
+        if (savedRepair.id <= 0) return
+
+        // Jangan buat ulang bila saran sudah pernah dibuat untuk servis ini
+        if (repository.getPointSuggestionByRepairId(savedRepair.id) != null) return
+
+        val allAdjustments = repository.allPointAdjustments.first()
+        val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+        val effectivePts = EmployeePayrollCalculator.calculateEffectiveServicePoints(savedRepair, allAdjustments, cfg)
+        if (effectivePts > 0) return
+
+        val activeCatalogs = repository.getAllPointCatalogsList().filter { it.aktif }
+        val detection = com.example.domain.ServiceTypeDetector.detect(savedRepair, activeCatalogs)
+        val now = System.currentTimeMillis()
+        val suggestion = PointSuggestion(
+            id = 0,
+            repairId = savedRepair.id,
+            kandidatJson = com.example.domain.ServiceTypeDetector.encodeCandidates(detection.candidates),
+            kepercayaan = detection.confidence,
+            status = com.example.domain.ServiceTypeDetector.STATUS_PENDING,
+            createdAt = now,
+            updatedAt = now
+        )
+        val newId = repository.insertPointSuggestion(suggestion).toInt()
+        if (newId <= 0) return
+        val savedSuggestion = suggestion.copy(id = newId)
+        firestoreSyncManager.pushPointSuggestion(savedSuggestion, savedRepair)
+    }
+
+    private suspend fun recordPointAdjustmentForSuggestion(
+        repair: RepairRecord,
+        deltaPoints: Int,
+        reason: String,
+        actor: String
+    ): Boolean {
+        if (deltaPoints <= 0) return false
+        val allTechs = repository.allTechnicians.first()
+        val tech = repair.technicianId?.takeIf { it > 0 }?.let { tId ->
+            allTechs.firstOrNull { it.id == tId }
+        } ?: repair.technicianName?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
+            allTechs.firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+        }
+        val resolvedTechId = tech?.id ?: repair.technicianId?.takeIf { it > 0 } ?: 0
+        if (resolvedTechId <= 0) return false
+
+        var ts = System.currentTimeMillis()
+        while (repository.getPointAdjustmentByCreatedAtAndRepair(ts, repair.id) != null) {
+            ts += 1L
+        }
+        val adj = PointAdjustment(
+            id = 0,
+            repairId = repair.id,
+            technicianId = resolvedTechId,
+            deltaPoints = deltaPoints,
+            reason = reason,
+            createdBy = actor,
+            createdAt = ts,
+            updatedAt = ts
+        )
+        val adjId = repository.insertPointAdjustment(adj).toInt()
+        val savedAdj = adj.copy(id = if (adjId > 0) adjId else adj.id)
+        firestoreSyncManager.pushPointAdjustment(savedAdj, repair, tech)
+        return true
+    }
+
+    suspend fun approvePointSuggestion(
+        suggestionId: Int,
+        selectedJenisLabels: List<String>,
+        finalPoints: Int
+    ): Result<PointSuggestion> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(IllegalStateException("Hanya Admin yang dapat menyetujui saran poin."))
+        }
+        if (finalPoints < 0) {
+            return Result.failure(IllegalArgumentException("Poin tidak boleh negatif."))
+        }
+        val suggestion = repository.getPointSuggestionById(suggestionId)
+            ?: return Result.failure(IllegalArgumentException("Saran poin tidak ditemukan."))
+        if (suggestion.status != com.example.domain.ServiceTypeDetector.STATUS_PENDING) {
+            return Result.failure(IllegalStateException("Saran poin ini sudah diputuskan."))
+        }
+        val repair = repository.getRepairById(suggestion.repairId)
+            ?: return Result.failure(IllegalArgumentException("Data servis tidak ditemukan."))
+        val actor = currentUser.value?.name?.ifBlank { "Admin" } ?: "Admin"
+        val now = System.currentTimeMillis()
+        val jenisSummary = selectedJenisLabels.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+            .ifBlank { "Manual" }
+        val reason = "Saran katalog: $jenisSummary"
+
+        if (finalPoints > 0 && !repair.isWarrantyClaim) {
+            recordPointAdjustmentForSuggestion(repair, finalPoints, reason, actor)
+        }
+
+        val updated = suggestion.copy(
+            status = com.example.domain.ServiceTypeDetector.STATUS_APPROVED,
+            diputuskanOleh = actor,
+            diputuskanAt = now,
+            updatedAt = now
+        )
+        repository.updatePointSuggestion(updated)
+        firestoreSyncManager.pushPointSuggestion(updated, repair)
+        repository.insertAuditLog(
+            AuditLog(
+                action = "SETUJUI_SARAN_POIN",
+                details = "Servis ${repair.serviceId} (${repair.deviceModel}): +$finalPoints pt ($reason)",
+                performedBy = actor
+            )
+        )
+        return Result.success(updated)
+    }
+
+    suspend fun approveAllHighConfidenceSuggestions(): Result<Int> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(IllegalStateException("Hanya Admin yang dapat menyetujui saran poin."))
+        }
+        val allSuggestions = repository.getAllPointSuggestionsList()
+        val highPending = allSuggestions.filter {
+            it.status == com.example.domain.ServiceTypeDetector.STATUS_PENDING &&
+                it.kepercayaan == com.example.domain.ServiceTypeDetector.CONFIDENCE_HIGH
+        }
+        var approvedCount = 0
+        for (sug in highPending) {
+            val top = com.example.domain.ServiceTypeDetector.decodeCandidates(sug.kandidatJson).firstOrNull() ?: continue
+            val res = approvePointSuggestion(
+                suggestionId = sug.id,
+                selectedJenisLabels = listOf(top.jenis),
+                finalPoints = top.poin
+            )
+            if (res.isSuccess) approvedCount++
+        }
+        return Result.success(approvedCount)
+    }
+
+    suspend fun rejectPointSuggestion(
+        suggestionId: Int,
+        manualPoints: Int?,
+        chosenCatalog: PointCatalog?,
+        extraKeywordsToSave: String?
+    ): Result<PointSuggestion> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(IllegalStateException("Hanya Admin yang dapat menolak saran poin."))
+        }
+        val suggestion = repository.getPointSuggestionById(suggestionId)
+            ?: return Result.failure(IllegalArgumentException("Saran poin tidak ditemukan."))
+        if (suggestion.status != com.example.domain.ServiceTypeDetector.STATUS_PENDING) {
+            return Result.failure(IllegalStateException("Saran poin ini sudah diputuskan."))
+        }
+        val repair = repository.getRepairById(suggestion.repairId)
+            ?: return Result.failure(IllegalArgumentException("Data servis tidak ditemukan."))
+        val actor = currentUser.value?.name?.ifBlank { "Admin" } ?: "Admin"
+        val now = System.currentTimeMillis()
+
+        if (chosenCatalog != null) {
+            val mergedKeywords = if (!extraKeywordsToSave.isNullOrBlank()) {
+                com.example.domain.ServiceTypeDetector.mergeKeywords(chosenCatalog.kataKunci, extraKeywordsToSave)
+            } else {
+                chosenCatalog.kataKunci
+            }
+            if (mergedKeywords != chosenCatalog.kataKunci) {
+                savePointCatalogItem(
+                    id = chosenCatalog.id,
+                    jenisServis = chosenCatalog.jenisServis,
+                    poin = chosenCatalog.poin,
+                    kataKunci = mergedKeywords,
+                    aktif = chosenCatalog.aktif
+                )
+            }
+            val pts = (manualPoints ?: chosenCatalog.poin).coerceAtLeast(0)
+            if (pts > 0 && !repair.isWarrantyClaim) {
+                recordPointAdjustmentForSuggestion(
+                    repair = repair,
+                    deltaPoints = pts,
+                    reason = "Saran katalog: ${chosenCatalog.jenisServis}",
+                    actor = actor
+                )
+            }
+        } else if (manualPoints != null && manualPoints > 0 && !repair.isWarrantyClaim) {
+            recordPointAdjustmentForSuggestion(
+                repair = repair,
+                deltaPoints = manualPoints,
+                reason = "Penetapan poin manual Admin",
+                actor = actor
+            )
+        }
+
+        val updated = suggestion.copy(
+            status = com.example.domain.ServiceTypeDetector.STATUS_REJECTED,
+            diputuskanOleh = actor,
+            diputuskanAt = now,
+            updatedAt = now
+        )
+        repository.updatePointSuggestion(updated)
+        firestoreSyncManager.pushPointSuggestion(updated, repair)
+        val noteDetail = when {
+            chosenCatalog != null -> "diganti ke \"${chosenCatalog.jenisServis}\" (${manualPoints ?: chosenCatalog.poin} pt)"
+            manualPoints != null && manualPoints > 0 -> "poin manual $manualPoints pt"
+            else -> "tanpa poin"
+        }
+        repository.insertAuditLog(
+            AuditLog(
+                action = "TOLAK_SARAN_POIN",
+                details = "Servis ${repair.serviceId} (${repair.deviceModel}): ditolak ($noteDetail)",
+                performedBy = actor
+            )
+        )
+        return Result.success(updated)
+    }
+
+    suspend fun resolvePointSuggestionWithNewCatalog(
+        suggestionId: Int,
+        jenisServis: String,
+        poin: Int,
+        kataKunci: String,
+        applyToExisting: Boolean
+    ): Result<Pair<PointCatalog, Int>> {
+        if (!isCurrentUserAdmin()) {
+            return Result.failure(IllegalStateException("Hanya Admin yang dapat menambahkan Katalog Poin."))
+        }
+        val suggestion = repository.getPointSuggestionById(suggestionId)
+            ?: return Result.failure(IllegalArgumentException("Saran poin tidak ditemukan."))
+        val repair = repository.getRepairById(suggestion.repairId)
+            ?: return Result.failure(IllegalArgumentException("Data servis tidak ditemukan."))
+        val batchRes = addCatalogItemAndOptionallyApply(
+            jenisServis = jenisServis,
+            poin = poin,
+            kataKunci = kataKunci,
+            applyToExisting = applyToExisting
+        )
+        val (savedCatalog, batchAppliedCount) = batchRes.getOrElse { return Result.failure(it) }
+        val actor = currentUser.value?.name?.ifBlank { "Admin" } ?: "Admin"
+        val repairMatchesJenis = repair.jenisServis?.trim()?.equals(savedCatalog.jenisServis, ignoreCase = true) == true
+        val appliedCount = if (applyToExisting && savedCatalog.poin > 0 && !repair.isWarrantyClaim && !repairMatchesJenis) {
+            val recorded = recordPointAdjustmentForSuggestion(
+                repair = repair,
+                deltaPoints = savedCatalog.poin,
+                reason = "Saran katalog: ${savedCatalog.jenisServis}",
+                actor = actor
+            )
+            if (recorded) batchAppliedCount + 1 else batchAppliedCount
+        } else {
+            batchAppliedCount
+        }
+        val now = System.currentTimeMillis()
+        val updated = suggestion.copy(
+            status = com.example.domain.ServiceTypeDetector.STATUS_APPROVED,
+            diputuskanOleh = actor,
+            diputuskanAt = now,
+            updatedAt = now
+        )
+        repository.updatePointSuggestion(updated)
+        firestoreSyncManager.pushPointSuggestion(updated, repair)
+        repository.insertAuditLog(
+            AuditLog(
+                action = "SETUJUI_SARAN_POIN",
+                details = "Servis ${repair.serviceId} (${repair.deviceModel}): ditambah ke katalog \"${savedCatalog.jenisServis}\" (${savedCatalog.poin} pt)",
+                performedBy = actor
+            )
+        )
+        return Result.success(savedCatalog to appliedCount)
+    }
+
     fun saveRepairRecord(
         id: Int,
         customerId: Int?,
@@ -806,7 +1280,9 @@ class AppViewModel @JvmOverloads constructor(
         createdByUser: String = "",
         pointsReward: Int? = null,
         isWarrantyClaim: Boolean? = null,
-        clearPointsReward: Boolean = false
+        clearPointsReward: Boolean = false,
+        jenisServis: String? = null,
+        clearJenisServis: Boolean = false
     ) {
         viewModelScope.launch {
             val currentRepair = if (id != 0) repository.getRepairById(id) else null
@@ -815,6 +1291,11 @@ class AppViewModel @JvmOverloads constructor(
             val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
             val resolvedCustomerPhone = customerPhone.trim()
             val resolvedDifficulty = difficulty.ifBlank { currentRepair?.difficulty ?: "Sedang" }
+            val resolvedJenisServis = if (clearJenisServis) {
+                jenisServis?.trim()?.takeIf { it.isNotBlank() }
+            } else {
+                jenisServis?.trim()?.takeIf { it.isNotBlank() } ?: currentRepair?.jenisServis
+            }
             val resolvedPointsReward = if (!isAdmin) {
                 currentRepair?.pointsReward
             } else if (clearPointsReward) {
@@ -827,6 +1308,7 @@ class AppViewModel @JvmOverloads constructor(
             val resolvedWarrantyClaim = isWarrantyClaim ?: currentRepair?.isWarrantyClaim ?: false
             val now = System.currentTimeMillis()
             val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+            val catalogList = repository.getAllPointCatalogsList()
             val pointTransition = EmployeePayrollCalculator.applyServicePointTransition(
                 previous = currentRepair,
                 nextStatus = status,
@@ -836,7 +1318,9 @@ class AppViewModel @JvmOverloads constructor(
                 pointsReward = resolvedPointsReward,
                 isWarrantyClaim = resolvedWarrantyClaim,
                 config = cfg,
-                nowMillis = now
+                nowMillis = now,
+                jenisServis = resolvedJenisServis,
+                pointCatalog = catalogList
             )
 
             val resolvedPickedUpAt = currentRepair?.pickedUpAt ?: if (status == RepairStatus.DIAMBIL) now else null
@@ -868,7 +1352,8 @@ class AppViewModel @JvmOverloads constructor(
                 isWarrantyClaim = resolvedWarrantyClaim,
                 awardedPoints = pointTransition.awardedPoints,
                 pointsAwardedAt = pointTransition.pointsAwardedAt,
-                pickedUpAt = resolvedPickedUpAt
+                pickedUpAt = resolvedPickedUpAt,
+                jenisServis = resolvedJenisServis
             )
 
             val newId = repository.insertRepairRecord(repair)
@@ -880,6 +1365,7 @@ class AppViewModel @JvmOverloads constructor(
                 previousRepair = currentRepair,
                 savedRepair = savedRepair
             )
+            maybeCreatePointSuggestionForCompletedRepair(savedRepair)
             val appCtx = getApplication<Application>()
 
             if (status == RepairStatus.SELESAI && currentRepair?.status != RepairStatus.SELESAI) {
@@ -922,7 +1408,9 @@ class AppViewModel @JvmOverloads constructor(
         createdByUser: String = "",
         pointsReward: Int? = null,
         isWarrantyClaim: Boolean? = null,
-        clearPointsReward: Boolean = false
+        clearPointsReward: Boolean = false,
+        jenisServis: String? = null,
+        clearJenisServis: Boolean = false
     ): RepairRecord {
         val currentRepair = if (id != 0) repository.getRepairById(id) else null
         val isAdmin = isCurrentUserAdmin()
@@ -930,6 +1418,11 @@ class AppViewModel @JvmOverloads constructor(
         val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
         val resolvedCustomerPhone = customerPhone.trim()
         val resolvedDifficulty = difficulty.ifBlank { currentRepair?.difficulty ?: "Sedang" }
+        val resolvedJenisServis = if (clearJenisServis) {
+            jenisServis?.trim()?.takeIf { it.isNotBlank() }
+        } else {
+            jenisServis?.trim()?.takeIf { it.isNotBlank() } ?: currentRepair?.jenisServis
+        }
         val resolvedPointsReward = if (!isAdmin) {
             currentRepair?.pointsReward
         } else if (clearPointsReward) {
@@ -942,6 +1435,7 @@ class AppViewModel @JvmOverloads constructor(
         val resolvedWarrantyClaim = isWarrantyClaim ?: currentRepair?.isWarrantyClaim ?: false
         val now = System.currentTimeMillis()
         val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+        val catalogList = repository.getAllPointCatalogsList()
         val pointTransition = EmployeePayrollCalculator.applyServicePointTransition(
             previous = currentRepair,
             nextStatus = status,
@@ -951,7 +1445,9 @@ class AppViewModel @JvmOverloads constructor(
             pointsReward = resolvedPointsReward,
             isWarrantyClaim = resolvedWarrantyClaim,
             config = cfg,
-            nowMillis = now
+            nowMillis = now,
+            jenisServis = resolvedJenisServis,
+            pointCatalog = catalogList
         )
 
         val resolvedPickedUpAt = currentRepair?.pickedUpAt ?: if (status == RepairStatus.DIAMBIL) now else null
@@ -983,7 +1479,8 @@ class AppViewModel @JvmOverloads constructor(
             isWarrantyClaim = resolvedWarrantyClaim,
             awardedPoints = pointTransition.awardedPoints,
             pointsAwardedAt = pointTransition.pointsAwardedAt,
-            pickedUpAt = resolvedPickedUpAt
+            pickedUpAt = resolvedPickedUpAt,
+            jenisServis = resolvedJenisServis
         )
 
         val newId = repository.insertRepairRecord(repair)
@@ -994,6 +1491,7 @@ class AppViewModel @JvmOverloads constructor(
             previousRepair = currentRepair,
             savedRepair = savedRepair
         )
+        maybeCreatePointSuggestionForCompletedRepair(savedRepair)
         if (currentRepair != null && currentRepair.status != status) {
             TelegramBotEngine.notifyRepairStatusUpdateIfSubscribed(getApplication(), savedRepair)
         }
@@ -1152,7 +1650,10 @@ class AppViewModel @JvmOverloads constructor(
         )
         firestoreSyncManager.pushTransaction(tx)
         if (repairRecordId != null && repairRecordId > 0) {
-            repository.getRepairById(repairRecordId)?.let { firestoreSyncManager.pushRepair(it) }
+            repository.getRepairById(repairRecordId)?.let { updatedRepair ->
+                firestoreSyncManager.pushRepair(updatedRepair)
+                maybeCreatePointSuggestionForCompletedRepair(updatedRepair)
+            }
         }
         if (customerId != null && customerId > 0) {
             repository.getCustomerById(customerId)?.let { firestoreSyncManager.pushCustomer(it) }
@@ -3443,9 +3944,26 @@ class AppViewModel @JvmOverloads constructor(
             obj.put("updatedAt", r.updatedAt)
             obj.put("completedAt", r.completedAt ?: -1L)
             obj.put("pickedUpAt", r.pickedUpAt ?: -1L)
+            obj.put("jenisServis", r.jenisServis ?: "")
             repairsArray.put(obj)
         }
         root.put("repair_records", repairsArray)
+
+        // Point Catalog
+        val catalogList = repository.getAllPointCatalogsList()
+        val catalogArray = JSONArray()
+        catalogList.forEach { c ->
+            val obj = JSONObject()
+            obj.put("id", c.id)
+            obj.put("jenisServis", c.jenisServis)
+            obj.put("poin", c.poin)
+            obj.put("kataKunci", c.kataKunci)
+            obj.put("aktif", c.aktif)
+            obj.put("updatedBy", c.updatedBy)
+            obj.put("updatedAt", c.updatedAt)
+            catalogArray.put(obj)
+        }
+        root.put("point_catalog", catalogArray)
 
         // Transactions
         val transList = repository.allTransactions.first()
@@ -3831,6 +4349,7 @@ class AppViewModel @JvmOverloads constructor(
                         val rawAwarded = obj.optInt("awardedPoints", -1).let { if (it < 0) null else it }
                         val rawAwardedAt = obj.optLong("pointsAwardedAt", -1L).let { if (it <= 0L) null else it }
                         val techNameVal = obj.optString("technicianName").let { if (it.isEmpty()) null else it }
+                        val jenisServisVal = obj.optString("jenisServis").trim().takeIf { it.isNotEmpty() }
                         val resolvedAwarded = if (rawAwarded != null) {
                             if (isWarrantyClaim) 0 else rawAwarded
                         } else if (EmployeePayrollCalculator.isCompletedStatus(status)) {
@@ -3866,10 +4385,35 @@ class AppViewModel @JvmOverloads constructor(
                                 isWarrantyClaim = isWarrantyClaim,
                                 awardedPoints = resolvedAwarded,
                                 pointsAwardedAt = rawAwardedAt ?: if (resolvedAwarded != null) completedAtVal else null,
-                                pickedUpAt = pickedUpAtVal
+                                pickedUpAt = pickedUpAtVal,
+                                jenisServis = jenisServisVal
                             )
                         )
                         repairMap[oldId] = newId.toInt()
+                    }
+                }
+            }
+
+            if (root.has("point_catalog")) {
+                val arr = root.getJSONArray("point_catalog")
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val jenis = obj.optString("jenisServis").trim()
+                    if (jenis.isBlank()) continue
+                    val existing = repository.getPointCatalogByJenis(jenis)
+                    val remoteUpdatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                    if (existing == null || existing.updatedAt < remoteUpdatedAt) {
+                        repository.insertPointCatalog(
+                            PointCatalog(
+                                id = existing?.id ?: 0,
+                                jenisServis = jenis,
+                                poin = obj.optInt("poin", 0).coerceAtLeast(0),
+                                kataKunci = obj.optString("kataKunci", ""),
+                                aktif = obj.optBoolean("aktif", true),
+                                updatedBy = obj.optString("updatedBy", "Admin").ifBlank { "Admin" },
+                                updatedAt = remoteUpdatedAt
+                            )
+                        )
                     }
                 }
             }

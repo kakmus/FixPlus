@@ -299,6 +299,10 @@ class FirestoreSyncManager(
         sanitizeDocId("snaprev_${item.waktu}_${item.periode}_${item.teknisiId}")
     fun lokasiCekDocId(item: LokasiCek): String =
         sanitizeDocId("lokcek_${item.teknisiId}_${item.waktu}_${item.jenis.name}")
+    fun pointCatalogDocId(item: PointCatalog): String =
+        sanitizeDocId("pcat_" + item.jenisServis.trim().lowercase(Locale.ROOT).replace("\\s+".toRegex(), "_"))
+    fun pointSuggestionDocId(item: PointSuggestion, repair: RepairRecord? = null): String =
+        sanitizeDocId("psug_" + (repair?.let { repairDocId(it) } ?: "r_${item.repairId}"))
 
     fun serviceProductDocId(s: ServiceProduct): String =
         sanitizeDocId("sp_" + s.name.lowercase().trim().replace("\\s+".toRegex(), "_"))
@@ -539,6 +543,15 @@ class FirestoreSyncManager(
                 "lokasi_cek" -> appDao.getAllLokasiCekList()
                     .filter { lokasiCekDocId(it) == docId }
                     .forEach { appDao.deleteLokasiCek(it) }
+                "point_catalog" -> appDao.getAllPointCatalogsList()
+                    .filter { pointCatalogDocId(it) == docId }
+                    .forEach { appDao.deletePointCatalog(it) }
+                "point_suggestions" -> {
+                    val repairsById = appDao.getAllRepairsList().associateBy { it.id }
+                    appDao.getAllPointSuggestionsList()
+                        .filter { pointSuggestionDocId(it, repairsById[it.repairId]) == docId }
+                        .forEach { appDao.deletePointSuggestion(it) }
+                }
                 "users" -> appDao.getAllUsers().first()
                     .filter { !isOwnerEmail(it.username) && userDocId(it).equals(docId, ignoreCase = true) }
                     .forEach { appDao.deleteUser(it) }
@@ -676,6 +689,8 @@ class FirestoreSyncManager(
             registerCollectionListener(db, "snapshot_periode", ::applyRemoteSnapshotPeriode)
             registerCollectionListener(db, "snapshot_periode_revisions", ::applyRemoteSnapshotPeriodeRevision)
             registerCollectionListener(db, "lokasi_cek", ::applyRemoteLokasiCek)
+            registerCollectionListener(db, "point_catalog", ::applyRemotePointCatalog)
+            registerCollectionListener(db, "point_suggestions", ::applyRemotePointSuggestion)
             registerCollectionListener(db, "users", ::applyRemoteUser)
             registerHeartbeat(db)
         }
@@ -787,7 +802,8 @@ class FirestoreSyncManager(
                 isWarrantyClaim = data["isWarrantyClaim"] as? Boolean ?: false,
                 awardedPoints = (data["awardedPoints"] as? Number)?.toInt(),
                 pointsAwardedAt = (data["pointsAwardedAt"] as? Number)?.toLong(),
-                pickedUpAt = existing?.pickedUpAt ?: (data["pickedUpAt"] as? Number)?.toLong()
+                pickedUpAt = existing?.pickedUpAt ?: (data["pickedUpAt"] as? Number)?.toLong(),
+                jenisServis = (data["jenisServis"] as? String)?.trim()?.takeIf { it.isNotBlank() }
             )
         )
     }
@@ -1528,6 +1544,65 @@ class FirestoreSyncManager(
         )
     }
 
+    private suspend fun applyRemotePointCatalog(doc: DocumentSnapshot) {
+        if (isTombstoned("point_catalog", doc.id)) return
+        val data = doc.data ?: return
+        val jenisServis = (data["jenisServis"] as? String)?.trim().orEmpty()
+        if (jenisServis.isBlank()) return
+        val remoteUpdatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+        val existing = appDao.getPointCatalogByJenis(jenisServis)
+        if (existing != null && existing.updatedAt >= remoteUpdatedAt) return
+
+        appDao.insertPointCatalog(
+            PointCatalog(
+                id = existing?.id ?: 0,
+                jenisServis = jenisServis,
+                poin = ((data["poin"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
+                kataKunci = (data["kataKunci"] as? String)?.trim().orEmpty(),
+                aktif = data["aktif"] as? Boolean ?: true,
+                updatedBy = (data["updatedBy"] as? String)?.trim().orEmpty().ifBlank { "Admin" },
+                updatedAt = if (remoteUpdatedAt > 0L) remoteUpdatedAt else System.currentTimeMillis()
+            )
+        )
+    }
+
+    private suspend fun applyRemotePointSuggestion(doc: DocumentSnapshot) {
+        if (isTombstoned("point_suggestions", doc.id)) return
+        val data = doc.data ?: return
+        val repairServiceId = (data["repairServiceId"] as? String)?.trim().orEmpty()
+        val remoteRepairId = (data["repairId"] as? Number)?.toInt() ?: 0
+        val localRepairId = if (repairServiceId.isNotBlank()) {
+            appDao.getAllRepairsList().firstOrNull { repairDocId(it) == repairServiceId }?.id ?: remoteRepairId
+        } else {
+            remoteRepairId
+        }
+        if (localRepairId <= 0) return
+
+        val remoteUpdatedAt = (data["updatedAt"] as? Number)?.toLong()
+            ?: (data["diputuskanAt"] as? Number)?.toLong()
+            ?: (data["createdAt"] as? Number)?.toLong()
+            ?: 0L
+        val existing = appDao.getPointSuggestionByRepairId(localRepairId)
+        if (existing != null && existing.updatedAt >= remoteUpdatedAt) return
+
+        val model = PointSuggestion(
+            id = existing?.id ?: 0,
+            repairId = localRepairId,
+            kandidatJson = data["kandidatJson"] as? String ?: "[]",
+            kepercayaan = (data["kepercayaan"] as? String)?.trim().orEmpty().ifBlank { "TIDAK_ADA" },
+            status = (data["status"] as? String)?.trim().orEmpty().ifBlank { "MENUNGGU" },
+            diputuskanOleh = (data["diputuskanOleh"] as? String)?.trim()?.takeIf { it.isNotBlank() },
+            diputuskanAt = (data["diputuskanAt"] as? Number)?.toLong(),
+            createdAt = (data["createdAt"] as? Number)?.toLong() ?: existing?.createdAt ?: System.currentTimeMillis(),
+            updatedAt = if (remoteUpdatedAt > 0L) remoteUpdatedAt else System.currentTimeMillis()
+        )
+        if (existing != null) {
+            appDao.updatePointSuggestion(model)
+        } else {
+            appDao.insertPointSuggestion(model)
+        }
+    }
+
     private fun parseRemoteUser(doc: DocumentSnapshot, existing: User?): User? {
         val data = doc.data ?: return null
         val email = (data["username"] as? String)?.trim()?.lowercase(Locale.ROOT) ?: return null
@@ -1793,6 +1868,13 @@ class FirestoreSyncManager(
                 for (lok in appDao.getAllLokasiCekList()) {
                     if (pushDocInternal(db, "lokasi_cek", lokasiCekDocId(lok), lokasiCekToMap(lok, techsById[lok.teknisiId]), isUserMutation = false)) syncedCount++
                 }
+                for (cat in appDao.getAllPointCatalogsList()) {
+                    if (pushDocInternal(db, "point_catalog", pointCatalogDocId(cat), pointCatalogToMap(cat), isUserMutation = false)) syncedCount++
+                }
+                for (sug in appDao.getAllPointSuggestionsList()) {
+                    val repair = repairsById[sug.repairId]
+                    if (pushDocInternal(db, "point_suggestions", pointSuggestionDocId(sug, repair), pointSuggestionToMap(sug, repair), isUserMutation = false)) syncedCount++
+                }
                 for (user in appDao.getAllUsers().first().filter { it.username.contains("@") }) {
                     if (pushDocInternal(db, "users", userDocId(user), userToMap(user), isUserMutation = false)) syncedCount++
                 }
@@ -1822,6 +1904,8 @@ class FirestoreSyncManager(
                     pullCollection(db, "snapshot_periode", ::applyRemoteSnapshotPeriode)
                     pullCollection(db, "snapshot_periode_revisions", ::applyRemoteSnapshotPeriodeRevision)
                     pullCollection(db, "lokasi_cek", ::applyRemoteLokasiCek)
+                    pullCollection(db, "point_catalog", ::applyRemotePointCatalog)
+                    pullCollection(db, "point_suggestions", ::applyRemotePointSuggestion)
                     pullCollection(db, "users", ::applyRemoteUser)
                 }
 
@@ -1930,6 +2014,7 @@ class FirestoreSyncManager(
         "awardedPoints" to repair.awardedPoints,
         "pointsAwardedAt" to repair.pointsAwardedAt,
         "pickedUpAt" to repair.pickedUpAt,
+        "jenisServis" to repair.jenisServis,
         "sourceDeviceId" to deviceId,
         "syncUpdatedAt" to System.currentTimeMillis()
     )
@@ -2308,6 +2393,31 @@ class FirestoreSyncManager(
         "syncUpdatedAt" to System.currentTimeMillis()
     )
 
+    private fun pointCatalogToMap(item: PointCatalog) = mapOf(
+        "jenisServis" to item.jenisServis.trim(),
+        "poin" to item.poin.coerceAtLeast(0),
+        "kataKunci" to item.kataKunci.trim(),
+        "aktif" to item.aktif,
+        "updatedBy" to item.updatedBy,
+        "updatedAt" to item.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
+    private fun pointSuggestionToMap(item: PointSuggestion, repair: RepairRecord? = null) = mapOf(
+        "repairId" to item.repairId,
+        "repairServiceId" to repair?.let { repairDocId(it) },
+        "kandidatJson" to item.kandidatJson,
+        "kepercayaan" to item.kepercayaan,
+        "status" to item.status,
+        "diputuskanOleh" to item.diputuskanOleh,
+        "diputuskanAt" to item.diputuskanAt,
+        "createdAt" to item.createdAt,
+        "updatedAt" to item.updatedAt,
+        "sourceDeviceId" to deviceId,
+        "syncUpdatedAt" to System.currentTimeMillis()
+    )
+
     private fun userToMap(user: User): Map<String, Any?> {
         val email = user.username.trim().lowercase(Locale.ROOT)
         val owner = isOwnerEmail(email)
@@ -2365,6 +2475,10 @@ class FirestoreSyncManager(
         launchUserPush("snapshot_periode_revisions", snapshotPeriodeRevisionDocId(item), snapshotPeriodeRevisionToMap(item, tech))
     fun pushLokasiCek(item: LokasiCek, tech: Technician? = null) =
         launchUserPush("lokasi_cek", lokasiCekDocId(item), lokasiCekToMap(item, tech))
+    fun pushPointCatalog(item: PointCatalog) =
+        launchUserPush("point_catalog", pointCatalogDocId(item), pointCatalogToMap(item))
+    fun pushPointSuggestion(item: PointSuggestion, repair: RepairRecord? = null) =
+        launchUserPush("point_suggestions", pointSuggestionDocId(item, repair), pointSuggestionToMap(item, repair))
 
     fun pushUser(user: User) {
         if (!user.username.contains("@")) return
@@ -2597,6 +2711,22 @@ class FirestoreSyncManager(
         ((doc.get("teknisiId") as? Number)?.toInt() == item.teknisiId) &&
             ((doc.get("waktu") as? Number)?.toLong() == item.waktu) &&
             (doc.getString("jenis") == item.jenis.name)
+    }
+
+    fun deletePointCatalogFromCloud(item: PointCatalog) = deleteMatchingFromCloud(
+        collectionName = "point_catalog",
+        primaryDocId = pointCatalogDocId(item)
+    ) { doc ->
+        doc.getString("jenisServis")?.trim().equals(item.jenisServis.trim(), ignoreCase = true)
+    }
+
+    fun deletePointSuggestionFromCloud(item: PointSuggestion, repair: RepairRecord? = null) = deleteMatchingFromCloud(
+        collectionName = "point_suggestions",
+        primaryDocId = pointSuggestionDocId(item, repair)
+    ) { doc ->
+        val sid = repair?.let { repairDocId(it) }
+        (sid != null && doc.getString("repairServiceId") == sid) ||
+            ((doc.get("repairId") as? Number)?.toInt() == item.repairId)
     }
 
     /**

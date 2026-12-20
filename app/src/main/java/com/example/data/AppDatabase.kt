@@ -35,9 +35,11 @@ import com.example.BuildConfig
         BonPotongan::class,
         SnapshotPeriode::class,
         SnapshotPeriodeRevision::class,
-        LokasiCek::class
+        LokasiCek::class,
+        PointCatalog::class,
+        PointSuggestion::class
     ],
-    version = 25,
+    version = 27,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -499,6 +501,44 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `repair_records` ADD COLUMN `jenisServis` TEXT DEFAULT NULL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `point_catalog` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`jenisServis` TEXT NOT NULL, " +
+                        "`poin` INTEGER NOT NULL, " +
+                        "`kataKunci` TEXT NOT NULL, " +
+                        "`aktif` INTEGER NOT NULL, " +
+                        "`updatedBy` TEXT NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_point_catalog_jenisServis` ON `point_catalog` (`jenisServis`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_point_catalog_aktif` ON `point_catalog` (`aktif`)")
+            }
+        }
+
+        val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `point_suggestions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`repairId` INTEGER NOT NULL, " +
+                        "`kandidatJson` TEXT NOT NULL, " +
+                        "`kepercayaan` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`diputuskanOleh` TEXT, " +
+                        "`diputuskanAt` INTEGER, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_point_suggestions_repairId` ON `point_suggestions` (`repairId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_point_suggestions_status` ON `point_suggestions` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_point_suggestions_kepercayaan` ON `point_suggestions` (`kepercayaan`)")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val builder = Room.databaseBuilder(
@@ -520,7 +560,9 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_21_22,
                     MIGRATION_22_23,
                     MIGRATION_23_24,
-                    MIGRATION_24_25
+                    MIGRATION_24_25,
+                    MIGRATION_25_26,
+                    MIGRATION_26_27
                 )
                  .fallbackToDestructiveMigration()
 

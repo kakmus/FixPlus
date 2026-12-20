@@ -912,10 +912,13 @@ fun EmployeeTeamAndConfigTab(
     viewModel: AppViewModel,
     technicians: List<Technician>,
     users: List<User>,
-    payrollConfig: PayrollConfig
+    payrollConfig: PayrollConfig,
+    onOpenPointCatalog: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val pointCatalogs by viewModel.pointCatalogs.collectAsState()
+    val activeCatalogCount = remember(pointCatalogs) { pointCatalogs.count { it.aktif } }
 
     var startHourStr by rememberSaveable { mutableStateOf(payrollConfig.workStartHour.toString()) }
     var startMinStr by rememberSaveable { mutableStateOf(payrollConfig.workStartMinute.toString()) }
@@ -1058,6 +1061,58 @@ fun EmployeeTeamAndConfigTab(
         contentPadding = PaddingValues(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Card(
+                shape = RadiusLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .clickable(onClick = onOpenPointCatalog)
+                    .testTag("card_open_point_catalog")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Build,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Katalog Poin",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "$activeCatalogCount jenis servis aktif • Atur poin standar",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Kelola ›",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
         item {
             Card(
                 shape = RadiusLarge,

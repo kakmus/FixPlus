@@ -493,6 +493,56 @@ interface AppDao {
     @Delete
     suspend fun deleteLokasiCek(item: LokasiCek)
 
+    // === POINT CATALOG (KATALOG POIN SERVIS) ===
+    @Query("SELECT * FROM point_catalog ORDER BY aktif DESC, jenisServis COLLATE NOCASE ASC")
+    fun getAllPointCatalogs(): Flow<List<PointCatalog>>
+
+    @Query("SELECT * FROM point_catalog ORDER BY aktif DESC, jenisServis COLLATE NOCASE ASC")
+    suspend fun getAllPointCatalogsList(): List<PointCatalog>
+
+    @Query("SELECT * FROM point_catalog WHERE aktif = 1 ORDER BY jenisServis COLLATE NOCASE ASC")
+    fun getActivePointCatalogs(): Flow<List<PointCatalog>>
+
+    @Query("SELECT * FROM point_catalog WHERE LOWER(TRIM(jenisServis)) = LOWER(TRIM(:jenis)) LIMIT 1")
+    suspend fun getPointCatalogByJenis(jenis: String): PointCatalog?
+
+    @Query("SELECT * FROM point_catalog WHERE id = :id LIMIT 1")
+    suspend fun getPointCatalogById(id: Int): PointCatalog?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPointCatalog(item: PointCatalog): Long
+
+    @Update
+    suspend fun updatePointCatalog(item: PointCatalog)
+
+    @Delete
+    suspend fun deletePointCatalog(item: PointCatalog)
+
+    // === POINT SUGGESTIONS (DETEKSI OTOMATIS & ANTREAN PERSETUJUAN) ===
+    @Query("SELECT * FROM point_suggestions ORDER BY CASE WHEN status = 'MENUNGGU' THEN 0 ELSE 1 END, createdAt DESC")
+    fun getAllPointSuggestions(): Flow<List<PointSuggestion>>
+
+    @Query("SELECT * FROM point_suggestions ORDER BY createdAt DESC")
+    suspend fun getAllPointSuggestionsList(): List<PointSuggestion>
+
+    @Query("SELECT * FROM point_suggestions WHERE status = 'MENUNGGU' ORDER BY createdAt DESC")
+    fun getPendingPointSuggestions(): Flow<List<PointSuggestion>>
+
+    @Query("SELECT * FROM point_suggestions WHERE repairId = :repairId LIMIT 1")
+    suspend fun getPointSuggestionByRepairId(repairId: Int): PointSuggestion?
+
+    @Query("SELECT * FROM point_suggestions WHERE id = :id LIMIT 1")
+    suspend fun getPointSuggestionById(id: Int): PointSuggestion?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPointSuggestion(item: PointSuggestion): Long
+
+    @Update
+    suspend fun updatePointSuggestion(item: PointSuggestion)
+
+    @Delete
+    suspend fun deletePointSuggestion(item: PointSuggestion)
+
 
     @androidx.room.Transaction
     suspend fun executeCheckoutTransaction(
@@ -533,6 +583,7 @@ interface AppDao {
             if (repair != null) {
                 val now = System.currentTimeMillis()
                 val config = getPayrollConfigOnce() ?: PayrollConfig()
+                val catalogList = getAllPointCatalogsList()
                 val pointResult = com.example.domain.EmployeePayrollCalculator.applyServicePointTransition(
                     previous = repair,
                     nextStatus = RepairStatus.DIAMBIL,
@@ -542,7 +593,9 @@ interface AppDao {
                     pointsReward = repair.pointsReward,
                     isWarrantyClaim = repair.isWarrantyClaim,
                     config = config,
-                    nowMillis = now
+                    nowMillis = now,
+                    jenisServis = repair.jenisServis,
+                    pointCatalog = catalogList
                 )
                 val updatedRepair = repair.copy(
                     status = RepairStatus.DIAMBIL,

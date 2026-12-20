@@ -1189,6 +1189,7 @@ private fun RecapPointsTab(
                 val label = when {
                     item.sourceType == "PENYESUAIAN" -> "Penyesuaian"
                     item.isWarrantyClaim -> "Garansi"
+                    !item.jenisServis.isNullOrBlank() -> item.jenisServis
                     else -> item.reason.ifBlank { "Reguler" }
                 }
                 val (bg, fg) = when {

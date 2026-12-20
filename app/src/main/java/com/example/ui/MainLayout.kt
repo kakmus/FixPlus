@@ -214,6 +214,7 @@ fun MainLayout(
     var pendingReportSubTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var pendingRecapSubTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var openEmployeeApprovalsRequested by rememberSaveable { mutableStateOf(false) }
+    var openPointSuggestionsRequested by rememberSaveable { mutableStateOf(false) }
     var pendingAiPrompt by remember { mutableStateOf<String?>(null) }
     var showExitDialog by remember { mutableStateOf(false) }
 
@@ -778,7 +779,11 @@ fun MainLayout(
                     ShopTab.SERVIS -> RepairSection(
                         viewModel = viewModel,
                         isTablet = isTablet,
-                        onCheckoutRepair = { selectedRepairForCheckout = it }
+                        onCheckoutRepair = { selectedRepairForCheckout = it },
+                        onOpenPointSuggestions = {
+                            openPointSuggestionsRequested = true
+                            selectedTab = ShopTab.KARYAWAN
+                        }
                     )
                     ShopTab.KASIR -> CashierSection(
                         viewModel = viewModel,
@@ -797,7 +802,9 @@ fun MainLayout(
                             selectedTab = ShopTab.LAPORAN
                         },
                         openApprovalsTrigger = openEmployeeApprovalsRequested,
-                        onConsumeOpenApprovals = { openEmployeeApprovalsRequested = false }
+                        onConsumeOpenApprovals = { openEmployeeApprovalsRequested = false },
+                        openPointSuggestionsTrigger = openPointSuggestionsRequested,
+                        onConsumeOpenPointSuggestions = { openPointSuggestionsRequested = false }
                     )
                     ShopTab.BELANJA -> ShoppingSection(isTablet = isTablet)
                     ShopTab.PELANGGAN -> CustomerSection(isTablet = isTablet)

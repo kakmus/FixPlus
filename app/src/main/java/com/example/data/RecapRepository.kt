@@ -74,7 +74,8 @@ data class RecapPointItem(
     val weekCode: String,
     val points: Int,
     val isWarrantyClaim: Boolean,
-    val reason: String
+    val reason: String,
+    val jenisServis: String? = null
 )
 
 data class RecapWorkItem(
@@ -406,7 +407,8 @@ object RecapAggregator {
                     weekCode = weekCode,
                     points = pts,
                     isWarrantyClaim = repair.isWarrantyClaim,
-                    reason = if (repair.isWarrantyClaim) "Klaim garansi (0 poin)" else repair.difficulty
+                    reason = if (repair.isWarrantyClaim) "Klaim garansi (0 poin)" else repair.difficulty,
+                    jenisServis = repair.jenisServis
                 )
             )
         }
@@ -429,7 +431,8 @@ object RecapAggregator {
                     weekCode = weekCode,
                     points = adj.deltaPoints,
                     isWarrantyClaim = linkedRepair?.isWarrantyClaim == true,
-                    reason = adj.reason
+                    reason = adj.reason,
+                    jenisServis = linkedRepair?.jenisServis
                 )
             )
         }

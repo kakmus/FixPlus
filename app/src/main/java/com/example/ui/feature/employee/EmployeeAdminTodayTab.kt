@@ -78,8 +78,10 @@ internal fun EmployeeAdminTodayTab(
     attendances: List<EmployeeAttendance>,
     payrollConfig: PayrollConfig,
     pendingRequestsCount: Int,
+    pendingPointSuggestionsCount: Int = 0,
     needsVerificationCount: Int,
     onOpenApprovals: () -> Unit,
+    onOpenPointSuggestions: () -> Unit = {},
     onOpenAttendanceVerification: () -> Unit
 ) {
     val context = LocalContext.current
@@ -179,6 +181,64 @@ internal fun EmployeeAdminTodayTab(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
                             tint = MaterialTheme.extendedColors.onWarningContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1b. Kartu "Menunggu persetujuan poin (N)" bila ada saran poin MENUNGGU
+        if (pendingPointSuggestionsCount > 0) {
+            item(key = "card_pending_point_suggestions") {
+                Card(
+                    shape = RadiusLarge,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.extendedColors.infoContainer
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.extendedColors.onInfoContainer.copy(alpha = 0.2f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(onClick = onOpenPointSuggestions)
+                        .testTag("card_admin_pending_point_suggestions")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PendingActions,
+                            contentDescription = "Menunggu persetujuan poin",
+                            tint = MaterialTheme.extendedColors.onInfoContainer,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Menunggu persetujuan poin ($pendingPointSuggestionsCount)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.extendedColors.onInfoContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Ketuk untuk meninjau & menyetujui saran poin servis",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.extendedColors.onInfoContainer.copy(alpha = 0.85f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.extendedColors.onInfoContainer
                         )
                     }
                 }

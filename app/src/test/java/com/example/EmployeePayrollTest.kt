@@ -232,6 +232,119 @@ class EmployeePayrollTest {
         )
         assertEquals(0, defaultDoneTransition.awardedPoints)
 
+        // 0b) Prioritas Katalog Poin: garansi = 0 > pointsReward manual > katalog aktif > 0
+        val catalog = listOf(
+            com.example.data.PointCatalog(id = 1, jenisServis = "Ganti LCD", poin = 30, aktif = true),
+            com.example.data.PointCatalog(id = 2, jenisServis = "Ganti Baterai", poin = 15, aktif = false)
+        )
+        val fromActiveCatalog = EmployeePayrollCalculator.applyServicePointTransition(
+            previous = repairWithoutManualPoints.copy(jenisServis = "ganti lcd"),
+            nextStatus = RepairStatus.SELESAI,
+            technicianId = 5,
+            technicianName = "Andi",
+            difficulty = "Rendah",
+            pointsReward = null,
+            isWarrantyClaim = false,
+            config = config,
+            nowMillis = t0,
+            jenisServis = "ganti lcd",
+            pointCatalog = catalog
+        )
+        assertEquals(30, fromActiveCatalog.awardedPoints)
+
+        val fromInactiveCatalog = EmployeePayrollCalculator.applyServicePointTransition(
+            previous = repairWithoutManualPoints.copy(jenisServis = "Ganti Baterai"),
+            nextStatus = RepairStatus.SELESAI,
+            technicianId = 5,
+            technicianName = "Andi",
+            difficulty = "Rendah",
+            pointsReward = null,
+            isWarrantyClaim = false,
+            config = config,
+            nowMillis = t0,
+            jenisServis = "Ganti Baterai",
+            pointCatalog = catalog
+        )
+        assertEquals(0, fromInactiveCatalog.awardedPoints)
+
+        val manualOverridesCatalog = EmployeePayrollCalculator.applyServicePointTransition(
+            previous = repairWithoutManualPoints.copy(jenisServis = "Ganti LCD", pointsReward = 45),
+            nextStatus = RepairStatus.SELESAI,
+            technicianId = 5,
+            technicianName = "Andi",
+            difficulty = "Rendah",
+            pointsReward = 45,
+            isWarrantyClaim = false,
+            config = config,
+            nowMillis = t0,
+            jenisServis = "Ganti LCD",
+            pointCatalog = catalog
+        )
+        assertEquals(45, manualOverridesCatalog.awardedPoints)
+
+        val warrantyOverridesCatalog = EmployeePayrollCalculator.applyServicePointTransition(
+            previous = repairWithoutManualPoints.copy(jenisServis = "Ganti LCD", pointsReward = 45, isWarrantyClaim = true),
+            nextStatus = RepairStatus.SELESAI,
+            technicianId = 5,
+            technicianName = "Andi",
+            difficulty = "Tinggi",
+            pointsReward = 45,
+            isWarrantyClaim = true,
+            config = config,
+            nowMillis = t0,
+            jenisServis = "Ganti LCD",
+            pointCatalog = catalog
+        )
+        assertEquals(0, warrantyOverridesCatalog.awardedPoints)
+
+        // Perubahan poin katalog tidak mengubah awardedPoints yang sudah tercatat
+        val updatedCatalog = listOf(
+            com.example.data.PointCatalog(id = 1, jenisServis = "Ganti LCD", poin = 99, aktif = true)
+        )
+        val completedFromCatalog = repairWithoutManualPoints.copy(
+            status = RepairStatus.SELESAI,
+            jenisServis = "Ganti LCD",
+            awardedPoints = 30,
+            completedAt = t0,
+            pointsAwardedAt = t0
+        )
+        val lockedAfterCatalogChange = EmployeePayrollCalculator.applyServicePointTransition(
+            previous = completedFromCatalog,
+            nextStatus = RepairStatus.DIAMBIL,
+            technicianId = 5,
+            technicianName = "Andi",
+            difficulty = "Rendah",
+            pointsReward = null,
+            isWarrantyClaim = false,
+            config = config,
+            nowMillis = t0 + 5000L,
+            jenisServis = "Ganti LCD",
+            pointCatalog = updatedCatalog
+        )
+        assertEquals(30, lockedAfterCatalogChange.awardedPoints)
+
+        // Matching batch penerapan katalog: hanya SELESAI/DIAMBIL, non-garansi, punya teknisi, efektif = 0, jenis cocok
+        val batchRepairs = listOf(
+            completedFromCatalog.copy(id = 1, awardedPoints = 0, jenisServis = "Ganti LCD"),
+            completedFromCatalog.copy(id = 2, status = RepairStatus.DIAMBIL, awardedPoints = 0, jenisServis = "ganti lcd "),
+            completedFromCatalog.copy(id = 3, awardedPoints = 0, isWarrantyClaim = true, jenisServis = "Ganti LCD"),
+            completedFromCatalog.copy(id = 4, awardedPoints = 0, technicianId = null, technicianName = null, jenisServis = "Ganti LCD"),
+            completedFromCatalog.copy(id = 5, status = RepairStatus.DIKERJAKAN, awardedPoints = null, jenisServis = "Ganti LCD"),
+            completedFromCatalog.copy(id = 6, awardedPoints = 20, jenisServis = "Ganti LCD"),
+            completedFromCatalog.copy(id = 7, awardedPoints = 0, jenisServis = "Ganti Baterai"),
+            completedFromCatalog.copy(id = 8, awardedPoints = 0, jenisServis = "Ganti LCD")
+        )
+        val batchAdjustments = listOf(
+            com.example.data.PointAdjustment(id = 1, repairId = 8, technicianId = 5, deltaPoints = 10, reason = "Manual", createdBy = "Admin")
+        )
+        val matchedIds = EmployeePayrollCalculator.findMatchingUnassignedCompletedRepairs(
+            jenisServis = "Ganti LCD",
+            repairs = batchRepairs,
+            adjustments = batchAdjustments,
+            config = config
+        ).map { it.id }
+        assertEquals(listOf(1, 2), matchedIds)
+
         // 1) Admin menetapkan pointsReward = 50 -> naik ke SELESAI dapat 50 poin
         val adminSetRepair = repairWithoutManualPoints.copy(pointsReward = 50)
         assertEquals(50, adminSetRepair.difficultyPoints)
@@ -498,7 +611,9 @@ class EmployeePayrollTest {
                 AppDatabase.MIGRATION_21_22,
                 AppDatabase.MIGRATION_22_23,
                 AppDatabase.MIGRATION_23_24,
-                AppDatabase.MIGRATION_24_25
+                AppDatabase.MIGRATION_24_25,
+                AppDatabase.MIGRATION_25_26,
+                AppDatabase.MIGRATION_26_27
             )
             .allowMainThreadQueries()
             .build()
@@ -514,6 +629,7 @@ class EmployeePayrollTest {
             assertEquals(50, r101?.awardedPoints)
             assertEquals(2500L, r101?.pointsAwardedAt)
             assertEquals(42, r101?.technicianId)
+            assertNull("Servis lama harus tetap memiliki jenisServis null", r101?.jenisServis)
 
             val r102 = dao.getRepairById(102)
             assertEquals(65, r102?.awardedPoints) // pointsReward menimpa tabel
@@ -529,6 +645,49 @@ class EmployeePayrollTest {
             assertNotNull("PayrollConfig default harus tersedia setelah migrasi", cfg)
             assertEquals(2000.0, cfg?.pointValue ?: 0.0, 0.01)
             assertEquals(50, cfg?.targetPoints)
+
+            val insertedCatId = dao.insertPointCatalog(
+                com.example.data.PointCatalog(
+                    jenisServis = "Ganti LCD",
+                    poin = 30,
+                    kataKunci = "lcd, layar",
+                    aktif = true,
+                    updatedBy = "Admin"
+                )
+            )
+            assertTrue(insertedCatId > 0L)
+            val loadedCat = dao.getPointCatalogByJenis("ganti lcd")
+            assertNotNull(loadedCat)
+            assertEquals(30, loadedCat?.poin)
+            assertEquals(true, loadedCat?.aktif)
+
+            val firstSugId = dao.insertPointSuggestion(
+                com.example.data.PointSuggestion(
+                    repairId = 101,
+                    kandidatJson = """[{"catalogId":1,"jenis":"Ganti LCD","poin":30,"skor":2,"alasan":"lcd (part)"}]""",
+                    kepercayaan = com.example.domain.ServiceTypeDetector.CONFIDENCE_HIGH,
+                    status = com.example.domain.ServiceTypeDetector.STATUS_PENDING,
+                    createdAt = 1_000L,
+                    updatedAt = 1_000L
+                )
+            )
+            assertTrue(firstSugId > 0L)
+            val duplicateSugId = dao.insertPointSuggestion(
+                com.example.data.PointSuggestion(
+                    repairId = 101,
+                    kandidatJson = "[]",
+                    kepercayaan = com.example.domain.ServiceTypeDetector.CONFIDENCE_NONE,
+                    status = com.example.domain.ServiceTypeDetector.STATUS_PENDING,
+                    createdAt = 2_000L,
+                    updatedAt = 2_000L
+                )
+            )
+            assertEquals("repairId unik harus menolak duplikat PointSuggestion", -1L, duplicateSugId)
+            val loadedSug = dao.getPointSuggestionByRepairId(101)
+            assertNotNull(loadedSug)
+            assertEquals(com.example.domain.ServiceTypeDetector.CONFIDENCE_HIGH, loadedSug?.kepercayaan)
+            assertEquals(com.example.domain.ServiceTypeDetector.STATUS_PENDING, loadedSug?.status)
+            assertEquals(1, dao.getPendingPointSuggestions().first().size)
         } finally {
             migratedDb.close()
             if (dbFile.exists()) dbFile.delete()

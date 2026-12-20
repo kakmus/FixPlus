@@ -73,7 +73,9 @@ import com.example.ui.theme.extendedColors
 private enum class AdminEmployeeDestination {
     MAIN,
     APPROVALS,
-    TEAM_SETTINGS
+    TEAM_SETTINGS,
+    POINT_CATALOG,
+    POINT_SUGGESTIONS
 }
 
 /**
@@ -86,7 +88,9 @@ fun EmployeeScreen(
     isTablet: Boolean,
     onOpenAttendanceVerification: () -> Unit = {},
     openApprovalsTrigger: Boolean = false,
-    onConsumeOpenApprovals: () -> Unit = {}
+    onConsumeOpenApprovals: () -> Unit = {},
+    openPointSuggestionsTrigger: Boolean = false,
+    onConsumeOpenPointSuggestions: () -> Unit = {}
 ) {
     val currentUser by viewModel.currentUser.collectAsState()
     val technicians by viewModel.technicians.collectAsState()
@@ -98,6 +102,7 @@ fun EmployeeScreen(
     val weeklyPayrolls by viewModel.weeklyPayrolls.collectAsState()
     val payrollConfig by viewModel.payrollConfig.collectAsState()
     val pointAdjustments by viewModel.pointAdjustments.collectAsState()
+    val pointSuggestions by viewModel.pointSuggestions.collectAsState()
 
     val user = currentUser ?: return
     val isAdmin = user.role.equals("Admin", ignoreCase = true) || user.permissionUsers
@@ -172,9 +177,18 @@ fun EmployeeScreen(
             onConsumeOpenApprovals()
         }
     }
+    LaunchedEffect(openPointSuggestionsTrigger) {
+        if (openPointSuggestionsTrigger) {
+            adminDestinationName = AdminEmployeeDestination.POINT_SUGGESTIONS.name
+            onConsumeOpenPointSuggestions()
+        }
+    }
 
     val pendingRequestsCount = remember(requests) {
         requests.count { it.status == EmployeePayrollCalculator.REQUEST_STATUS_PENDING }
+    }
+    val pendingPointSuggestionsCount = remember(pointSuggestions) {
+        pointSuggestions.count { it.status == com.example.domain.ServiceTypeDetector.STATUS_PENDING }
     }
     val needsVerificationCount = remember(attendances) {
         attendances.count {
@@ -225,8 +239,27 @@ fun EmployeeScreen(
                             viewModel = viewModel,
                             technicians = technicians,
                             users = users,
-                            payrollConfig = payrollConfig
+                            payrollConfig = payrollConfig,
+                            onOpenPointCatalog = { adminDestinationName = AdminEmployeeDestination.POINT_CATALOG.name }
                         )
+                    }
+                }
+
+                AdminEmployeeDestination.POINT_CATALOG -> {
+                    TechnicianSubScreenScaffold(
+                        title = "Katalog Poin",
+                        onBack = { adminDestinationName = AdminEmployeeDestination.TEAM_SETTINGS.name }
+                    ) {
+                        PointCatalogScreen(viewModel = viewModel)
+                    }
+                }
+
+                AdminEmployeeDestination.POINT_SUGGESTIONS -> {
+                    TechnicianSubScreenScaffold(
+                        title = "Persetujuan Poin",
+                        onBack = { adminDestinationName = AdminEmployeeDestination.MAIN.name }
+                    ) {
+                        PointSuggestionsScreen(viewModel = viewModel)
                     }
                 }
 
@@ -332,8 +365,10 @@ fun EmployeeScreen(
                                 attendances = attendances,
                                 payrollConfig = payrollConfig,
                                 pendingRequestsCount = pendingRequestsCount,
+                                pendingPointSuggestionsCount = pendingPointSuggestionsCount,
                                 needsVerificationCount = needsVerificationCount,
                                 onOpenApprovals = { adminDestinationName = AdminEmployeeDestination.APPROVALS.name },
+                                onOpenPointSuggestions = { adminDestinationName = AdminEmployeeDestination.POINT_SUGGESTIONS.name },
                                 onOpenAttendanceVerification = onOpenAttendanceVerification
                             )
                             else -> EmployeePayrollTab(
@@ -531,7 +566,7 @@ internal fun EmployeeJobsTab(
                                 )
                                 Text(
                                     text = if (isWaitingAdminPoints) {
-                                        "${repair.customerName} • Menunggu poin dari Admin"
+                                        "${repair.customerName} • 0 · Menunggu poin dari Admin"
                                     } else {
                                         "${repair.customerName} • Tingkat: ${repair.difficulty}"
                                     },
@@ -552,7 +587,7 @@ internal fun EmployeeJobsTab(
                                 Text(
                                     text = when {
                                         repair.isWarrantyClaim && !hasAdj -> "Garansi (0 pt)"
-                                        isWaitingAdminPoints -> "0"
+                                        isWaitingAdminPoints -> "0 · Menunggu"
                                         isCompleted && hasAdj -> "+$pts pt (Disesuaikan)"
                                         isCompleted -> "+$pts pt"
                                         else -> "Est. +$pts pt"

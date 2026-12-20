@@ -99,7 +99,8 @@ data class RepairRecord(
     val isWarrantyClaim: Boolean = false,
     val awardedPoints: Int? = null,
     val pointsAwardedAt: Long? = null,
-    val pickedUpAt: Long? = null
+    val pickedUpAt: Long? = null,
+    val jenisServis: String? = null
 ) {
     val serviceId: String
         get() = "SRV-${createdAt / 1000}"
@@ -635,3 +636,42 @@ data class LokasiCek(
     val mockLocation: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@Entity(
+    tableName = "point_catalog",
+    indices = [
+        Index(value = ["jenisServis"], unique = true),
+        Index(value = ["aktif"])
+    ]
+)
+data class PointCatalog(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val jenisServis: String,
+    val poin: Int = 0,
+    val kataKunci: String = "",
+    val aktif: Boolean = true,
+    val updatedBy: String = "Admin",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "point_suggestions",
+    indices = [
+        Index(value = ["repairId"], unique = true),
+        Index(value = ["status"]),
+        Index(value = ["kepercayaan"])
+    ]
+)
+data class PointSuggestion(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val repairId: Int,
+    val kandidatJson: String = "[]",
+    val kepercayaan: String = "TIDAK_ADA", // TINGGI, SEDANG, TIDAK_ADA
+    val status: String = "MENUNGGU",       // MENUNGGU, DISETUJUI, DITOLAK
+    val diputuskanOleh: String? = null,
+    val diputuskanAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+

@@ -111,7 +111,8 @@ import androidx.compose.ui.window.DialogProperties
 fun RepairSection(
     viewModel: AppViewModel,
     isTablet: Boolean,
-    onCheckoutRepair: (RepairRecord) -> Unit
+    onCheckoutRepair: (RepairRecord) -> Unit,
+    onOpenPointSuggestions: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val repairs by viewModel.repairs.collectAsState()
@@ -144,6 +145,12 @@ fun RepairSection(
     val spareParts by viewModel.spareParts.collectAsState()
     val payrollConfig by viewModel.payrollConfig.collectAsState()
     val pointAdjustments by viewModel.pointAdjustments.collectAsState()
+    val pointCatalogs by viewModel.pointCatalogs.collectAsState()
+    val pointSuggestions by viewModel.pointSuggestions.collectAsState()
+    val pendingPointSuggestionsCount = remember(pointSuggestions) {
+        pointSuggestions.count { it.status == com.example.domain.ServiceTypeDetector.STATUS_PENDING }
+    }
+    val activePointCatalogs = remember(pointCatalogs) { pointCatalogs.filter { it.aktif } }
 
     var showAddDialog by remember { mutableStateOf(false) }
     var searchRepairQuery by remember { mutableStateOf("") }
@@ -151,6 +158,7 @@ fun RepairSection(
     var isSearchExpanded by remember { mutableStateOf(false) }
     var selectedRepairDetail by remember { mutableStateOf<RepairRecord?>(null) }
     var deleteConfirmRepair by remember { mutableStateOf<RepairRecord?>(null) }
+    var addCatalogTargetRepair by remember { mutableStateOf<RepairRecord?>(null) }
     var showPointsRecapDialog by remember { mutableStateOf(false) }
 
     val statuses = remember { RepairStatus.values().toList() }
@@ -208,6 +216,8 @@ fun RepairSection(
     var showCustomerSelectDialog by remember { mutableStateOf(false) }
     var isQuickService by remember { mutableStateOf(false) }
     var inputDifficulty by remember { mutableStateOf("Sedang") }
+    var inputJenisServis by remember { mutableStateOf("") }
+    var inputJenisServisIsOther by remember { mutableStateOf(false) }
     var inputPointsReward by remember { mutableStateOf("") }
     var inputIsWarrantyClaim by remember { mutableStateOf(false) }
     var inputEstimatedCost by remember { mutableStateOf("") }
@@ -238,6 +248,8 @@ fun RepairSection(
             newCustomerPhone = ""
             isQuickService = false
             inputDifficulty = "Sedang"
+            inputJenisServis = ""
+            inputJenisServisIsOther = false
             inputPointsReward = ""
             inputIsWarrantyClaim = false
             showAddDialog = true
@@ -447,6 +459,55 @@ fun RepairSection(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
+
+            if (isUserAdmin && pendingPointSuggestionsCount > 0) {
+                Card(
+                    shape = RadiusMedium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.extendedColors.infoContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.extendedColors.onInfoContainer.copy(alpha = 0.2f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(onClick = onOpenPointSuggestions)
+                        .testTag("card_repair_pending_point_suggestions")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.extendedColors.onInfoContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Menunggu persetujuan poin ($pendingPointSuggestionsCount)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.extendedColors.onInfoContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "Tinjau ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.extendedColors.onInfoContainer
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             // Filter Periode & Toggle Tampilkan Servis Diambil
             val togglePickedUpChip: @Composable () -> Unit = {
@@ -669,6 +730,12 @@ fun RepairSection(
                                         inputServiceFee = repair.serviceFee.toInt().toString()
                                         inputNotes = repair.notes
                                         inputDifficulty = repair.difficulty.ifBlank { "Sedang" }
+                                        val existingJenis = repair.jenisServis?.trim().orEmpty()
+                                        val matchesActiveCatalog = existingJenis.isNotEmpty() && activePointCatalogs.any {
+                                            it.jenisServis.trim().equals(existingJenis, ignoreCase = true)
+                                        }
+                                        inputJenisServis = existingJenis
+                                        inputJenisServisIsOther = existingJenis.isNotEmpty() && !matchesActiveCatalog
                                         inputPointsReward = repair.pointsReward?.takeIf { it > 0 }?.toString() ?: ""
                                         inputIsWarrantyClaim = repair.isWarrantyClaim
                                         inputEstimatedCost = if (repair.estimatedCost != null && repair.estimatedCost!! > 0.0) repair.estimatedCost!!.toInt().toString() else ""
@@ -715,6 +782,9 @@ fun RepairSection(
                                     },
                                     onDetailClick = {
                                         selectedRepairDetail = it
+                                    },
+                                    onAddToCatalog = {
+                                        addCatalogTargetRepair = it
                                     }
                                 )
                             }
@@ -748,6 +818,8 @@ fun RepairSection(
                 newCustomerPhone = ""
                 isQuickService = false
                 inputDifficulty = "Sedang"
+                inputJenisServis = ""
+                inputJenisServisIsOther = false
                 inputPointsReward = ""
                 inputIsWarrantyClaim = false
                 showAddDialog = true
@@ -1199,6 +1271,92 @@ fun RepairSection(
                                         }
                                     }
 
+                                    // Dropdown Jenis Servis (semua peran dapat memilih; poin hanya terlihat oleh Admin)
+                                    var showJenisDropdown by remember { mutableStateOf(false) }
+                                    val selectedJenisLabel = when {
+                                        inputJenisServisIsOther -> "Lainnya"
+                                        inputJenisServis.isNotBlank() -> {
+                                            val matched = activePointCatalogs.firstOrNull {
+                                                it.jenisServis.trim().equals(inputJenisServis.trim(), ignoreCase = true)
+                                            }
+                                            if (matched != null && isUserAdmin) {
+                                                "${matched.jenisServis} (${matched.poin} pt)"
+                                            } else {
+                                                inputJenisServis
+                                            }
+                                        }
+                                        else -> "Lainnya / Belum ditentukan"
+                                    }
+                                    ExposedDropdownMenuBox(
+                                        expanded = showJenisDropdown,
+                                        onExpandedChange = { showJenisDropdown = !showJenisDropdown }
+                                    ) {
+                                        OutlinedTextField(
+                                            value = selectedJenisLabel,
+                                            onValueChange = {},
+                                            readOnly = true,
+                                            label = { Text("Jenis servis") },
+                                            trailingIcon = {
+                                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = showJenisDropdown)
+                                            },
+                                            singleLine = true,
+                                            shape = RadiusMedium,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .menuAnchor()
+                                                .testTag("dropdown_repair_jenis_servis")
+                                        )
+                                        ExposedDropdownMenu(
+                                            expanded = showJenisDropdown,
+                                            onDismissRequest = { showJenisDropdown = false }
+                                        ) {
+                                            activePointCatalogs.forEach { cat ->
+                                                val itemText = if (isUserAdmin) {
+                                                    "${cat.jenisServis} (${cat.poin} pt)"
+                                                } else {
+                                                    cat.jenisServis
+                                                }
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = itemText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        inputJenisServis = cat.jenisServis
+                                                        inputJenisServisIsOther = false
+                                                        showJenisDropdown = false
+                                                    }
+                                                )
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text("Lainnya") },
+                                                onClick = {
+                                                    if (!inputJenisServisIsOther) {
+                                                        inputJenisServis = ""
+                                                    }
+                                                    inputJenisServisIsOther = true
+                                                    showJenisDropdown = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                    if (inputJenisServisIsOther) {
+                                        OutlinedTextField(
+                                            value = inputJenisServis,
+                                            onValueChange = { inputJenisServis = it },
+                                            label = { Text("Nama jenis servis (opsional)") },
+                                            placeholder = { Text("Contoh: Ganti Konektor Charger") },
+                                            singleLine = true,
+                                            shape = RadiusMedium,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("input_repair_jenis_servis_custom")
+                                        )
+                                    }
+
                                     if (isUserAdmin) {
                                         OutlinedTextField(
                                             value = inputPointsReward,
@@ -1615,7 +1773,9 @@ fun RepairSection(
                                                 createdByUser = currentLoggedUser,
                                                 pointsReward = resolvedFormPointsReward,
                                                 isWarrantyClaim = inputIsWarrantyClaim,
-                                                clearPointsReward = isUserAdmin && (editRepairId != 0)
+                                                clearPointsReward = isUserAdmin && (editRepairId != 0),
+                                                jenisServis = inputJenisServis.trim().takeIf { it.isNotBlank() },
+                                                clearJenisServis = true
                                             )
                                             if (editRepairId == 0 && isQuickService) {
                                                 onCheckoutRepair(newRepair)
@@ -2238,6 +2398,12 @@ fun RepairSection(
                     inputServiceFee = repair.serviceFee.toInt().toString()
                     inputNotes = repair.notes
                     inputDifficulty = repair.difficulty.ifBlank { "Sedang" }
+                    val existingJenis = repair.jenisServis?.trim().orEmpty()
+                    val matchesActiveCatalog = existingJenis.isNotEmpty() && activePointCatalogs.any {
+                        it.jenisServis.trim().equals(existingJenis, ignoreCase = true)
+                    }
+                    inputJenisServis = existingJenis
+                    inputJenisServisIsOther = existingJenis.isNotEmpty() && !matchesActiveCatalog
                     inputPointsReward = repair.pointsReward?.takeIf { it > 0 }?.toString() ?: ""
                     inputIsWarrantyClaim = repair.isWarrantyClaim
                     inputEstimatedCost = if (repair.estimatedCost != null && repair.estimatedCost!! > 0.0) repair.estimatedCost!!.toInt().toString() else ""
@@ -2317,6 +2483,26 @@ fun RepairSection(
                 onDismiss = { waPromptRepair = null }
             )
         }
+
+        addCatalogTargetRepair?.let { targetRepair ->
+            AddToPointCatalogDialog(
+                repair = targetRepair,
+                allRepairs = repairs,
+                allAdjustments = pointAdjustments,
+                allTechnicians = technicians,
+                payrollConfig = payrollConfig,
+                existingCatalogs = pointCatalogs,
+                onConfirm = { jenis, poin, kataKunci, applyToExisting ->
+                    viewModel.addCatalogItemAndOptionallyApply(
+                        jenisServis = jenis,
+                        poin = poin,
+                        kataKunci = kataKunci,
+                        applyToExisting = applyToExisting
+                    )
+                },
+                onDismiss = { addCatalogTargetRepair = null }
+            )
+        }
     }
 }
 
@@ -2329,7 +2515,8 @@ fun RepairItemCard(
     onCheckout: (RepairRecord) -> Unit,
     onStatusClick: (RepairRecord) -> Unit,
     onDelete: () -> Unit,
-    onDetailClick: (RepairRecord) -> Unit
+    onDetailClick: (RepairRecord) -> Unit,
+    onAddToCatalog: (RepairRecord) -> Unit = {}
 ) {
     val (statusColor, statusContentColor) = repairStatusColors(repair.status)
     val allPointAdjustments by viewModel.pointAdjustments.collectAsState()
@@ -2457,6 +2644,34 @@ fun RepairItemCard(
                     )
                 }
             }
+            if (isCardAdmin && EmployeePayrollCalculator.isCompletedStatus(repair.status) && !repair.isWarrantyClaim && effectivePoints == 0) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = { onAddToCatalog(repair) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_card_add_to_catalog_${repair.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Tambah ke katalog",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             if (showPickedUpTime) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -2506,6 +2721,29 @@ fun RepairDetailDialog(
     var showReceiptDialog by remember { mutableStateOf(false) }
     var showAssignWorkerDialog by remember { mutableStateOf(false) }
     var showPointAdjustmentDialog by remember { mutableStateOf(false) }
+    var showAddToCatalogDialog by remember { mutableStateOf(false) }
+    val allDetailRepairs by viewModel.repairs.collectAsState()
+    val detailCatalogs by viewModel.pointCatalogs.collectAsState()
+
+    if (showAddToCatalogDialog) {
+        AddToPointCatalogDialog(
+            repair = repair,
+            allRepairs = allDetailRepairs,
+            allAdjustments = allPointAdjustments,
+            allTechnicians = detailTechnicians,
+            payrollConfig = detailPayrollConfig,
+            existingCatalogs = detailCatalogs,
+            onConfirm = { jenis, poin, kataKunci, applyToExisting ->
+                viewModel.addCatalogItemAndOptionallyApply(
+                    jenisServis = jenis,
+                    poin = poin,
+                    kataKunci = kataKunci,
+                    applyToExisting = applyToExisting
+                )
+            },
+            onDismiss = { showAddToCatalogDialog = false }
+        )
+    }
 
     if (showPointAdjustmentDialog) {
         PointAdjustmentDialog(
@@ -2785,6 +3023,21 @@ fun RepairDetailDialog(
                                     Text(repair.createdByUser, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
                                 }
                             }
+                            if (!repair.jenisServis.isNullOrBlank()) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Jenis servis", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+                                    Text(
+                                        text = repair.jenisServis,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
+                            }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Kesulitan & Poin", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                                 val ptsDesc = when {
@@ -2812,6 +3065,42 @@ fun RepairDetailDialog(
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
+                            }
+                            val isDetailAdminChip = detailCurrentUser?.let { it.role.equals("Admin", ignoreCase = true) || it.permissionUsers } == true
+                            if (isDetailAdminChip && EmployeePayrollCalculator.isCompletedStatus(repair.status) && !repair.isWarrantyClaim && effectivePoints == 0) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = RadiusSmall,
+                                        color = MaterialTheme.extendedColors.warningContainer
+                                    ) {
+                                        Text(
+                                            text = "Poin belum ditetapkan",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.extendedColors.onWarningContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showAddToCatalogDialog = true },
+                                        shape = RadiusSmall,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_detail_add_to_catalog")
+                                    ) {
+                                        Text(
+                                            text = "Tambah ke katalog",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
