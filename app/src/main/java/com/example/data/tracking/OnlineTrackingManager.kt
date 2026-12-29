@@ -167,6 +167,19 @@ class OnlineTrackingManager(private val context: Context) {
         private const val KEY_PAGES_HTML_URL = "tracking_pages_html_url"
         private const val USER_AGENT = "FixPlus-OnlineTracking/1.0"
         private const val API_VERSION = "2022-11-28"
+        const val CLOSED_TICKET_RETENTION_DAYS = 7L
+        const val CLOSED_TICKET_RETENTION_MS = CLOSED_TICKET_RETENTION_DAYS * 24L * 60L * 60L * 1000L
+
+        fun filterTicketsForTracking(
+            repairs: List<RepairRecord>,
+            nowMs: Long = System.currentTimeMillis()
+        ): List<RepairRecord> {
+            val cutoffMs = nowMs - CLOSED_TICKET_RETENTION_MS
+            return repairs.filter { r ->
+                val isClosed = r.status == RepairStatus.DIAMBIL || r.status == RepairStatus.DIBATALKAN
+                !isClosed || r.updatedAt >= cutoffMs
+            }
+        }
     }
 
     private val prefs by lazy {
@@ -343,7 +356,10 @@ class OnlineTrackingManager(private val context: Context) {
         }
     }
 
-    fun buildTicketsJson(repairs: List<RepairRecord>): String {
+    fun buildTicketsJson(
+        repairs: List<RepairRecord>,
+        nowMs: Long = System.currentTimeMillis()
+    ): String {
         val shopPrefs = context.getSharedPreferences("shop_settings", Context.MODE_PRIVATE)
         val botState = TelegramBotPreferences.load(context)
         val botUsername = TelegramBotPreferences.getCachedBotUsername(context) ?: ""
@@ -356,11 +372,11 @@ class OnlineTrackingManager(private val context: Context) {
             put("operatingHours", botState.operatingHours)
             put("warrantyPolicy", botState.warrantyPolicy)
             put("telegramBot", botUsername)
-            put("generatedAt", System.currentTimeMillis())
+            put("generatedAt", nowMs)
         }
 
         val ticketsArr = JSONArray()
-        repairs.sortedByDescending { it.updatedAt }.forEach { r ->
+        filterTicketsForTracking(repairs, nowMs).sortedByDescending { it.updatedAt }.forEach { r ->
             val partsArr = JSONArray()
             var partsTotal = 0.0
             try {
@@ -512,7 +528,9 @@ class OnlineTrackingManager(private val context: Context) {
                 )
             }
 
-            val jsonBytes = buildTicketsJson(repairs).toByteArray(Charsets.UTF_8)
+            val now = System.currentTimeMillis()
+            val trackedRepairs = filterTicketsForTracking(repairs, now)
+            val jsonBytes = buildTicketsJson(trackedRepairs, nowMs = now).toByteArray(Charsets.UTF_8)
             val jsonRes = uploadRepoFile(
                 owner = owner,
                 repo = repo,
@@ -520,7 +538,7 @@ class OnlineTrackingManager(private val context: Context) {
                 filePath = jsonPath,
                 token = token,
                 contentBytes = jsonBytes,
-                commitMessage = "Sync status tracking servis (${repairs.size} tiket)"
+                commitMessage = "Sync status tracking servis (${trackedRepairs.size} tiket)"
             )
             if (jsonRes.isFailure) {
                 return@withContext Result.failure(jsonRes.exceptionOrNull()!!)
@@ -543,14 +561,13 @@ class OnlineTrackingManager(private val context: Context) {
                 ?: cfg.copy(githubRepo = "$owner/$repo", docsFolder = folder, pagesHtmlUrl = "").buildGitHubPagesBaseUrl(context)
 
             val httpStatus = if (baseUrl != null) checkPublicUrlHttpCode("${baseUrl}index.html") else -1
-            val now = System.currentTimeMillis()
             val summary = when {
                 !pagesEnsure.pagesActive && pagesEnsure.warningMessage != null ->
-                    "File terunggah (${repairs.size} tiket) • Perlu aktifkan GitHub Pages"
+                    "File terunggah (${trackedRepairs.size} tiket) • Perlu aktifkan GitHub Pages"
                 httpStatus in 200..299 ->
-                    "Portal Web Aktif & Online (${repairs.size} tiket)"
+                    "Portal Web Aktif & Online (${trackedRepairs.size} tiket)"
                 else ->
-                    "File terunggah (${repairs.size} tiket) • Menunggu build GitHub Pages (30-60 dtk)"
+                    "File terunggah (${trackedRepairs.size} tiket) • Menunggu build GitHub Pages (30-60 dtk)"
             }
 
             prefs.edit()
