@@ -158,7 +158,7 @@ object CsvHelper {
     // Export Repair Records to CSV
     fun exportRepairRecords(repairs: List<RepairRecord>): String {
         val sb = StringBuilder()
-        sb.append("id,customerId,customerName,customerPhone,deviceModel,serialOrImei,damageDescription,status,technicianId,technicianName,serviceFee,usedPartsJson,totalPrice,difficulty,notes,estimatedCost,downPayment,estimatedCompletionTime,createdByUser,pointsReward,createdAt,updatedAt,completedAt,pickedUpAt\n")
+        sb.append("id,customerId,customerName,customerPhone,deviceModel,serialOrImei,damageDescription,status,technicianId,technicianName,serviceFee,usedPartsJson,totalPrice,difficulty,notes,estimatedCost,downPayment,estimatedCompletionTime,createdByUser,pointsReward,createdAt,updatedAt,completedAt,pickedUpAt,finalPrice\n")
         repairs.forEach {
             sb.append("${it.id},")
                 .append("${it.customerId},")
@@ -183,7 +183,8 @@ object CsvHelper {
                 .append("${it.createdAt},")
                 .append("${it.updatedAt},")
                 .append("${it.completedAt ?: ""},")
-                .append("${it.pickedUpAt ?: ""}\n")
+                .append("${it.pickedUpAt ?: ""},")
+                .append("${it.finalPrice ?: ""}\n")
         }
         return sb.toString()
     }
@@ -219,6 +220,7 @@ object CsvHelper {
         val updatedIdx = headers.indexOf("updatedAt")
         val completedIdx = headers.indexOf("completedAt")
         val pickedUpIdx = headers.indexOf("pickedUpAt")
+        val finalPriceIdx = headers.indexOf("finalPrice")
 
         for (i in 1 until lines.size) {
             val line = lines[i].trim()
@@ -251,6 +253,7 @@ object CsvHelper {
             val updatedAt = if (updatedIdx >= 0 && updatedIdx < tokens.size) tokens[updatedIdx].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis()
             val completedAt = if (completedIdx >= 0 && completedIdx < tokens.size && tokens[completedIdx].isNotEmpty()) tokens[completedIdx].toLongOrNull() else null
             val pickedUpAt = if (pickedUpIdx >= 0 && pickedUpIdx < tokens.size && tokens[pickedUpIdx].isNotEmpty()) tokens[pickedUpIdx].toLongOrNull() else null
+            val finalPrice = if (finalPriceIdx >= 0 && finalPriceIdx < tokens.size && tokens[finalPriceIdx].isNotEmpty()) tokens[finalPriceIdx].toDoubleOrNull()?.takeIf { it > 0.0 } else null
 
             if (deviceModel.isNotEmpty()) {
                 list.add(
@@ -278,7 +281,8 @@ object CsvHelper {
                         createdAt = createdAt,
                         updatedAt = updatedAt,
                         completedAt = completedAt,
-                        pickedUpAt = pickedUpAt
+                        pickedUpAt = pickedUpAt,
+                        finalPrice = finalPrice
                     )
                 )
             }

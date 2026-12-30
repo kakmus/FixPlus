@@ -40,7 +40,10 @@ data class ReceiptModel(
     val totalValue: String,
     val footerRows: List<ReceiptRow> = emptyList(),
     val footer: String,
-    val tracking: ReceiptTracking? = null
+    val tracking: ReceiptTracking? = null,
+    val heroTicketCode: String? = null,
+    val hideNumberMeta: Boolean = false,
+    val hideTotalBox: Boolean = false
 )
 
 fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
@@ -185,7 +188,7 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
         isAntiAlias = true
         textSize = 22f
         typeface = paintSans
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
     }
 
     val dividerPaint = Paint().apply {
@@ -214,31 +217,55 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
         .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
     estY += shopNameLayout.height
 
-    if (model.shopAddress.isNotBlank()) {
-        estY += 8f
-        val addrLayout = StaticLayout.Builder.obtain(model.shopAddress, 0, model.shopAddress.length, headerSubPaint, contentWidth.toInt())
+    val addrLayout = if (model.shopAddress.isNotBlank()) {
+        StaticLayout.Builder.obtain(model.shopAddress, 0, model.shopAddress.length, headerSubPaint, contentWidth.toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
-        estY += addrLayout.height
-    }
-    if (model.shopPhone.isNotBlank()) {
-        estY += 4f
-        val phoneLayout = StaticLayout.Builder.obtain("Telp/WA: ${model.shopPhone}", 0, "Telp/WA: ${model.shopPhone}".length, headerSubPaint, contentWidth.toInt())
+    } else null
+    val phoneText = "Telp/WA: ${model.shopPhone}"
+    val phoneLayout = if (model.shopPhone.isNotBlank()) {
+        StaticLayout.Builder.obtain(phoneText, 0, phoneText.length, headerSubPaint, contentWidth.toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
-        estY += phoneLayout.height
-    }
-    estY += 24f
+    } else null
 
-    estY += 32f
+    val footerLayout = if (model.footer.isNotBlank()) {
+        StaticLayout.Builder.obtain(model.footer, 0, model.footer.length, footerTextPaint, contentWidth.toInt())
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+    } else null
+
+    val trackHintPaint = TextPaint().apply {
+        color = Color.parseColor("#5B6458")
+        isAntiAlias = true
+        textSize = 20f
+        typeface = paintSans
+        textAlign = Paint.Align.LEFT
+    }
+    val trackHintLayout = if (model.tracking != null) {
+        StaticLayout.Builder.obtain(model.tracking.hint, 0, model.tracking.hint.length, trackHintPaint, contentWidth.toInt())
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+    } else null
+
+    var headerDrawH = 32f + shopNameLayout.height
+    if (addrLayout != null) {
+        headerDrawH += 8f + addrLayout.height
+    }
+    if (phoneLayout != null) {
+        headerDrawH += 4f + phoneLayout.height
+    }
+    headerDrawH += 24f
+
+    estY = headerDrawH + 32f
 
     if (!model.title.isNullOrBlank()) {
-        estY += 35f + 20f
+        estY += 45f
     }
 
-    estY += 28f + 20f
+    if (!model.heroTicketCode.isNullOrBlank()) {
+        estY += 104f + 24f
+    }
 
-    estY += 22f + 4f + 30f + 24f
-
-    estY += 20f
+    estY += 48f // meta row
+    estY += 22f + 44f // party label + party name
+    estY += 10f + 30f // divider 1
 
     model.lines.forEach { line ->
         val amtColW = if (line.amount.isNotBlank()) 180f else 0f
@@ -254,41 +281,44 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
         estY += max(itemH, 30f) + 16f
     }
 
-    estY += 20f
+    estY += 10f + 30f // divider 2
 
     model.summary.forEach { _ ->
-        estY += 28f + 12f
+        estY += 40f
     }
-    estY += 16f
 
-    estY += 40f + 20f * 2 + 24f
+    if (!model.hideTotalBox) {
+        estY += 10f + 75f + 24f
+    }
 
     model.footerRows.forEach { _ ->
-        estY += 26f + 10f
+        estY += 36f
     }
 
-    estY += 20f
+    estY += 10f + 30f // divider 3
 
-    if (model.footer.isNotBlank()) {
-        estY += 28f
+    if (footerLayout != null) {
+        estY += footerLayout.height + 16f
     }
 
     if (model.tracking != null) {
-        estY += 20f // divider spacing
-        estY += 30f // title
+        estY += 10f + 30f // divider 4
+        estY += 36f // title
         if (model.tracking.qr != null) {
             estY += 252f + 20f // qr box
         } else {
             estY += 60f + 20f // ticket box
         }
-        estY += 24f // hint
+        if (trackHintLayout != null) {
+            estY += trackHintLayout.height + 10f
+        }
         val linkCount = model.tracking.links.take(2).size
         estY += linkCount * 24f
     }
 
     estY += 32f // bottom padding
 
-    val totalHeight = (estY + outerMargin * 2f).toInt()
+    val totalHeight = kotlin.math.ceil(estY + outerMargin * 2f).toInt()
     val bitmap = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     canvas.drawColor(Color.parseColor("#EEF1EC"))
@@ -304,10 +334,6 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
         color = Color.parseColor("#006D32")
         isAntiAlias = true
     }
-    var headerDrawH = 32f + shopNameLayout.height
-    if (model.shopAddress.isNotBlank()) headerDrawH += 8f + 28f
-    if (model.shopPhone.isNotBlank()) headerDrawH += 4f + 28f
-    headerDrawH += 24f
 
     val headerRect = RectF(cardLeft, outerMargin, cardRight, outerMargin + headerDrawH)
     val headerPath = Path().apply {
@@ -324,20 +350,16 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
     canvas.restore()
 
     curY += shopNameLayout.height
-    if (model.shopAddress.isNotBlank()) {
+    if (addrLayout != null) {
         curY += 8f
-        val addrLayout = StaticLayout.Builder.obtain(model.shopAddress, 0, model.shopAddress.length, headerSubPaint, contentWidth.toInt())
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
         canvas.save()
         canvas.translate(curX, curY)
         addrLayout.draw(canvas)
         canvas.restore()
         curY += addrLayout.height
     }
-    if (model.shopPhone.isNotBlank()) {
+    if (phoneLayout != null) {
         curY += 4f
-        val phoneLayout = StaticLayout.Builder.obtain("Telp/WA: ${model.shopPhone}", 0, "Telp/WA: ${model.shopPhone}".length, headerSubPaint, contentWidth.toInt())
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
         canvas.save()
         canvas.translate(curX, curY)
         phoneLayout.draw(canvas)
@@ -363,9 +385,61 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
         bodyY += 45f
     }
 
-    canvas.drawText(model.number, cardLeft + cardPaddingX, bodyY + 20f, metaPaint)
-    val dateW = metaPaint.measureText(model.dateText)
-    canvas.drawText(model.dateText, cardRight - cardPaddingX - dateW, bodyY + 20f, metaPaint)
+    if (!model.heroTicketCode.isNullOrBlank()) {
+        val heroCode = model.heroTicketCode.trim()
+        val heroLeft = cardLeft + cardPaddingX
+        val heroRight = cardRight - cardPaddingX
+        val heroBoxW = heroRight - heroLeft
+        val heroBoxH = 104f
+
+        val heroBgPaint = Paint().apply {
+            color = Color.parseColor("#F4F7F2")
+            isAntiAlias = true
+        }
+        val heroBorderPaint = Paint().apply {
+            color = Color.parseColor("#006D32")
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            isAntiAlias = true
+        }
+        val heroLabelPaint = TextPaint().apply {
+            color = Color.parseColor("#5B6458")
+            isAntiAlias = true
+            textSize = 16f
+            typeface = paintSansBold
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.08f
+        }
+        val heroCodePaint = TextPaint().apply {
+            color = Color.parseColor("#0B4A22")
+            isAntiAlias = true
+            textSize = 44f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val maxCodeW = heroBoxW - 48f
+        while (heroCodePaint.textSize > 20f && heroCodePaint.measureText(heroCode) > maxCodeW) {
+            heroCodePaint.textSize -= 1f
+        }
+
+        val heroRect = RectF(heroLeft, bodyY, heroRight, bodyY + heroBoxH)
+        canvas.drawRoundRect(heroRect, 16f, 16f, heroBgPaint)
+        canvas.drawRoundRect(heroRect, 16f, 16f, heroBorderPaint)
+        val centerX = cardLeft + (cardWidth / 2f)
+        canvas.drawText("KODE TIKET", centerX, bodyY + 30f, heroLabelPaint)
+        val fm = heroCodePaint.fontMetrics
+        val codeCenterY = bodyY + 38f + ((heroBoxH - 46f) - (fm.ascent + fm.descent)) / 2f
+        canvas.drawText(heroCode, centerX, codeCenterY, heroCodePaint)
+        bodyY += heroBoxH + 24f
+    }
+
+    if (model.hideNumberMeta) {
+        canvas.drawText(model.dateText, cardLeft + cardPaddingX, bodyY + 20f, metaPaint)
+    } else {
+        canvas.drawText(model.number, cardLeft + cardPaddingX, bodyY + 20f, metaPaint)
+        val dateW = metaPaint.measureText(model.dateText)
+        canvas.drawText(model.dateText, cardRight - cardPaddingX - dateW, bodyY + 20f, metaPaint)
+    }
     bodyY += 48f
 
     canvas.drawText(model.partyLabel.uppercase(), cardLeft + cardPaddingX, bodyY + 16f, partyLabelPaint)
@@ -415,19 +489,21 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
         canvas.drawText(row.value, cardRight - cardPaddingX, bodyY + 20f, p)
         bodyY += 40f
     }
-    bodyY += 10f
+    if (!model.hideTotalBox) {
+        bodyY += 10f
 
-    val boxLeft = cardLeft + cardPaddingX
-    val boxRight = cardRight - cardPaddingX
-    val boxH = 75f
-    val totalBoxPaint = Paint().apply {
-        color = Color.parseColor("#EAF5EC")
-        isAntiAlias = true
+        val boxLeft = cardLeft + cardPaddingX
+        val boxRight = cardRight - cardPaddingX
+        val boxH = 75f
+        val totalBoxPaint = Paint().apply {
+            color = Color.parseColor("#EAF5EC")
+            isAntiAlias = true
+        }
+        canvas.drawRoundRect(RectF(boxLeft, bodyY, boxRight, bodyY + boxH), 20f, 20f, totalBoxPaint)
+        canvas.drawText(model.totalLabel, boxLeft + 24f, bodyY + 46f, totalLabelPaint)
+        canvas.drawText(model.totalValue, boxRight - 24f, bodyY + 50f, totalValuePaint)
+        bodyY += boxH + 24f
     }
-    canvas.drawRoundRect(RectF(boxLeft, bodyY, boxRight, bodyY + boxH), 20f, 20f, totalBoxPaint)
-    canvas.drawText(model.totalLabel, boxLeft + 24f, bodyY + 46f, totalLabelPaint)
-    canvas.drawText(model.totalValue, boxRight - 24f, bodyY + 50f, totalValuePaint)
-    bodyY += boxH + 24f
 
     model.footerRows.forEach { row ->
         canvas.drawText(row.label, cardLeft + cardPaddingX, bodyY + 20f, footerRowLabelPaint)
@@ -439,9 +515,12 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
     canvas.drawLine(cardLeft + cardPaddingX, bodyY, cardRight - cardPaddingX, bodyY, dividerPaint)
     bodyY += 30f
 
-    if (model.footer.isNotBlank()) {
-        canvas.drawText(model.footer, cardLeft + (cardWidth / 2f), bodyY + 20f, footerTextPaint)
-        bodyY += 36f
+    if (footerLayout != null) {
+        canvas.save()
+        canvas.translate(cardLeft + cardPaddingX, bodyY)
+        footerLayout.draw(canvas)
+        canvas.restore()
+        bodyY += footerLayout.height + 16f
     }
 
     val tracking = model.tracking
@@ -499,15 +578,13 @@ fun renderReceiptBitmap(model: ReceiptModel): Bitmap {
             bodyY += tHeight + 20f
         }
 
-        val trackHintPaint = TextPaint().apply {
-            color = Color.parseColor("#5B6458")
-            isAntiAlias = true
-            textSize = 20f
-            typeface = paintSans
-            textAlign = Paint.Align.CENTER
+        if (trackHintLayout != null) {
+            canvas.save()
+            canvas.translate(cardLeft + cardPaddingX, bodyY)
+            trackHintLayout.draw(canvas)
+            canvas.restore()
+            bodyY += trackHintLayout.height + 10f
         }
-        canvas.drawText(tracking.hint, cardLeft + (cardWidth / 2f), bodyY + 18f, trackHintPaint)
-        bodyY += 28f
 
         val linkPaint = TextPaint().apply {
             color = Color.parseColor("#5B6458")

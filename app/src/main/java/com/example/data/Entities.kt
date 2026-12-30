@@ -100,7 +100,8 @@ data class RepairRecord(
     val awardedPoints: Int? = null,
     val pointsAwardedAt: Long? = null,
     val pickedUpAt: Long? = null,
-    val jenisServis: String? = null
+    val jenisServis: String? = null,
+    val finalPrice: Double? = null
 ) {
     val serviceId: String
         get() = "SRV-${createdAt / 1000}"

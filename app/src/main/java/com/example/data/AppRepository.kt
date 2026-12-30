@@ -47,6 +47,7 @@ interface AppRepository {
         updatedRepair: RepairRecord?
     )
     val totalRevenueFlow: Flow<Double?>
+    suspend fun countActiveTransactionsForRepair(repairId: Int): Int
 
     // === Users ===
     val allUsers: Flow<List<User>>
@@ -237,6 +238,8 @@ class RoomAppRepository(private val appDao: AppDao) : AppRepository {
         updatedRepair: RepairRecord?
     ) = appDao.voidTransactionAtomic(updatedTx, restoreStock, updatedCustomer, updatedRepair)
     override val totalRevenueFlow: Flow<Double?> = appDao.getTotalRevenueFlow()
+    override suspend fun countActiveTransactionsForRepair(repairId: Int): Int =
+        appDao.countActiveTransactionsForRepair(repairId)
 
     // === Users ===
     override val allUsers: Flow<List<User>> = appDao.getAllUsers()

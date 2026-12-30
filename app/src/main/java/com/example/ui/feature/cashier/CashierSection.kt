@@ -7,6 +7,8 @@ import com.example.ui.*
 import com.example.ui.components.DatePeriodFilter
 import com.example.ui.components.DatePeriodFilterBar
 import com.example.ui.components.EmptyState
+import com.example.ui.components.ThousandsVisualTransformation
+import com.example.ui.components.filterMoneyDigits
 import com.example.ui.feature.settings.saveReceiptToGallery
 import com.example.ui.feature.settings.shareReceiptAsPng
 import com.example.ui.feature.settings.shareReceiptText
@@ -166,6 +168,7 @@ fun CashierSection(
     var showCartDialog by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
 
+    var dealTotalInput by remember { mutableStateOf("") }
     var serviceFeeInput by remember { mutableStateOf("0") }
     var otherFeeInput by remember { mutableStateOf("0") }
     val externalParts = remember { mutableStateListOf<ExternalPart>() }
@@ -175,13 +178,22 @@ fun CashierSection(
     var isProcessingCheckout by remember { mutableStateOf(false) }
 
     var selectedWarrantyDays by remember { mutableStateOf(0) }
+    var showHandoverConfirmDialog by remember { mutableStateOf(false) }
+
+    val isHandoverMode = pendingRepair != null && (
+        pendingRepair.status == com.example.domain.model.RepairStatus.DIBATALKAN ||
+            pendingRepair.status == com.example.domain.model.RepairStatus.TIDAK_BISA
+        )
 
     // If a repair checkout was triggered, pre-fill details and reset stale payment state!
     LaunchedEffect(pendingRepair) {
+        dealTotalInput = ""
         if (pendingRepair != null) {
+            val isHandover = pendingRepair.status == com.example.domain.model.RepairStatus.DIBATALKAN ||
+                pendingRepair.status == com.example.domain.model.RepairStatus.TIDAK_BISA
             checkoutCustomerId = pendingRepair.customerId?.takeIf { it > 0 }
             checkoutCustomerName = pendingRepair.customerName.trim().ifBlank { "Umum" }
-            serviceFeeInput = pendingRepair.serviceFee.toLong().coerceAtLeast(0L).toString()
+            serviceFeeInput = if (isHandover) "0" else pendingRepair.serviceFee.toLong().coerceAtLeast(0L).toString().take(12)
             otherFeeInput = "0"
             externalParts.clear()
             discountInput = "0"
@@ -191,7 +203,8 @@ fun CashierSection(
             isEditingBill = false
             showDetailPembayaranSheet = false
             showCheckoutConfirmDialog = false
-            selectedWarrantyDays = pendingRepair.warrantyDays
+            showHandoverConfirmDialog = false
+            selectedWarrantyDays = if (isHandover) 0 else pendingRepair.warrantyDays
             showNewTransactionForm = true // Auto-switch to Transaksi Baru when checkout from repair page
         }
     }
@@ -350,20 +363,55 @@ fun CashierSection(
     }
 
     // Calculations
-    val repairCost = if (pendingRepair != null) {
-        val fee = serviceFeeInput.toDoubleOrNull() ?: 0.0
-        val parsedParts = parseUsedParts(pendingRepair.usedPartsJson)
-        val existingPartsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
-        val externalPartsTotal = externalParts.sumOf { it.sellPrice * it.qty }
-        val otherFee = otherFeeInput.toDoubleOrNull() ?: 0.0
-        fee + existingPartsTotal + externalPartsTotal + otherFee
+    val repairPartsTotal = if (pendingRepair != null && !isHandoverMode) {
+        parseUsedParts(pendingRepair.usedPartsJson).sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
     } else {
         0.0
     }
+    val externalPartsTotalForDeal = if (isHandoverMode) 0.0 else externalParts.sumOf { it.sellPrice * it.qty }
+    val otherFeeTotalForDeal = if (pendingRepair != null) otherFeeInput.toDoubleOrNull() ?: 0.0 else 0.0
     val partsSubtotal = cartItems.sumOf { it.first.sellPrice * it.second }
+    val nonServiceTotal = if (pendingRepair != null && !isHandoverMode) {
+        repairPartsTotal + externalPartsTotalForDeal + otherFeeTotalForDeal + partsSubtotal
+    } else {
+        0.0
+    }
+    val dealTotalValue = if (pendingRepair != null && !isHandoverMode && dealTotalInput.isNotBlank()) {
+        dealTotalInput.toDoubleOrNull() ?: 0.0
+    } else {
+        null
+    }
+    val isDealBelowNonService = pendingRepair != null && !isHandoverMode && dealTotalValue != null && dealTotalValue < nonServiceTotal
+    val dealErrorMessage = if (isDealBelowNonService) {
+        "Total di bawah harga part (minimal ${viewModel.formatCurrency(nonServiceTotal)})"
+    } else {
+        null
+    }
+
+    LaunchedEffect(pendingRepair?.id, nonServiceTotal, isHandoverMode) {
+        if (pendingRepair != null && !isHandoverMode && dealTotalInput.isNotBlank()) {
+            val dealVal = dealTotalInput.toDoubleOrNull() ?: 0.0
+            val nextFeeStr = (dealVal - nonServiceTotal).toLong().coerceAtLeast(0L).toString()
+            if (serviceFeeInput != nextFeeStr) {
+                serviceFeeInput = nextFeeStr
+            }
+        }
+    }
+
+    val repairCost = if (pendingRepair != null) {
+        if (isHandoverMode) {
+            otherFeeTotalForDeal
+        } else {
+            val fee = serviceFeeInput.toDoubleOrNull() ?: 0.0
+            fee + repairPartsTotal + externalPartsTotalForDeal + otherFeeTotalForDeal
+        }
+    } else {
+        0.0
+    }
     val totalSubtotal = repairCost + partsSubtotal
     val discount = discountInput.toDoubleOrNull() ?: 0.0
-    val downPayment = if (pendingRepair != null) (pendingRepair.downPayment ?: 0.0) else 0.0
+    val downPayment = if (pendingRepair != null && !isHandoverMode) (pendingRepair.downPayment ?: 0.0) else 0.0
+    val handoverDownPayment = if (isHandoverMode) (pendingRepair?.downPayment ?: 0.0) else 0.0
     val grandTotal = (totalSubtotal - discount - downPayment).coerceAtLeast(0.0)
     val amountPaid = amountPaidInput.toDoubleOrNull() ?: grandTotal
     val changeAmount = (amountPaid - grandTotal).coerceAtLeast(0.0)
@@ -459,9 +507,9 @@ fun CashierSection(
                         }
                     }
 
-                    // 2. Shopping Cart Button with Badge (hidden during repair payment unless cart already has items)
+                    // 2. Shopping Cart Button with Badge (hidden during normal repair payment unless cart already has items)
                     val totalCartItems = cartItems.sumOf { it.second }
-                    if (pendingRepair == null || totalCartItems > 0) {
+                    if (pendingRepair == null || isHandoverMode || totalCartItems > 0) {
                         IconButton(
                             onClick = { showCartDialog = true },
                             modifier = Modifier
@@ -569,10 +617,12 @@ fun CashierSection(
         if (pendingRepair != null) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 var showRepairBillDetail by remember(pendingRepair.id) { mutableStateOf(true) }
-                val parsedParts = remember(pendingRepair) { parseUsedParts(pendingRepair.usedPartsJson) }
-                val fee = serviceFeeInput.toDoubleOrNull() ?: 0.0
+                val parsedParts = remember(pendingRepair, isHandoverMode) {
+                    if (isHandoverMode) emptyList() else parseUsedParts(pendingRepair.usedPartsJson)
+                }
+                val fee = if (isHandoverMode) 0.0 else (serviceFeeInput.toDoubleOrNull() ?: 0.0)
                 val existingPartsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
-                val externalPartsTotal = externalParts.sumOf { it.sellPrice * it.qty }
+                val externalPartsTotal = if (isHandoverMode) 0.0 else externalParts.sumOf { it.sellPrice * it.qty }
                 val otherFee = otherFeeInput.toDoubleOrNull() ?: 0.0
                 val calculatedTotalRepair = fee + existingPartsTotal + externalPartsTotal + otherFee
 
@@ -625,6 +675,7 @@ fun CashierSection(
                                 onClick = {
                                     checkoutCustomerId = null
                                     checkoutCustomerName = "Umum"
+                                    dealTotalInput = ""
                                     serviceFeeInput = "0"
                                     otherFeeInput = "0"
                                     externalParts.clear()
@@ -658,7 +709,13 @@ fun CashierSection(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 ) {
                                     Text(
-                                        text = if (isEditingBill) "Sesuaikan Biaya Servis" else "Rincian Biaya Servis HP",
+                                        text = if (isHandoverMode) {
+                                            "Penyerahan Unit"
+                                        } else if (isEditingBill) {
+                                            "Sesuaikan Biaya Servis"
+                                        } else {
+                                            "Rincian Biaya Servis HP"
+                                        },
                                         fontWeight = FontWeight.ExtraBold,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.primary,
@@ -681,6 +738,7 @@ fun CashierSection(
                                     onClick = {
                                         checkoutCustomerId = null
                                         checkoutCustomerName = "Umum"
+                                        dealTotalInput = ""
                                         serviceFeeInput = "0"
                                         otherFeeInput = "0"
                                         externalParts.clear()
@@ -692,7 +750,7 @@ fun CashierSection(
                                     modifier = Modifier.heightIn(min = 32.dp)
                                 ) {
                                     Text(
-                                        text = "Batal Bayar Servis",
+                                        text = if (isHandoverMode) "Batal Penyerahan" else "Batal Bayar Servis",
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
@@ -713,7 +771,64 @@ fun CashierSection(
                             
                             Divider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                             
-                            if (!isEditingBill) {
+                            if (isHandoverMode) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val statusLabel = if (pendingRepair.status == com.example.domain.model.RepairStatus.DIBATALKAN) {
+                                        "Dibatalkan"
+                                    } else {
+                                        "Tidak Bisa"
+                                    }
+                                    Text(
+                                        text = "Mode penyerahan unit ($statusLabel). Jasa servis & sparepart servis tidak ditagih.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (handoverDownPayment > 0.0) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.errorContainer,
+                                            shape = RadiusSmall,
+                                            modifier = Modifier.fillMaxWidth().testTag("handover_dp_warning_card")
+                                        ) {
+                                            Text(
+                                                text = "DP ${viewModel.formatCurrency(handoverDownPayment)}, selesaikan manual",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.padding(10.dp)
+                                            )
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = otherFeeInput,
+                                        onValueChange = { otherFeeInput = filterMoneyDigits(it) },
+                                        label = { Text("Biaya Lainnya (IDR)") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        visualTransformation = ThousandsVisualTransformation.Default,
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth().testTag("handover_other_fee_input"),
+                                        shape = RadiusMedium
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "Biaya Lainnya",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Text(
+                                            viewModel.formatCurrency(otherFee),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            } else if (!isEditingBill) {
                                 // CONCISE / RINGKAS VIEW
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     // 1. Service Fee
@@ -790,6 +905,16 @@ fun CashierSection(
                                     }
                                 }
 
+                                if (dealErrorMessage != null) {
+                                    Text(
+                                        text = dealErrorMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.testTag("deal_total_summary_error")
+                                    )
+                                }
+
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 OutlinedButton(
@@ -808,12 +933,45 @@ fun CashierSection(
                             // 1. Service Fee (Biaya Jasa Servis) adjustment
                             Text("1. Biaya Jasa Servis (Bisa Diedit)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedTextField(
+                                value = dealTotalInput,
+                                onValueChange = { raw ->
+                                    val digits = filterMoneyDigits(raw)
+                                    dealTotalInput = digits
+                                    if (digits.isNotBlank()) {
+                                        val dealVal = digits.toDoubleOrNull() ?: 0.0
+                                        serviceFeeInput = (dealVal - nonServiceTotal).toLong().coerceAtLeast(0L).toString()
+                                    }
+                                },
+                                label = { Text("Harga Total (Deal)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                visualTransformation = ThousandsVisualTransformation.Default,
+                                singleLine = true,
+                                isError = isDealBelowNonService,
+                                supportingText = if (dealErrorMessage != null) {
+                                    {
+                                        Text(
+                                            text = dealErrorMessage,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.testTag("deal_total_error_text")
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("input_deal_total"),
+                                shape = RadiusMedium
+                            )
+                            OutlinedTextField(
                                 value = serviceFeeInput,
-                                onValueChange = { serviceFeeInput = it.filter { ch -> ch.isDigit() } },
+                                onValueChange = { raw ->
+                                    serviceFeeInput = filterMoneyDigits(raw)
+                                    if (dealTotalInput.isNotEmpty()) dealTotalInput = ""
+                                },
                                 label = { Text("Jasa Servis (IDR)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                visualTransformation = ThousandsVisualTransformation.Default,
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().testTag("input_service_fee"),
                                 shape = RadiusMedium
                             )
                             
@@ -965,9 +1123,10 @@ fun CashierSection(
                             Text("4. Biaya Lainnya / Penyesuaian Harga", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedTextField(
                                 value = otherFeeInput,
-                                onValueChange = { otherFeeInput = it.filter { ch -> ch.isDigit() } },
+                                onValueChange = { otherFeeInput = filterMoneyDigits(it) },
                                 label = { Text("Biaya Lainnya / Biaya Jasa Tambahan (IDR)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                visualTransformation = ThousandsVisualTransformation.Default,
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RadiusMedium
@@ -991,7 +1150,7 @@ fun CashierSection(
         }
     }
 
-        if (pendingRepair == null) {
+        if (pendingRepair == null || isHandoverMode) {
         // Expandable Search & Sort Bar Row (Mimicking Inventory page style)
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             Row(
@@ -1567,7 +1726,7 @@ fun CashierSection(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val hasRepairDp = pendingRepair != null && downPayment > 0
+                    val hasRepairDp = pendingRepair != null && !isHandoverMode && downPayment > 0
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1589,6 +1748,16 @@ fun CashierSection(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            } else if (isHandoverMode && handoverDownPayment > 0.0) {
+                                Text(
+                                    text = "DP ${viewModel.formatCurrency(handoverDownPayment)}, selesaikan manual",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("handover_dp_warning")
                                 )
                             }
                             Text(
@@ -1624,8 +1793,29 @@ fun CashierSection(
                         )
                     }
 
+                    if (dealErrorMessage != null) {
+                        Text(
+                            text = dealErrorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.fillMaxWidth().testTag("checkout_deal_error")
+                        )
+                    }
+
+                    val checkoutButtonLabel = when {
+                        isHandoverMode && grandTotal <= 0.0 -> "Serahkan Unit"
+                        isHandoverMode && grandTotal > 0.0 -> "Bayar & Serahkan"
+                        else -> "BAYAR"
+                    }
+
                     Button(
                         onClick = {
+                            if (isHandoverMode && grandTotal <= 0.0) {
+                                showHandoverConfirmDialog = true
+                                return@Button
+                            }
+                            if (isDealBelowNonService) return@Button
                             if (grandTotal <= 0 && cartItems.isEmpty() && pendingRepair == null) return@Button
                             if (selectedPaymentStatus != com.example.data.PaymentStatus.BON_PIUTANG && amountPaid < grandTotal) {
                                 Toast.makeText(context, "Kurang bayar Rp ${(grandTotal - amountPaid).toInt()}", Toast.LENGTH_LONG).show()
@@ -1634,11 +1824,12 @@ fun CashierSection(
                             transactionDate = Calendar.getInstance()
                             showCheckoutConfirmDialog = true
                         },
+                        enabled = if (isHandoverMode) !isProcessingCheckout else !isDealBelowNonService,
                         modifier = Modifier.fillMaxWidth().testTag("checkout_btn"),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         shape = RadiusMedium
                     ) {
-                        Text("BAYAR", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(checkoutButtonLabel, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -2273,7 +2464,21 @@ fun CashierSection(
                         Text(viewModel.formatCurrency(totalSubtotal), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
 
-                    if (pendingRepair != null && (pendingRepair.downPayment ?: 0.0) > 0.0) {
+                    if (isHandoverMode && handoverDownPayment > 0.0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RadiusSmall,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "DP ${viewModel.formatCurrency(handoverDownPayment)}, selesaikan manual",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    } else if (pendingRepair != null && (pendingRepair.downPayment ?: 0.0) > 0.0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Uang Muka / DP Terbayar:", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
                             Text("- " + viewModel.formatCurrency(pendingRepair.downPayment ?: 0.0), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
@@ -2282,10 +2487,12 @@ fun CashierSection(
 
                     OutlinedTextField(
                         value = discountInput,
-                        onValueChange = { discountInput = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { discountInput = filterMoneyDigits(it) },
                         label = { Text("Potongan Harga / Diskon (Rp)") },
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        visualTransformation = ThousandsVisualTransformation.Default,
+                        singleLine = true,
                         shape = RadiusMedium
                     )
 
@@ -2336,7 +2543,7 @@ fun CashierSection(
                         }
                     }
 
-                    if (pendingRepair != null) {
+                    if (pendingRepair != null && !isHandoverMode) {
                         Divider()
                         Text(
                             text = "Set Garansi Manual (Hari):",
@@ -2386,7 +2593,7 @@ fun CashierSection(
             onDismissRequest = { showCheckoutConfirmDialog = false },
             title = {
                 Text(
-                    text = "Konfirmasi Pembayaran",
+                    text = if (isHandoverMode) "Konfirmasi Bayar & Serahkan" else "Konfirmasi Pembayaran",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge
                 )
@@ -2399,10 +2606,29 @@ fun CashierSection(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Apakah Anda yakin ingin memproses transaksi ini?",
+                        text = if (isHandoverMode) {
+                            "Apakah Anda yakin ingin memproses pembayaran dan menyerahkan unit ini? Garansi: 0 hari."
+                        } else {
+                            "Apakah Anda yakin ingin memproses transaksi ini?"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (isHandoverMode && handoverDownPayment > 0.0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RadiusSmall,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "DP ${viewModel.formatCurrency(handoverDownPayment)}, selesaikan manual",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     Card(
@@ -2523,7 +2749,18 @@ fun CashierSection(
 
                         // Serialize items in transaction
                         val itemsArray = JSONArray()
-                        if (pendingRepair != null) {
+                        if (pendingRepair != null && isHandoverMode) {
+                            val otherFee = otherFeeInput.toDoubleOrNull() ?: 0.0
+                            if (otherFee > 0) {
+                                val otherObj = JSONObject()
+                                otherObj.put("name", "Biaya Lainnya")
+                                otherObj.put("qty", 1)
+                                otherObj.put("price", otherFee)
+                                otherObj.put("costPrice", 0.0)
+                                otherObj.put("itemType", "other")
+                                itemsArray.put(otherObj)
+                            }
+                        } else if (pendingRepair != null) {
                             // 1. Service Fee (Biaya Jasa Servis)
                             val finalServiceFee = serviceFeeInput.toDoubleOrNull() ?: 0.0
                             val feeObj = JSONObject()
@@ -2591,7 +2828,7 @@ fun CashierSection(
                         val customTimestamp = if (isEditDateEnabled) transactionDate.timeInMillis else null
 
                         val finalUsedPartsArray = JSONArray()
-                        if (pendingRepair != null) {
+                        if (pendingRepair != null && !isHandoverMode) {
                             val parsedParts = parseUsedParts(pendingRepair.usedPartsJson)
                             parsedParts.forEach { finalUsedPartsArray.put(it) }
                             externalParts.forEach { extPart ->
@@ -2606,15 +2843,21 @@ fun CashierSection(
                             }
                         }
 
-                        val finalServiceFee = serviceFeeInput.toDoubleOrNull() ?: 0.0
-                        val parsedParts = if (pendingRepair != null) parseUsedParts(pendingRepair.usedPartsJson) else emptyList()
+                        val finalServiceFee = if (isHandoverMode) 0.0 else (serviceFeeInput.toDoubleOrNull() ?: 0.0)
+                        val parsedParts = if (pendingRepair != null && !isHandoverMode) parseUsedParts(pendingRepair.usedPartsJson) else emptyList()
                         val existingPartsTotal = parsedParts.sumOf { it.optDouble("sellPrice", 0.0) * it.optInt("qty", 1) }
-                        val externalPartsTotal = externalParts.sumOf { extPart -> extPart.sellPrice * extPart.qty }
+                        val externalPartsTotal = if (isHandoverMode) 0.0 else externalParts.sumOf { extPart -> extPart.sellPrice * extPart.qty }
                         val otherFee = otherFeeInput.toDoubleOrNull() ?: 0.0
                         val totalPartsAndOther = existingPartsTotal + externalPartsTotal + otherFee
                         val finalRepairTotal = finalServiceFee + totalPartsAndOther
 
                         val cartItemsToPass = cartItems.map { it.first.id to it.second }
+
+                        val explicitFinalPriceForCheckout = if (pendingRepair != null && !isHandoverMode && dealTotalInput.isNotBlank()) {
+                            dealTotalInput.toDoubleOrNull()?.takeIf { it > 0.0 }
+                        } else {
+                            null
+                        }
 
                         coroutineScope.launch {
                             try {
@@ -2627,11 +2870,12 @@ fun CashierSection(
                                     paidAmount = amountPaid,
                                     changeAmount = changeAmount,
                                     itemsJson = itemsArray.toString(),
-                                    usedPartsJson = if (pendingRepair != null) finalUsedPartsArray.toString() else null,
-                                    usedPartsPrice = if (pendingRepair != null) totalPartsAndOther else null,
-                                    adjustedServiceFee = if (pendingRepair != null) finalServiceFee else null,
-                                    adjustedTotalPrice = if (pendingRepair != null) finalRepairTotal else null,
-                                    warrantyDays = selectedWarrantyDays,
+                                    usedPartsJson = if (pendingRepair != null && !isHandoverMode) finalUsedPartsArray.toString() else null,
+                                    usedPartsPrice = if (pendingRepair != null && !isHandoverMode) totalPartsAndOther else null,
+                                    adjustedServiceFee = if (pendingRepair != null && !isHandoverMode) finalServiceFee else null,
+                                    adjustedTotalPrice = if (pendingRepair != null && !isHandoverMode) finalRepairTotal else null,
+                                    adjustedFinalPrice = explicitFinalPriceForCheckout,
+                                    warrantyDays = if (isHandoverMode) 0 else selectedWarrantyDays,
                                     customTimestamp = customTimestamp,
                                     paymentStatus = selectedPaymentStatus,
                                     cartItems = cartItemsToPass
@@ -2643,6 +2887,7 @@ fun CashierSection(
                                 checkoutCustomerName = "Umum"
                                 discountInput = "0"
                                 amountPaidInput = ""
+                                dealTotalInput = ""
                                 serviceFeeInput = "0"
                                 otherFeeInput = "0"
                                 externalParts.clear()
@@ -2653,7 +2898,12 @@ fun CashierSection(
                                 showCartDialog = false
 
                                 // Set to show receipt simulator and show success Toast!
-                                Toast.makeText(context, "Pembayaran berhasil diproses", Toast.LENGTH_LONG).show()
+                                val successMsg = if (isHandoverMode) {
+                                    "Pembayaran berhasil & unit diserahkan"
+                                } else {
+                                    "Pembayaran berhasil diproses"
+                                }
+                                Toast.makeText(context, successMsg, Toast.LENGTH_LONG).show()
                                 showReceiptReceipt = savedTransaction
                             } catch (e: Exception) {
                                 Toast.makeText(context, e.message ?: "Terjadi kesalahan pembayaran", Toast.LENGTH_LONG).show()
@@ -2664,12 +2914,100 @@ fun CashierSection(
                     },
                     shape = RadiusMedium
                 ) {
-                    Text("Ya, Proses", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (isHandoverMode) "Ya, Bayar & Serahkan" else "Ya, Proses", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showCheckoutConfirmDialog = false },
+                    shape = RadiusMedium
+                ) {
+                    Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        )
+    }
+
+    // Confirmation Dialog for Zero-Total Handover (No Transaction)
+    if (showHandoverConfirmDialog && pendingRepair != null) {
+        val handoverTarget = pendingRepair
+        AlertDialog(
+            onDismissRequest = { if (!isProcessingCheckout) showHandoverConfirmDialog = false },
+            title = {
+                Text(
+                    text = "Konfirmasi Serahkan Unit",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Unit ${handoverTarget.deviceModel} (${handoverTarget.serviceId}) akan ditandai sudah diambil tanpa membuat transaksi (Rp 0). Data akan dikunci setelah dikonfirmasi.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (handoverDownPayment > 0.0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RadiusSmall,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "DP ${viewModel.formatCurrency(handoverDownPayment)}, selesaikan manual",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isProcessingCheckout,
+                    onClick = {
+                        if (isProcessingCheckout) return@Button
+                        isProcessingCheckout = true
+                        showHandoverConfirmDialog = false
+                        coroutineScope.launch {
+                            try {
+                                val result = viewModel.markUnitHandedOver(handoverTarget.id)
+                                result.onSuccess {
+                                    cartItems.clear()
+                                    checkoutCustomerId = null
+                                    checkoutCustomerName = "Umum"
+                                    discountInput = "0"
+                                    amountPaidInput = ""
+                                    dealTotalInput = ""
+                                    serviceFeeInput = "0"
+                                    otherFeeInput = "0"
+                                    externalParts.clear()
+                                    selectedWarrantyDays = 0
+                                    selectedPaymentStatus = com.example.data.PaymentStatus.LUNAS
+                                    onClearPendingRepair()
+                                    showNewTransactionForm = false
+                                    showCartDialog = false
+                                    Toast.makeText(context, "Unit berhasil diserahkan", Toast.LENGTH_LONG).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Gagal menyerahkan unit", Toast.LENGTH_LONG).show()
+                                }
+                            } finally {
+                                isProcessingCheckout = false
+                            }
+                        }
+                    },
+                    shape = RadiusMedium,
+                    modifier = Modifier.testTag("confirm_handover_btn")
+                ) {
+                    Text("Ya, Serahkan Unit", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    enabled = !isProcessingCheckout,
+                    onClick = { showHandoverConfirmDialog = false },
                     shape = RadiusMedium
                 ) {
                     Text("Batal", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2844,7 +3182,7 @@ fun CashierSection(
         var editCustomerName by remember(trans) { mutableStateOf(trans.customerName) }
         var editPaymentMethod by remember(trans) { mutableStateOf(trans.paymentMethod) }
         var editPaymentStatus by remember(trans) { mutableStateOf(trans.paymentStatus) }
-        var editDiscount by remember(trans) { mutableStateOf(trans.discount.toString()) }
+        var editDiscount by remember(trans) { mutableStateOf(trans.discount.toLong().coerceAtLeast(0L).toString().take(12)) }
         var editPaidAmount by remember(trans) { mutableStateOf(trans.paidAmount.toString()) }
 
         var expandedMethod by remember { mutableStateOf(false) }
@@ -3012,8 +3350,10 @@ fun CashierSection(
                         // Discount Input
                         OutlinedTextField(
                             value = editDiscount,
-                            onValueChange = { editDiscount = it },
+                            onValueChange = { editDiscount = filterMoneyDigits(it) },
                             label = { Text("Diskon (Rp)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            visualTransformation = ThousandsVisualTransformation.Default,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RadiusSmall,
                             singleLine = true

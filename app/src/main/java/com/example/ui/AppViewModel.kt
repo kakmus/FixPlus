@@ -1282,10 +1282,14 @@ class AppViewModel @JvmOverloads constructor(
         isWarrantyClaim: Boolean? = null,
         clearPointsReward: Boolean = false,
         jenisServis: String? = null,
-        clearJenisServis: Boolean = false
+        clearJenisServis: Boolean = false,
+        finalPrice: Double? = null
     ) {
         viewModelScope.launch {
             val currentRepair = if (id != 0) repository.getRepairById(id) else null
+            if (currentRepair != null && com.example.domain.RepairListHelper.isTicketLocked(currentRepair)) {
+                return@launch
+            }
             val isAdmin = isCurrentUserAdmin()
             val resolvedCustomerId = customerId?.takeIf { it > 0 }
             val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
@@ -1324,6 +1328,11 @@ class AppViewModel @JvmOverloads constructor(
             )
 
             val resolvedPickedUpAt = currentRepair?.pickedUpAt ?: if (status == RepairStatus.DIAMBIL) now else null
+            val resolvedFinalPrice = com.example.domain.RepairListHelper.resolveFinalPrice(
+                previousFinalPrice = currentRepair?.finalPrice,
+                explicitFinalPrice = finalPrice,
+                totalPrice = totalPrice
+            )
             val repair = RepairRecord(
                 id = if (id == 0) 0 else id,
                 customerId = resolvedCustomerId,
@@ -1353,7 +1362,8 @@ class AppViewModel @JvmOverloads constructor(
                 awardedPoints = pointTransition.awardedPoints,
                 pointsAwardedAt = pointTransition.pointsAwardedAt,
                 pickedUpAt = resolvedPickedUpAt,
-                jenisServis = resolvedJenisServis
+                jenisServis = resolvedJenisServis,
+                finalPrice = resolvedFinalPrice
             )
 
             val newId = repository.insertRepairRecord(repair)
@@ -1410,9 +1420,13 @@ class AppViewModel @JvmOverloads constructor(
         isWarrantyClaim: Boolean? = null,
         clearPointsReward: Boolean = false,
         jenisServis: String? = null,
-        clearJenisServis: Boolean = false
+        clearJenisServis: Boolean = false,
+        finalPrice: Double? = null
     ): RepairRecord {
         val currentRepair = if (id != 0) repository.getRepairById(id) else null
+        if (currentRepair != null && com.example.domain.RepairListHelper.isTicketLocked(currentRepair)) {
+            throw IllegalStateException("Tiket sudah dikunci karena unit sudah diambil.")
+        }
         val isAdmin = isCurrentUserAdmin()
         val resolvedCustomerId = customerId?.takeIf { it > 0 }
         val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
@@ -1451,6 +1465,11 @@ class AppViewModel @JvmOverloads constructor(
         )
 
         val resolvedPickedUpAt = currentRepair?.pickedUpAt ?: if (status == RepairStatus.DIAMBIL) now else null
+        val resolvedFinalPrice = com.example.domain.RepairListHelper.resolveFinalPrice(
+            previousFinalPrice = currentRepair?.finalPrice,
+            explicitFinalPrice = finalPrice,
+            totalPrice = totalPrice
+        )
         val repair = RepairRecord(
             id = if (id == 0) 0 else id,
             customerId = resolvedCustomerId,
@@ -1480,7 +1499,8 @@ class AppViewModel @JvmOverloads constructor(
             awardedPoints = pointTransition.awardedPoints,
             pointsAwardedAt = pointTransition.pointsAwardedAt,
             pickedUpAt = resolvedPickedUpAt,
-            jenisServis = resolvedJenisServis
+            jenisServis = resolvedJenisServis,
+            finalPrice = resolvedFinalPrice
         )
 
         val newId = repository.insertRepairRecord(repair)
@@ -1500,12 +1520,16 @@ class AppViewModel @JvmOverloads constructor(
 
     fun deleteRepair(repair: RepairRecord) {
         viewModelScope.launch {
-            repository.deleteRepairRecord(repair)
-            firestoreSyncManager.deleteRepairFromCloud(repair)
+            val currentRepair = repository.getRepairById(repair.id) ?: repair
+            if (com.example.domain.RepairListHelper.isTicketLocked(currentRepair)) {
+                return@launch
+            }
+            repository.deleteRepairRecord(currentRepair)
+            firestoreSyncManager.deleteRepairFromCloud(currentRepair)
             repository.insertAuditLog(
                 AuditLog(
                     action = "HAPUS_REPAIR",
-                    details = "Menghapus riwayat servis: ID ${repair.id} (${repair.deviceModel} - Pelanggan: ${repair.customerName})",
+                    details = "Menghapus riwayat servis: ID ${currentRepair.id} (${currentRepair.deviceModel} - Pelanggan: ${currentRepair.customerName})",
                     performedBy = currentUser.value?.name ?: "System"
                 )
             )
@@ -1622,6 +1646,7 @@ class AppViewModel @JvmOverloads constructor(
         usedPartsPrice: Double? = null,
         adjustedServiceFee: Double? = null,
         adjustedTotalPrice: Double? = null,
+        adjustedFinalPrice: Double? = null,
         warrantyDays: Int = 0,
         customTimestamp: Long? = null,
         paymentStatus: PaymentStatus = PaymentStatus.LUNAS,
@@ -1642,6 +1667,7 @@ class AppViewModel @JvmOverloads constructor(
             usedPartsPrice = usedPartsPrice,
             adjustedServiceFee = adjustedServiceFee,
             adjustedTotalPrice = adjustedTotalPrice,
+            adjustedFinalPrice = adjustedFinalPrice,
             warrantyDays = warrantyDays,
             customTimestamp = customTimestamp,
             paymentStatus = paymentStatus,
@@ -1652,7 +1678,11 @@ class AppViewModel @JvmOverloads constructor(
         if (repairRecordId != null && repairRecordId > 0) {
             repository.getRepairById(repairRecordId)?.let { updatedRepair ->
                 firestoreSyncManager.pushRepair(updatedRepair)
-                maybeCreatePointSuggestionForCompletedRepair(updatedRepair)
+                if (updatedRepair.status != RepairStatus.DIBATALKAN &&
+                    updatedRepair.status != RepairStatus.TIDAK_BISA
+                ) {
+                    maybeCreatePointSuggestionForCompletedRepair(updatedRepair)
+                }
             }
         }
         if (customerId != null && customerId > 0) {
@@ -1662,6 +1692,76 @@ class AppViewModel @JvmOverloads constructor(
             repository.getSparePartById(partId)?.let { firestoreSyncManager.pushSparePart(it) }
         }
         return tx
+    }
+
+    suspend fun markUnitHandedOver(repairId: Int): Result<RepairRecord> {
+        return try {
+            val repair = repository.getRepairById(repairId)
+                ?: return Result.failure(IllegalArgumentException("Data servis tidak ditemukan."))
+            if (repair.status != RepairStatus.DIBATALKAN && repair.status != RepairStatus.TIDAK_BISA) {
+                return Result.failure(IllegalStateException("Hanya tiket Dibatalkan atau Tidak Bisa yang dapat diserahkan tanpa transaksi."))
+            }
+            val now = System.currentTimeMillis()
+            val updated = repair.copy(
+                pickedUpAt = repair.pickedUpAt ?: now,
+                updatedAt = now
+            )
+            repository.insertRepairRecord(updated)
+            firestoreSyncManager.pushRepair(updated)
+            Result.success(updated)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun cancelUnitHandover(repairId: Int, reason: String): Result<RepairRecord> {
+        return try {
+            if (!isCurrentUserAdmin()) {
+                return Result.failure(IllegalStateException("Hanya Admin yang dapat membatalkan penyerahan."))
+            }
+            val cleanReason = reason.trim()
+            if (cleanReason.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Alasan pembatalan wajib diisi."))
+            }
+            val repair = repository.getRepairById(repairId)
+                ?: return Result.failure(IllegalArgumentException("Data servis tidak ditemukan."))
+            if (repair.status != RepairStatus.DIBATALKAN && repair.status != RepairStatus.TIDAK_BISA) {
+                return Result.failure(IllegalStateException("Pembatalan penyerahan hanya berlaku untuk tiket Dibatalkan atau Tidak Bisa."))
+            }
+            if (repair.pickedUpAt == null) {
+                return Result.failure(IllegalStateException("Unit ini belum ditandai sudah diambil."))
+            }
+            val activeTxCount = repository.countActiveTransactionsForRepair(repairId)
+            if (activeTxCount > 0) {
+                return Result.failure(IllegalStateException("Tiket memiliki transaksi aktif. Batalkan transaksi terlebih dahulu."))
+            }
+            val now = System.currentTimeMillis()
+            val actor = currentUser.value?.name?.takeIf { it.isNotBlank() } ?: "Admin"
+            val dateStr = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("id", "ID")).format(java.util.Date(now))
+            val entry = "[$dateStr] Penyerahan dibatalkan oleh $actor: $cleanReason"
+            val updatedNotes = if (repair.notes.isBlank()) entry else "${repair.notes.trim()}\n$entry"
+            val updated = repair.copy(
+                pickedUpAt = null,
+                notes = updatedNotes,
+                updatedAt = now
+            )
+            repository.insertRepairRecord(updated)
+            firestoreSyncManager.pushRepair(updated)
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "BATALKAN_PENYERAHAN",
+                    details = "Membatalkan penyerahan tiket ID ${repair.id} (${repair.deviceModel}). Alasan: $cleanReason",
+                    performedBy = actor
+                )
+            )
+            Result.success(updated)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     // === Cash Drawer (Buka / Tutup Kas Laci) ===
@@ -3945,6 +4045,11 @@ class AppViewModel @JvmOverloads constructor(
             obj.put("completedAt", r.completedAt ?: -1L)
             obj.put("pickedUpAt", r.pickedUpAt ?: -1L)
             obj.put("jenisServis", r.jenisServis ?: "")
+            if (r.finalPrice != null) {
+                obj.put("finalPrice", r.finalPrice)
+            } else {
+                obj.put("finalPrice", JSONObject.NULL)
+            }
             repairsArray.put(obj)
         }
         root.put("repair_records", repairsArray)
@@ -4350,6 +4455,9 @@ class AppViewModel @JvmOverloads constructor(
                         val rawAwardedAt = obj.optLong("pointsAwardedAt", -1L).let { if (it <= 0L) null else it }
                         val techNameVal = obj.optString("technicianName").let { if (it.isEmpty()) null else it }
                         val jenisServisVal = obj.optString("jenisServis").trim().takeIf { it.isNotEmpty() }
+                        val finalPriceVal = if (obj.has("finalPrice") && !obj.isNull("finalPrice")) {
+                            obj.optDouble("finalPrice").takeIf { !it.isNaN() && it > 0.0 }
+                        } else null
                         val resolvedAwarded = if (rawAwarded != null) {
                             if (isWarrantyClaim) 0 else rawAwarded
                         } else if (EmployeePayrollCalculator.isCompletedStatus(status)) {
@@ -4386,7 +4494,8 @@ class AppViewModel @JvmOverloads constructor(
                                 awardedPoints = resolvedAwarded,
                                 pointsAwardedAt = rawAwardedAt ?: if (resolvedAwarded != null) completedAtVal else null,
                                 pickedUpAt = pickedUpAtVal,
-                                jenisServis = jenisServisVal
+                                jenisServis = jenisServisVal,
+                                finalPrice = finalPriceVal
                             )
                         )
                         repairMap[oldId] = newId.toInt()

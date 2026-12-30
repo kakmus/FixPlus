@@ -34,6 +34,7 @@ class CheckoutUseCase(private val appDao: AppDao) {
         usedPartsPrice: Double? = null,
         adjustedServiceFee: Double? = null,
         adjustedTotalPrice: Double? = null,
+        adjustedFinalPrice: Double? = null,
         warrantyDays: Int = 0,
         customTimestamp: Long? = null,
         paymentStatus: PaymentStatus,
@@ -42,13 +43,17 @@ class CheckoutUseCase(private val appDao: AppDao) {
     ): Transaction {
         // 1. Ambil data repair (jika ada) & item retail dari cart — SELALU dari DB terkini, bukan snapshot lama.
         val repair = repairRecordId?.takeIf { it > 0 }?.let { appDao.getRepairById(it) }
+        val isHandover = repair != null && (
+            repair.status == RepairStatus.DIBATALKAN ||
+                repair.status == RepairStatus.TIDAK_BISA
+            )
         val safeRepairId = repair?.id
         val validCustomerId = customerId?.takeIf { it > 0 }?.takeIf { appDao.getCustomerById(it) != null }
         val safeCustomerName = customerName.trim().ifBlank { "Umum" }
         
         var repairPartsTotalFromDb = 0.0
         val repairPartsToDeduct = mutableListOf<Pair<Int, Int>>()
-        if (repair != null) {
+        if (repair != null && !isHandover) {
             val parsedParts = parseUsedParts(repair.usedPartsJson)
             parsedParts.forEach { partObj ->
                 val partId = partObj.optInt("partId", 0)
@@ -79,7 +84,11 @@ class CheckoutUseCase(private val appDao: AppDao) {
                 val item = itemsArr.getJSONObject(i)
                 val name = item.optString("name", "")
                 val itemType = item.optString("itemType", "")
-                if (itemType.isNotEmpty()) {
+                if (isHandover) {
+                    if (itemType == "other" || (itemType.isEmpty() && name == "Biaya Lainnya")) {
+                        otherItemsTotal += item.optDouble("price", 0.0) * item.optInt("qty", 1)
+                    }
+                } else if (itemType.isNotEmpty()) {
                     if ((itemType == "other" || itemType == "external_sparepart") && !item.optBoolean("fromRepair", false)) {
                         otherItemsTotal += item.optDouble("price", 0.0) * item.optInt("qty", 1)
                     }
@@ -94,11 +103,11 @@ class CheckoutUseCase(private val appDao: AppDao) {
             }
         } catch (e: Exception) {}
 
-        val serviceFee = adjustedServiceFee ?: repair?.serviceFee ?: 0.0
+        val serviceFee = if (isHandover) 0.0 else (adjustedServiceFee ?: repair?.serviceFee ?: 0.0)
         val calculatedSubtotal = serviceFee + repairPartsTotalFromDb + retailTotalFromDb + otherItemsTotal
 
         // 3. grandTotal = subtotal - diskon - downPayment_yang_sudah_dibayar
-        val downPayment = repair?.downPayment ?: 0.0
+        val downPayment = if (isHandover) 0.0 else (repair?.downPayment ?: 0.0)
         val calculatedGrandTotal = (calculatedSubtotal - discount - downPayment).coerceAtLeast(0.0)
 
         // 4. Validasi: jika amountPaid < grandTotal → TOLAK proses, tampilkan "Kurang bayar Rp X",
@@ -139,11 +148,12 @@ class CheckoutUseCase(private val appDao: AppDao) {
         appDao.executeCheckoutTransaction(
             repairRecordId = safeRepairId,
             customerId = validCustomerId,
-            adjustedServiceFee = serviceFee,
-            usedPartsJson = usedPartsJson,
-            usedPartsPrice = usedPartsPrice,
-            adjustedTotalPrice = adjustedTotalPrice,
-            warrantyDays = warrantyDays,
+            adjustedServiceFee = if (isHandover) null else serviceFee,
+            usedPartsJson = if (isHandover) null else usedPartsJson,
+            usedPartsPrice = if (isHandover) null else usedPartsPrice,
+            adjustedTotalPrice = if (isHandover) null else adjustedTotalPrice,
+            adjustedFinalPrice = if (isHandover) null else adjustedFinalPrice,
+            warrantyDays = if (isHandover) 0 else warrantyDays,
             transaction = finalTransaction,
             repairPartsToDeduct = repairPartsToDeduct,
             retailPartsToDeduct = retailPartsToDeduct,

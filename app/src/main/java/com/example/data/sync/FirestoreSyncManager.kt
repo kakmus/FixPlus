@@ -802,8 +802,17 @@ class FirestoreSyncManager(
                 isWarrantyClaim = data["isWarrantyClaim"] as? Boolean ?: false,
                 awardedPoints = (data["awardedPoints"] as? Number)?.toInt(),
                 pointsAwardedAt = (data["pointsAwardedAt"] as? Number)?.toLong(),
-                pickedUpAt = existing?.pickedUpAt ?: (data["pickedUpAt"] as? Number)?.toLong(),
-                jenisServis = (data["jenisServis"] as? String)?.trim()?.takeIf { it.isNotBlank() }
+                pickedUpAt = if (data.containsKey("pickedUpAt")) {
+                    (data["pickedUpAt"] as? Number)?.toLong()
+                } else {
+                    existing?.pickedUpAt
+                },
+                jenisServis = (data["jenisServis"] as? String)?.trim()?.takeIf { it.isNotBlank() },
+                finalPrice = if (data.containsKey("finalPrice")) {
+                    (data["finalPrice"] as? Number)?.toDouble()
+                } else {
+                    existing?.finalPrice
+                }
             )
         )
     }
@@ -2015,6 +2024,7 @@ class FirestoreSyncManager(
         "pointsAwardedAt" to repair.pointsAwardedAt,
         "pickedUpAt" to repair.pickedUpAt,
         "jenisServis" to repair.jenisServis,
+        "finalPrice" to repair.finalPrice,
         "sourceDeviceId" to deviceId,
         "syncUpdatedAt" to System.currentTimeMillis()
     )

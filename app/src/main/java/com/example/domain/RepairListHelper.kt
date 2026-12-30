@@ -14,6 +14,22 @@ enum class RepairListMode(val label: String) {
 object RepairListHelper {
     fun effectivePickedUpAt(repair: RepairRecord): Long = repair.pickedUpAt ?: repair.updatedAt
 
+    fun isTicketLocked(repair: RepairRecord): Boolean =
+        repair.status == RepairStatus.DIAMBIL ||
+            ((repair.status == RepairStatus.DIBATALKAN || repair.status == RepairStatus.TIDAK_BISA) && repair.pickedUpAt != null)
+
+    fun resolveFinalPrice(
+        previousFinalPrice: Double?,
+        explicitFinalPrice: Double?,
+        totalPrice: Double
+    ): Double? {
+        if (explicitFinalPrice != null && explicitFinalPrice > 0.0) {
+            return explicitFinalPrice
+        }
+        val prev = previousFinalPrice?.takeIf { it > 0.0 } ?: return null
+        return if (kotlin.math.abs(totalPrice - prev) < 0.01) prev else null
+    }
+
     fun filterAndSortRepairs(
         repairs: List<RepairRecord>,
         mode: RepairListMode,

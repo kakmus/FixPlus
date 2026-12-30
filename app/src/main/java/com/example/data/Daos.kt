@@ -128,6 +128,9 @@ interface AppDao {
     @Query("SELECT SUM(grandTotal) FROM transactions WHERE isVoided = 0")
     fun getTotalRevenueFlow(): Flow<Double?>
 
+    @Query("SELECT COUNT(*) FROM transactions WHERE repairRecordId = :repairId AND isVoided = 0")
+    suspend fun countActiveTransactionsForRepair(repairId: Int): Int
+
     // === USERS ===
     @Query("SELECT * FROM users ORDER BY name ASC")
     fun getAllUsers(): Flow<List<User>>
@@ -556,7 +559,8 @@ interface AppDao {
         transaction: Transaction,
         repairPartsToDeduct: List<Pair<Int, Int>>,
         retailPartsToDeduct: List<Pair<Int, Int>>,
-        grandTotal: Double
+        grandTotal: Double,
+        adjustedFinalPrice: Double? = null
     ) {
         val allDeductions = mutableMapOf<Int, Int>()
         repairPartsToDeduct.forEach { (partId, qty) ->
@@ -582,34 +586,51 @@ interface AppDao {
             val repair = getRepairById(repairRecordId)
             if (repair != null) {
                 val now = System.currentTimeMillis()
-                val config = getPayrollConfigOnce() ?: PayrollConfig()
-                val catalogList = getAllPointCatalogsList()
-                val pointResult = com.example.domain.EmployeePayrollCalculator.applyServicePointTransition(
-                    previous = repair,
-                    nextStatus = RepairStatus.DIAMBIL,
-                    technicianId = repair.technicianId,
-                    technicianName = repair.technicianName,
-                    difficulty = repair.difficulty,
-                    pointsReward = repair.pointsReward,
-                    isWarrantyClaim = repair.isWarrantyClaim,
-                    config = config,
-                    nowMillis = now,
-                    jenisServis = repair.jenisServis,
-                    pointCatalog = catalogList
-                )
-                val updatedRepair = repair.copy(
-                    status = RepairStatus.DIAMBIL,
-                    serviceFee = adjustedServiceFee ?: repair.serviceFee,
-                    usedPartsJson = usedPartsJson ?: repair.usedPartsJson,
-                    totalPrice = adjustedTotalPrice ?: ((adjustedServiceFee ?: repair.serviceFee) + (usedPartsPrice ?: 0.0)),
-                    warrantyDays = warrantyDays,
-                    updatedAt = now,
-                    completedAt = pointResult.completedAt ?: now,
-                    awardedPoints = pointResult.awardedPoints,
-                    pointsAwardedAt = pointResult.pointsAwardedAt,
-                    pickedUpAt = repair.pickedUpAt ?: now
-                )
-                insertRepairRecord(updatedRepair)
+                val isHandoverOnly = repair.status == RepairStatus.DIBATALKAN ||
+                    repair.status == RepairStatus.TIDAK_BISA
+                if (isHandoverOnly) {
+                    val updatedRepair = repair.copy(
+                        updatedAt = now,
+                        pickedUpAt = repair.pickedUpAt ?: now
+                    )
+                    insertRepairRecord(updatedRepair)
+                } else {
+                    val config = getPayrollConfigOnce() ?: PayrollConfig()
+                    val catalogList = getAllPointCatalogsList()
+                    val pointResult = com.example.domain.EmployeePayrollCalculator.applyServicePointTransition(
+                        previous = repair,
+                        nextStatus = RepairStatus.DIAMBIL,
+                        technicianId = repair.technicianId,
+                        technicianName = repair.technicianName,
+                        difficulty = repair.difficulty,
+                        pointsReward = repair.pointsReward,
+                        isWarrantyClaim = repair.isWarrantyClaim,
+                        config = config,
+                        nowMillis = now,
+                        jenisServis = repair.jenisServis,
+                        pointCatalog = catalogList
+                    )
+                    val resolvedTotalPrice = adjustedTotalPrice ?: ((adjustedServiceFee ?: repair.serviceFee) + (usedPartsPrice ?: 0.0))
+                    val resolvedFinalPrice = com.example.domain.RepairListHelper.resolveFinalPrice(
+                        previousFinalPrice = repair.finalPrice,
+                        explicitFinalPrice = adjustedFinalPrice,
+                        totalPrice = resolvedTotalPrice
+                    )
+                    val updatedRepair = repair.copy(
+                        status = RepairStatus.DIAMBIL,
+                        serviceFee = adjustedServiceFee ?: repair.serviceFee,
+                        usedPartsJson = usedPartsJson ?: repair.usedPartsJson,
+                        totalPrice = resolvedTotalPrice,
+                        warrantyDays = warrantyDays,
+                        updatedAt = now,
+                        completedAt = pointResult.completedAt ?: now,
+                        awardedPoints = pointResult.awardedPoints,
+                        pointsAwardedAt = pointResult.pointsAwardedAt,
+                        pickedUpAt = repair.pickedUpAt ?: now,
+                        finalPrice = resolvedFinalPrice
+                    )
+                    insertRepairRecord(updatedRepair)
+                }
             }
         }
 
