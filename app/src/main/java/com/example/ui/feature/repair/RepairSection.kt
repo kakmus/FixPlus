@@ -166,11 +166,8 @@ fun RepairSection(
     val statuses = remember { RepairStatus.values().toList() }
     val visibleStatuses = remember(repairsToShow, repairViewMode) {
         if (repairViewMode == RepairListMode.DIAMBIL) {
-            if (repairsToShow.any { it.status == RepairStatus.DIAMBIL }) {
-                listOf(RepairStatus.DIAMBIL)
-            } else {
-                emptyList()
-            }
+            listOf(RepairStatus.DIAMBIL, RepairStatus.DIBATALKAN, RepairStatus.TIDAK_BISA)
+                .filter { status -> repairsToShow.any { it.status == status } }
         } else {
             statuses.filter { status -> repairsToShow.any { it.status == status } }
         }

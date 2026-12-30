@@ -18,6 +18,8 @@ object RepairListHelper {
         repair.status == RepairStatus.DIAMBIL ||
             ((repair.status == RepairStatus.DIBATALKAN || repair.status == RepairStatus.TIDAK_BISA) && repair.pickedUpAt != null)
 
+    fun isPickedUp(repair: RepairRecord): Boolean = isTicketLocked(repair)
+
     fun resolveFinalPrice(
         previousFinalPrice: Double?,
         explicitFinalPrice: Double?,
@@ -42,7 +44,7 @@ object RepairListHelper {
                 val filtered = if (showPickedUpInCreatedMode) {
                     inPeriod
                 } else {
-                    inPeriod.filter { it.status != RepairStatus.DIAMBIL }
+                    inPeriod.filter { !isPickedUp(it) }
                 }
                 filtered.sortedWith(
                     compareByDescending<RepairRecord> { it.createdAt }
@@ -51,7 +53,7 @@ object RepairListHelper {
             }
             RepairListMode.DIAMBIL -> {
                 repairs
-                    .filter { it.status == RepairStatus.DIAMBIL && effectivePickedUpAt(it) >= periodStartMillis }
+                    .filter { isPickedUp(it) && effectivePickedUpAt(it) >= periodStartMillis }
                     .sortedWith(
                         compareByDescending<RepairRecord> { effectivePickedUpAt(it) }
                             .thenByDescending { it.id }
@@ -63,7 +65,7 @@ object RepairListHelper {
     fun countPickedUpInCreatedPeriod(
         repairs: List<RepairRecord>,
         periodStartMillis: Long
-    ): Int = repairs.count { it.createdAt >= periodStartMillis && it.status == RepairStatus.DIAMBIL }
+    ): Int = repairs.count { it.createdAt >= periodStartMillis && isPickedUp(it) }
 
     fun displayTimestampMillis(repair: RepairRecord, mode: RepairListMode): Long {
         return when (mode) {

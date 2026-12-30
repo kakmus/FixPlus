@@ -1,0 +1,2278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fix Pro - Uang</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f5f7f4;
+      --surface: #ffffff;
+      --surface-alt: #f0f3ef;
+      --border: #dfe4dd;
+      --border-strong: #c8d0c5;
+      --text: #151c17;
+      --text-muted: #5a655c;
+      --primary: #006d32;
+      --primary-hover: #005828;
+      --primary-soft: #e6f4eb;
+      --profit: #2563eb;
+      --profit-soft: #eff6ff;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --warning: #92400e;
+      --warning-soft: #fffbeb;
+      --warning-border: #fde68a;
+      --radius: 14px;
+      --radius-sm: 10px;
+      --shadow: 0 1px 2px rgba(16, 24, 18, 0.05), 0 1px 3px rgba(16, 24, 18, 0.03);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Buttons & Inputs */
+    button, input {
+      font-family: inherit;
+      font-size: inherit;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 14px;
+      min-height: 40px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-alt);
+      border-color: var(--border-strong);
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+
+    .btn-sm {
+      min-height: 34px;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+
+    .chip-btn {
+      padding: 8px 14px;
+      min-height: 38px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .chip-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .chip-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .input-date {
+      padding: 7px 10px;
+      min-height: 38px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    /* Auth Screen */
+    .auth-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 32px 28px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+
+    .brand-mark {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 14px;
+      border-radius: 14px;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+
+    .auth-title {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .auth-subtitle {
+      margin: 0 0 22px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .auth-error {
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+      font-size: 13px;
+      text-align: left;
+    }
+
+    .auth-note {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: left;
+    }
+
+    .auth-note code {
+      background: var(--surface-alt);
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 11.5px;
+    }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .topbar-logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .topbar-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+      line-height: 1.2;
+    }
+
+    .badge-readonly {
+      display: inline-block;
+      margin-top: 2px;
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .user-email {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 18px 16px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Filter Bar */
+    .filter-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .filter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .chip-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .custom-range {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .custom-range label {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .meta-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* Banners */
+    .banner {
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      border: 1px solid var(--warning-border);
+      background: var(--warning-soft);
+      color: var(--warning);
+      font-size: 13.5px;
+    }
+
+    .banner-danger {
+      border-color: var(--danger-border);
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .banner-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .banner-list {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--warning-border);
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (min-width: 560px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 960px) {
+      .kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .kpi-value.ok {
+      color: var(--primary);
+    }
+
+    .kpi-value.bad {
+      color: var(--danger);
+    }
+
+    .kpi-value.warn {
+      color: var(--warning);
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Section Card */
+    .section-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .section-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* Two-column layout on desktop */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (min-width: 960px) {
+      .split-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 460px;
+    }
+
+    th, td {
+      padding: 10px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    th {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-alt);
+      white-space: nowrap;
+    }
+
+    th.num, td.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    tr.total-row td {
+      font-weight: 700;
+      background: var(--surface-alt);
+      border-top: 1px solid var(--border-strong);
+      border-bottom: none;
+    }
+
+    tr.discount-row td {
+      color: var(--danger);
+    }
+
+    tr.clickable-row {
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+
+    tr.clickable-row:hover {
+      background: var(--primary-soft);
+    }
+
+    tr.clickable-row.selected {
+      background: var(--primary-soft);
+    }
+
+    tr.empty-month td {
+      color: var(--text-muted);
+    }
+
+    .text-pos {
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .text-neg {
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    .text-warn {
+      color: var(--warning);
+      font-weight: 600;
+    }
+
+    .text-muted {
+      color: var(--text-muted);
+    }
+
+    /* Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill-ok {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .pill-bad {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .pill-warn {
+      background: var(--warning-soft);
+      color: var(--warning);
+    }
+
+    .pill-muted {
+      background: var(--surface-alt);
+      color: var(--text-muted);
+    }
+
+    /* Stacked bar for Servis vs Sparepart */
+    .ratio-bar {
+      display: flex;
+      height: 12px;
+      width: 100%;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--surface-alt);
+      margin-bottom: 14px;
+    }
+
+    .ratio-service {
+      background: var(--primary);
+      height: 100%;
+      transition: width 0.25s;
+    }
+
+    .ratio-retail {
+      background: var(--profit);
+      height: 100%;
+      transition: width 0.25s;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    .dot-service { background: var(--primary); }
+    .dot-retail { background: var(--profit); }
+
+    /* Chart */
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .chart-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      position: relative;
+    }
+
+    .chart-svg {
+      display: block;
+      width: 100%;
+      min-width: 660px;
+      height: 260px;
+    }
+
+    .chart-bar {
+      cursor: pointer;
+      transition: opacity 0.12s;
+    }
+
+    .chart-bar:hover {
+      opacity: 0.8;
+    }
+
+    .chart-tooltip {
+      position: fixed;
+      z-index: 60;
+      pointer-events: none;
+      background: #151c17;
+      color: #fff;
+      padding: 8px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      white-space: nowrap;
+    }
+
+    /* Daily Breakdown Drawer / Panel */
+    .daily-panel {
+      margin-top: 16px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      padding: 14px;
+    }
+
+    .daily-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .daily-panel-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .daily-table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
+    }
+
+    .footnote {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .loading-state {
+      padding: 28px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    @media print {
+      .topbar-actions, .filter-card .chip-group, .custom-range, .btn {
+        display: none !important;
+      }
+      body {
+        background: #fff;
+      }
+      .section-card, .kpi-card {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- AUTH VIEW -->
+  <div id="authView" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-mark">FP</div>
+      <h1 class="auth-title">Fix Pro - Uang</h1>
+      <p class="auth-subtitle">Portal laporan keuangan hanya baca (zona waktu WIB / Asia/Jakarta).</p>
+
+      <div id="authError" class="auth-error hidden"></div>
+
+      <button id="btnSignIn" class="btn btn-primary" style="width: 100%;" type="button">
+        Masuk dengan Google
+      </button>
+
+      <div id="wrongAccountActions" class="hidden" style="margin-top: 10px;">
+        <button id="btnSignOutWrong" class="btn" style="width: 100%;" type="button">
+          Keluar &amp; ganti akun
+        </button>
+      </div>
+
+      <div class="auth-note">
+        <strong>Catatan konfigurasi:</strong><br />
+        Isi konstanta <code>firebaseConfig</code> dan <code>OWNER_EMAIL</code> di bagian atas skrip file ini sebelum digunakan. Portal ini hanya melakukan pembacaan data ke database Firestore <code>ai-studio-android-servishp-25c455cb-8158-4fd1-8c81-222ab104180e</code>.
+      </div>
+    </div>
+  </div>
+
+  <!-- APP VIEW -->
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <div class="topbar-logo">FP</div>
+          <div>
+            <h1 class="topbar-title">Fix Pro - Uang</h1>
+            <span class="badge-readonly">Hanya Baca · WIB</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="userEmailLabel" class="user-email"></span>
+          <button id="btnRefresh" class="btn btn-sm" type="button">Muat ulang</button>
+          <button id="btnSignOut" class="btn btn-sm" type="button">Keluar</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Period Filter -->
+      <section class="filter-card">
+        <div class="filter-row">
+          <div class="chip-group" role="tablist" aria-label="Pilih periode laporan">
+            <button class="chip-btn active" data-preset="today" type="button">Hari ini</button>
+            <button class="chip-btn" data-preset="7days" type="button">7 hari</button>
+            <button class="chip-btn" data-preset="month" type="button">Bulan ini</button>
+            <button class="chip-btn" data-preset="custom" type="button">Rentang</button>
+          </div>
+          <div id="customRangeControls" class="custom-range hidden">
+            <label for="dateFrom">Dari</label>
+            <input id="dateFrom" class="input-date" type="date" />
+            <label for="dateTo">Sampai</label>
+            <input id="dateTo" class="input-date" type="date" />
+            <button id="btnApplyRange" class="btn btn-primary btn-sm" type="button">Terapkan</button>
+          </div>
+        </div>
+        <div class="meta-line">
+          <span id="activePeriodLabel">Periode: —</span>
+          <span id="lastLoadedLabel">Data dimuat: —</span>
+        </div>
+      </section>
+
+      <!-- Error Banner -->
+      <div id="errorBanner" class="banner banner-danger hidden"></div>
+
+      <!-- Zero-Cost Warning Banner -->
+      <div id="zeroCostBanner" class="banner hidden">
+        <div class="banner-header">
+          <span id="zeroCostText"></span>
+          <button id="btnToggleZeroCost" class="btn btn-sm" type="button">Lihat daftar</button>
+        </div>
+        <div id="zeroCostList" class="banner-list hidden"></div>
+      </div>
+
+      <!-- Loading Indicator -->
+      <div id="loadingBox" class="section-card loading-state hidden">
+        Memuat data laporan dari Firestore...
+      </div>
+
+      <div id="dashboardContent" class="hidden" style="display: flex; flex-direction: column; gap: 16px;">
+        <!-- 1. KPI Cards -->
+        <section class="kpi-grid" aria-label="Ringkasan utama">
+          <div class="kpi-card">
+            <div class="kpi-label">Omzet</div>
+            <div id="kpiRevenue" class="kpi-value tabular">Rp 0</div>
+            <div id="kpiRevenueSub" class="kpi-sub">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Laba kotor</div>
+            <div id="kpiProfit" class="kpi-value tabular">Rp 0</div>
+            <div id="kpiProfitSub" class="kpi-sub">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Jumlah transaksi</div>
+            <div id="kpiTxCount" class="kpi-value tabular">0</div>
+            <div id="kpiTxSub" class="kpi-sub">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Status kas</div>
+            <div id="kpiCashStatus" class="kpi-value tabular">—</div>
+            <div id="kpiCashSub" class="kpi-sub">—</div>
+          </div>
+        </section>
+
+        <!-- 2. Source Table + 3. Servis vs Sparepart -->
+        <div class="split-grid">
+          <section class="section-card">
+            <div class="section-head">
+              <h2 class="section-title">Rincian Sumber Pendapatan</h2>
+              <span class="section-sub">Diskon dicatat sebagai minus</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sumber</th>
+                    <th class="num">Omzet</th>
+                    <th class="num">Modal</th>
+                    <th class="num">Laba</th>
+                  </tr>
+                </thead>
+                <tbody id="sourceTableBody"></tbody>
+              </table>
+            </div>
+            <div id="sourceFootnote" class="footnote hidden"></div>
+          </section>
+
+          <section class="section-card">
+            <div class="section-head">
+              <h2 class="section-title">Servis vs Sparepart</h2>
+              <span class="section-sub">Berdasarkan isi transaksi</span>
+            </div>
+            <div class="ratio-bar" aria-hidden="true">
+              <div id="ratioServiceBar" class="ratio-service" style="width: 0%;"></div>
+              <div id="ratioRetailBar" class="ratio-retail" style="width: 0%;"></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Kategori</th>
+                    <th class="num">Jml</th>
+                    <th class="num">Omzet</th>
+                    <th class="num">Laba</th>
+                    <th class="num">%</th>
+                  </tr>
+                </thead>
+                <tbody id="segmentTableBody"></tbody>
+              </table>
+            </div>
+            <div id="segmentFootnote" class="footnote hidden"></div>
+          </section>
+        </div>
+
+        <!-- 4. Cash Drawer Sessions -->
+        <section class="section-card">
+          <div class="section-head">
+            <h2 class="section-title">Kas Laci per Shift</h2>
+            <span id="drawerCountLabel" class="section-sub">0 shift</span>
+          </div>
+          <div class="table-wrap">
+            <table style="min-width: 720px;">
+              <thead>
+                <tr>
+                  <th>Shift</th>
+                  <th>Status</th>
+                  <th>Waktu (WIB)</th>
+                  <th>Petugas</th>
+                  <th class="num">Seharusnya</th>
+                  <th class="num">Dihitung</th>
+                  <th class="num">Selisih</th>
+                </tr>
+              </thead>
+              <tbody id="drawerTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 5. Month-to-Date Comparison -->
+        <section class="section-card">
+          <div class="section-head">
+            <h2 class="section-title">Banding Bulan Lalu</h2>
+            <span id="mtdRangeLabel" class="section-sub">—</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Metrik</th>
+                  <th class="num">Bulan ini</th>
+                  <th class="num">Bulan lalu</th>
+                  <th class="num">Selisih</th>
+                  <th class="num">Perubahan</th>
+                </tr>
+              </thead>
+              <tbody id="mtdTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 6. Last 12 Months Chart & Table -->
+        <section class="section-card">
+          <div class="section-head">
+            <h2 class="section-title">12 Bulan Terakhir</h2>
+            <span class="section-sub">Ketuk batang grafik atau baris bulan untuk rincian harian</span>
+          </div>
+
+          <div class="chart-legend">
+            <span><span class="dot dot-service"></span>Omzet</span>
+            <span><span class="dot" style="background: var(--profit);"></span>Laba kotor</span>
+          </div>
+
+          <div class="chart-scroll">
+            <svg id="chart12Months" class="chart-svg" viewBox="0 0 960 260" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Grafik batang omzet dan laba kotor 12 bulan terakhir"></svg>
+          </div>
+
+          <div class="table-wrap" style="margin-top: 14px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Bulan</th>
+                  <th class="num">Transaksi</th>
+                  <th class="num">Omzet</th>
+                  <th class="num">Modal</th>
+                  <th class="num">Laba kotor</th>
+                </tr>
+              </thead>
+              <tbody id="monthlyTableBody"></tbody>
+            </table>
+          </div>
+
+          <!-- Daily breakdown panel -->
+          <div id="dailyPanel" class="daily-panel hidden">
+            <div class="daily-panel-head">
+              <h3 id="dailyPanelTitle" class="daily-panel-title">Rincian Harian</h3>
+              <button id="btnCloseDaily" class="btn btn-sm" type="button">Tutup</button>
+            </div>
+            <div class="daily-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th class="num">Transaksi</th>
+                    <th class="num">Omzet</th>
+                    <th class="num">Modal</th>
+                    <th class="num">Laba kotor</th>
+                  </tr>
+                </thead>
+                <tbody id="dailyTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="chartTooltip" class="chart-tooltip hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      query,
+      where,
+      orderBy,
+      getDocs
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // KONFIGURASI — ISI SENDIRI SEBELUM DIGUNAKAN
+    // =========================================================================
+    const OWNER_EMAIL = "ISI_EMAIL_OWNER@gmail.com";
+    const FIRESTORE_DATABASE_ID = "ai-studio-android-servishp-25c455cb-8158-4fd1-8c81-222ab104180e";
+
+    const firebaseConfig = {
+      apiKey: "ISI_API_KEY",
+      authDomain: "ISI_PROJECT_ID.firebaseapp.com",
+      projectId: "ISI_PROJECT_ID",
+      storageBucket: "ISI_PROJECT_ID.firebasestorage.app",
+      messagingSenderId: "ISI_MESSAGING_SENDER_ID",
+      appId: "ISI_APP_ID"
+    };
+
+    // =========================================================================
+    // UTILITAS ZONA WAKTU ASIA/JAKARTA (WIB = UTC+7, tanpa DST) & FORMAT RUPIAH
+    // =========================================================================
+    const WIB_TZ = "Asia/Jakarta";
+    const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+    const MONTH_NAMES = [
+      "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+      "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    ];
+    const MONTH_SHORT = [
+      "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+      "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    ];
+
+    const idrFormatter = new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
+      maximumFractionDigits: 0
+    });
+
+    const dateTimeFmt = new Intl.DateTimeFormat("id-ID", {
+      timeZone: WIB_TZ,
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    });
+
+    const shortDateTimeFmt = new Intl.DateTimeFormat("id-ID", {
+      timeZone: WIB_TZ,
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+
+    const dateLabelFmt = new Intl.DateTimeFormat("id-ID", {
+      timeZone: WIB_TZ,
+      day: "2-digit",
+      month: "short",
+      year: "numeric"
+    });
+
+    function num(value) {
+      const n = Number(value);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function formatRp(value) {
+      const rounded = Math.round(num(value));
+      if (rounded === 0) return "Rp 0";
+      return idrFormatter.format(rounded).replace(/\u00A0/g, " ");
+    }
+
+    function formatSignedRp(value) {
+      const rounded = Math.round(num(value));
+      if (rounded === 0) return "Rp 0";
+      return rounded > 0 ? `+${formatRp(rounded)}` : formatRp(rounded);
+    }
+
+    function formatCompactRp(value) {
+      const abs = Math.abs(num(value));
+      const sign = value < 0 ? "-" : "";
+      if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(1).replace(".", ",")} M`;
+      if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1).replace(".", ",")} jt`;
+      if (abs >= 1_000) return `${sign}${Math.round(abs / 1_000)} rb`;
+      return `${sign}${Math.round(abs)}`;
+    }
+
+    function formatPct(value, decimals = 1) {
+      if (!Number.isFinite(value)) return "—";
+      return `${value.toFixed(decimals).replace(".", ",")}%`;
+    }
+
+    function wibParts(ms) {
+      const d = new Date(ms + WIB_OFFSET_MS);
+      return {
+        year: d.getUTCFullYear(),
+        month: d.getUTCMonth(), // 0-11
+        day: d.getUTCDate(),
+        dayOfWeek: d.getUTCDay()
+      };
+    }
+
+    function wibStartOfDay(year, month, day) {
+      return Date.UTC(year, month, day, 0, 0, 0, 0) - WIB_OFFSET_MS;
+    }
+
+    function wibEndOfDay(year, month, day) {
+      return Date.UTC(year, month, day, 23, 59, 59, 999) - WIB_OFFSET_MS;
+    }
+
+    function daysInMonth(year, month) {
+      return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    }
+
+    function toDateInputValue(year, month, day) {
+      const mm = String(month + 1).padStart(2, "0");
+      const dd = String(day).padStart(2, "0");
+      return `${year}-${mm}-${dd}`;
+    }
+
+    function parseDateInput(str) {
+      if (!str || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+      const [y, m, d] = str.split("-").map(Number);
+      if (!y || m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m - 1)) return null;
+      return { year: y, month: m - 1, day: d };
+    }
+
+    function shiftMonth(year, month, delta) {
+      const total = year * 12 + month + delta;
+      return {
+        year: Math.floor(total / 12),
+        month: ((total % 12) + 12) % 12
+      };
+    }
+
+    function monthKey(year, month) {
+      return `${year}-${String(month + 1).padStart(2, "0")}`;
+    }
+
+    function dayKey(year, month, day) {
+      return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+
+    function el(tag, attrs = {}, text = null) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "class") node.className = v;
+        else if (k === "style") node.setAttribute("style", v);
+        else if (k.startsWith("data-")) node.setAttribute(k, v);
+        else node[k] = v;
+      }
+      if (text !== null) node.textContent = text;
+      return node;
+    }
+
+    function svgEl(tag, attrs = {}, text = null) {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        node.setAttribute(k, String(v));
+      }
+      if (text !== null) node.textContent = text;
+      return node;
+    }
+
+    function clearNode(node) {
+      while (node.firstChild) node.removeChild(node.firstChild);
+    }
+
+    // =========================================================================
+    // PEMROSESAN & PERHITUNGAN DATA TRANSAKSI
+    // =========================================================================
+    function classifyItemType(rawItemType, rawName) {
+      const t = String(rawItemType || "").trim().toLowerCase();
+      if (t === "service") return "service";
+      if (t === "sparepart" || t === "external_sparepart") return "parts";
+      if (t === "retail") return "retail";
+      if (t === "other") return "other";
+
+      // Fallback hanya bila data lama tidak memiliki itemType
+      const name = String(rawName || "").toLowerCase();
+      if (name.includes("jasa servis") || name.includes("service")) return "service";
+      if (name.includes("sparepart")) return "parts";
+      return "other";
+    }
+
+    function parseItems(itemsJson) {
+      if (typeof itemsJson !== "string" || !itemsJson.trim()) return [];
+      try {
+        const parsed = JSON.parse(itemsJson);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.map((item) => {
+          const name = String(item?.name || "Item").trim();
+          const qty = num(item?.qty);
+          const price = num(item?.price);
+          const costPrice = num(item?.costPrice);
+          const category = classifyItemType(item?.itemType, name);
+          return {
+            name,
+            qty,
+            price,
+            costPrice,
+            itemType: String(item?.itemType || ""),
+            category
+          };
+        });
+      } catch {
+        return [];
+      }
+    }
+
+    function aggregateTransactions(rawTxList) {
+      let validCount = 0;
+      let voidedCount = 0;
+      let omzet = 0;
+      let modal = 0;
+      let discountTotal = 0;
+      let itemGrossTotal = 0;
+
+      const sources = {
+        service: { label: "Jasa", rev: 0, cost: 0 },
+        parts: { label: "Part servis", rev: 0, cost: 0 },
+        retail: { label: "Barang", rev: 0, cost: 0 },
+        other: { label: "Lainnya", rev: 0, cost: 0 }
+      };
+
+      const segments = {
+        serviceTx: { label: "Servis", count: 0, rev: 0, profit: 0 },
+        retailTx: { label: "Sparepart", count: 0, rev: 0, profit: 0 },
+        emptyTx: 0
+      };
+
+      const zeroCostItems = [];
+      let zeroCostQtyTotal = 0;
+
+      for (const tx of rawTxList) {
+        if (tx.isVoided === true) {
+          voidedCount++;
+          continue;
+        }
+        validCount++;
+
+        const grandTotal = num(tx.grandTotal);
+        const discount = num(tx.discount);
+        const items = parseItems(tx.itemsJson);
+
+        let txCost = 0;
+        let hasNonRetail = false;
+        let hasRetail = false;
+
+        for (const item of items) {
+          const lineRev = item.price * item.qty;
+          const lineCost = item.costPrice * item.qty;
+
+          sources[item.category].rev += lineRev;
+          sources[item.category].cost += lineCost;
+          itemGrossTotal += lineRev;
+          txCost += lineCost;
+
+          if (item.category === "retail") {
+            hasRetail = true;
+          } else {
+            hasNonRetail = true;
+          }
+
+          if ((item.category === "parts" || item.category === "retail") && item.costPrice <= 0 && item.qty > 0) {
+            zeroCostQtyTotal += item.qty;
+            zeroCostItems.push({
+              invoiceNumber: String(tx.invoiceNumber || "—"),
+              timestamp: num(tx.timestamp),
+              name: item.name,
+              qty: item.qty,
+              price: item.price,
+              categoryLabel: item.category === "retail" ? "Barang" : "Part servis"
+            });
+          }
+        }
+
+        omzet += grandTotal;
+        modal += txCost;
+        discountTotal += discount;
+
+        const txProfit = grandTotal - txCost;
+        if (hasNonRetail) {
+          segments.serviceTx.count++;
+          segments.serviceTx.rev += grandTotal;
+          segments.serviceTx.profit += txProfit;
+        } else if (hasRetail) {
+          segments.retailTx.count++;
+          segments.retailTx.rev += grandTotal;
+          segments.retailTx.profit += txProfit;
+        } else {
+          segments.emptyTx++;
+        }
+      }
+
+      const labaKotor = omzet - modal;
+      const reconciliationDiff = omzet - (itemGrossTotal - discountTotal);
+
+      return {
+        validCount,
+        voidedCount,
+        omzet,
+        modal,
+        labaKotor,
+        discountTotal,
+        sources,
+        segments,
+        reconciliationDiff,
+        zeroCostItems,
+        zeroCostQtyTotal
+      };
+    }
+
+    // =========================================================================
+    // STATE & ELEMEN DOM
+    // =========================================================================
+    const ui = {
+      authView: document.getElementById("authView"),
+      authError: document.getElementById("authError"),
+      btnSignIn: document.getElementById("btnSignIn"),
+      wrongAccountActions: document.getElementById("wrongAccountActions"),
+      btnSignOutWrong: document.getElementById("btnSignOutWrong"),
+
+      appView: document.getElementById("appView"),
+      userEmailLabel: document.getElementById("userEmailLabel"),
+      btnRefresh: document.getElementById("btnRefresh"),
+      btnSignOut: document.getElementById("btnSignOut"),
+
+      customRangeControls: document.getElementById("customRangeControls"),
+      dateFrom: document.getElementById("dateFrom"),
+      dateTo: document.getElementById("dateTo"),
+      btnApplyRange: document.getElementById("btnApplyRange"),
+      activePeriodLabel: document.getElementById("activePeriodLabel"),
+      lastLoadedLabel: document.getElementById("lastLoadedLabel"),
+
+      errorBanner: document.getElementById("errorBanner"),
+      zeroCostBanner: document.getElementById("zeroCostBanner"),
+      zeroCostText: document.getElementById("zeroCostText"),
+      btnToggleZeroCost: document.getElementById("btnToggleZeroCost"),
+      zeroCostList: document.getElementById("zeroCostList"),
+
+      loadingBox: document.getElementById("loadingBox"),
+      dashboardContent: document.getElementById("dashboardContent"),
+
+      kpiRevenue: document.getElementById("kpiRevenue"),
+      kpiRevenueSub: document.getElementById("kpiRevenueSub"),
+      kpiProfit: document.getElementById("kpiProfit"),
+      kpiProfitSub: document.getElementById("kpiProfitSub"),
+      kpiTxCount: document.getElementById("kpiTxCount"),
+      kpiTxSub: document.getElementById("kpiTxSub"),
+      kpiCashStatus: document.getElementById("kpiCashStatus"),
+      kpiCashSub: document.getElementById("kpiCashSub"),
+
+      sourceTableBody: document.getElementById("sourceTableBody"),
+      sourceFootnote: document.getElementById("sourceFootnote"),
+
+      ratioServiceBar: document.getElementById("ratioServiceBar"),
+      ratioRetailBar: document.getElementById("ratioRetailBar"),
+      segmentTableBody: document.getElementById("segmentTableBody"),
+      segmentFootnote: document.getElementById("segmentFootnote"),
+
+      drawerCountLabel: document.getElementById("drawerCountLabel"),
+      drawerTableBody: document.getElementById("drawerTableBody"),
+
+      mtdRangeLabel: document.getElementById("mtdRangeLabel"),
+      mtdTableBody: document.getElementById("mtdTableBody"),
+
+      chart12Months: document.getElementById("chart12Months"),
+      monthlyTableBody: document.getElementById("monthlyTableBody"),
+      dailyPanel: document.getElementById("dailyPanel"),
+      dailyPanelTitle: document.getElementById("dailyPanelTitle"),
+      dailyTableBody: document.getElementById("dailyTableBody"),
+      btnCloseDaily: document.getElementById("btnCloseDaily"),
+
+      chartTooltip: document.getElementById("chartTooltip")
+    };
+
+    const state = {
+      preset: "today",
+      customFrom: null,
+      customTo: null,
+      selectedMonthKey: null,
+      last12Tx: [],
+      last12Months: [],
+      isLoading: false
+    };
+
+    function showAuthError(msg, showLogout = false) {
+      ui.authError.textContent = msg;
+      ui.authError.classList.remove("hidden");
+      ui.wrongAccountActions.classList.toggle("hidden", !showLogout);
+    }
+
+    function hideAuthError() {
+      ui.authError.classList.add("hidden");
+      ui.authError.textContent = "";
+      ui.wrongAccountActions.classList.add("hidden");
+    }
+
+    function isConfigReady() {
+      const apiKey = String(firebaseConfig.apiKey || "").trim();
+      const projectId = String(firebaseConfig.projectId || "").trim();
+      const owner = String(OWNER_EMAIL || "").trim();
+      return (
+        apiKey && !apiKey.startsWith("ISI_") &&
+        projectId && !projectId.startsWith("ISI_") &&
+        owner && !owner.startsWith("ISI_")
+      );
+    }
+
+    // Inisialisasi default input tanggal (Hari ini WIB)
+    const initialNow = wibParts(Date.now());
+    ui.dateFrom.value = toDateInputValue(initialNow.year, initialNow.month, initialNow.day);
+    ui.dateTo.value = toDateInputValue(initialNow.year, initialNow.month, initialNow.day);
+
+    // =========================================================================
+    // FIREBASE INIT (HANYA BACA)
+    // =========================================================================
+    let auth = null;
+    let db = null;
+
+    if (!isConfigReady()) {
+      showAuthError(
+        "Konfigurasi belum diisi. Lengkapi firebaseConfig dan OWNER_EMAIL di file index.html terlebih dahulu."
+      );
+      ui.btnSignIn.disabled = true;
+    } else {
+      const app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app, FIRESTORE_DATABASE_ID);
+    }
+
+    // =========================================================================
+    // QUERY FIRESTORE (SELALU DIBATASI RENTANG TANGGAL)
+    // =========================================================================
+    async function fetchTransactionsInRange(startMs, endMs) {
+      const q = query(
+        collection(db, "transactions"),
+        where("timestamp", ">=", startMs),
+        where("timestamp", "<=", endMs),
+        orderBy("timestamp", "asc")
+      );
+      const snap = await getDocs(q);
+      return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    }
+
+    async function fetchCashSessionsInRange(startMs, endMs) {
+      const q = query(
+        collection(db, "cash_drawer_sessions"),
+        where("openedAt", ">=", startMs),
+        where("openedAt", "<=", endMs),
+        orderBy("openedAt", "asc")
+      );
+      const snap = await getDocs(q);
+      return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    }
+
+    function getSelectedRange() {
+      const now = wibParts(Date.now());
+      if (state.preset === "today") {
+        return {
+          startMs: wibStartOfDay(now.year, now.month, now.day),
+          endMs: wibEndOfDay(now.year, now.month, now.day),
+          label: `Hari ini (${dateLabelFmt.format(new Date(wibStartOfDay(now.year, now.month, now.day)))})`
+        };
+      }
+      if (state.preset === "7days") {
+        const startAnchor = wibStartOfDay(now.year, now.month, now.day) - 6 * 24 * 60 * 60 * 1000;
+        const endMs = wibEndOfDay(now.year, now.month, now.day);
+        return {
+          startMs: startAnchor,
+          endMs,
+          label: `7 hari (${dateLabelFmt.format(new Date(startAnchor))} – ${dateLabelFmt.format(new Date(endMs))})`
+        };
+      }
+      if (state.preset === "month") {
+        const startMs = wibStartOfDay(now.year, now.month, 1);
+        const endMs = wibEndOfDay(now.year, now.month, now.day);
+        return {
+          startMs,
+          endMs,
+          label: `Bulan ini (${dateLabelFmt.format(new Date(startMs))} – ${dateLabelFmt.format(new Date(endMs))})`
+        };
+      }
+      const from = state.customFrom || now;
+      const to = state.customTo || now;
+      const startMs = wibStartOfDay(from.year, from.month, from.day);
+      const endMs = wibEndOfDay(to.year, to.month, to.day);
+      return {
+        startMs,
+        endMs,
+        label: `${dateLabelFmt.format(new Date(startMs))} – ${dateLabelFmt.format(new Date(endMs))}`
+      };
+    }
+
+    function getMtdComparisonRanges() {
+      const now = wibParts(Date.now());
+      const prev = shiftMonth(now.year, now.month, -1);
+      const prevDay = Math.min(now.day, daysInMonth(prev.year, prev.month));
+
+      return {
+        current: {
+          startMs: wibStartOfDay(now.year, now.month, 1),
+          endMs: wibEndOfDay(now.year, now.month, now.day),
+          label: `1–${now.day} ${MONTH_SHORT[now.month]} ${now.year}`
+        },
+        previous: {
+          startMs: wibStartOfDay(prev.year, prev.month, 1),
+          endMs: wibEndOfDay(prev.year, prev.month, prevDay),
+          label: `1–${prevDay} ${MONTH_SHORT[prev.month]} ${prev.year}`
+        }
+      };
+    }
+
+    function get12MonthsRange() {
+      const now = wibParts(Date.now());
+      const startMonth = shiftMonth(now.year, now.month, -11);
+      const startMs = wibStartOfDay(startMonth.year, startMonth.month, 1);
+      const endMs = wibEndOfDay(now.year, now.month, now.day);
+
+      const months = [];
+      for (let i = 0; i < 12; i++) {
+        const m = shiftMonth(startMonth.year, startMonth.month, i);
+        months.push({
+          key: monthKey(m.year, m.month),
+          year: m.year,
+          month: m.month,
+          label: `${MONTH_SHORT[m.month]} ${String(m.year).slice(-2)}`,
+          fullLabel: `${MONTH_NAMES[m.month]} ${m.year}`
+        });
+      }
+      return { startMs, endMs, months };
+    }
+
+    // =========================================================================
+    // RENDER BAGIAN-BAGIAN LAPORAN
+    // =========================================================================
+    function renderZeroCostWarning(agg) {
+      const items = agg.zeroCostItems;
+      if (!items.length) {
+        ui.zeroCostBanner.classList.add("hidden");
+        ui.zeroCostList.classList.add("hidden");
+        return;
+      }
+
+      ui.zeroCostBanner.classList.remove("hidden");
+      ui.zeroCostText.textContent =
+        `Peringatan: ${items.length} baris item part/barang (${agg.zeroCostQtyTotal} pcs) memiliki harga modal Rp 0 pada periode ini. Laba kotor bisa tampak lebih tinggi dari sebenarnya.`;
+
+      clearNode(ui.zeroCostList);
+      const table = el("table", { style: "min-width: 480px; background: #fff; border-radius: 8px; overflow: hidden;" });
+      const thead = el("thead");
+      const htr = el("tr");
+      ["Faktur", "Waktu", "Item", "Jenis", "Qty", "Harga Jual"].forEach((h, i) => {
+        htr.appendChild(el("th", { class: i >= 4 ? "num" : "" }, h));
+      });
+      thead.appendChild(htr);
+      table.appendChild(thead);
+
+      const tbody = el("tbody");
+      items.forEach((item) => {
+        const tr = el("tr");
+        tr.appendChild(el("td", {}, item.invoiceNumber));
+        tr.appendChild(el("td", {}, item.timestamp ? shortDateTimeFmt.format(new Date(item.timestamp)) : "—"));
+        tr.appendChild(el("td", {}, item.name));
+        tr.appendChild(el("td", {}, item.categoryLabel));
+        tr.appendChild(el("td", { class: "num tabular" }, String(item.qty)));
+        tr.appendChild(el("td", { class: "num tabular" }, formatRp(item.price)));
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      ui.zeroCostList.appendChild(table);
+    }
+
+    function renderKpis(agg, sessions) {
+      const margin = agg.omzet > 0 ? (agg.labaKotor / agg.omzet) * 100 : 0;
+
+      ui.kpiRevenue.textContent = formatRp(agg.omzet);
+      ui.kpiRevenueSub.textContent = `Modal: ${formatRp(agg.modal)}`;
+
+      ui.kpiProfit.textContent = formatRp(agg.labaKotor);
+      ui.kpiProfit.className = `kpi-value tabular ${agg.labaKotor < 0 ? "bad" : ""}`;
+      ui.kpiProfitSub.textContent = `Margin: ${agg.omzet > 0 ? formatPct(margin) : "—"}`;
+
+      ui.kpiTxCount.textContent = String(agg.validCount);
+      ui.kpiTxSub.textContent = agg.voidedCount > 0
+        ? `${agg.voidedCount} transaksi void diabaikan`
+        : "Tidak ada transaksi void";
+
+      // Status kas laci
+      const openSessions = sessions.filter((s) => String(s.status || "").toUpperCase() === "OPEN");
+      const closedSessions = sessions.filter((s) => String(s.status || "").toUpperCase() !== "OPEN");
+
+      if (openSessions.length > 0) {
+        ui.kpiCashStatus.textContent = "Belum ditutup";
+        ui.kpiCashStatus.className = "kpi-value tabular warn";
+        ui.kpiCashSub.textContent = `${openSessions.length} shift masih OPEN` +
+          (closedSessions.length > 0 ? ` · ${closedSessions.length} sudah ditutup` : "");
+      } else if (sessions.length === 0) {
+        ui.kpiCashStatus.textContent = "Belum ada shift";
+        ui.kpiCashStatus.className = "kpi-value tabular";
+        ui.kpiCashSub.textContent = "Tidak ada sesi kas pada periode ini";
+      } else {
+        const totalDisc = closedSessions.reduce((acc, s) => acc + num(s.discrepancy), 0);
+        const totalAbsDisc = closedSessions.reduce((acc, s) => acc + Math.abs(num(s.discrepancy)), 0);
+        const anyNonZero = closedSessions.some((s) => Math.abs(num(s.discrepancy)) >= 1);
+        if (!anyNonZero && Math.abs(totalDisc) < 1) {
+          ui.kpiCashStatus.textContent = "Cocok";
+          ui.kpiCashStatus.className = "kpi-value tabular ok";
+          ui.kpiCashSub.textContent = `${closedSessions.length} shift sesuai hitungan`;
+        } else if (Math.abs(totalDisc) < 1) {
+          ui.kpiCashStatus.textContent = `Selisih ${formatRp(totalAbsDisc)}`;
+          ui.kpiCashStatus.className = "kpi-value tabular bad";
+          ui.kpiCashSub.textContent = `Ada selisih saling menutupi (${closedSessions.length} shift)`;
+        } else {
+          ui.kpiCashStatus.textContent = `Selisih ${formatRp(Math.abs(totalDisc))}`;
+          ui.kpiCashStatus.className = "kpi-value tabular bad";
+          const signHint = totalDisc < 0 ? "Kurang" : "Lebih";
+          ui.kpiCashSub.textContent = `${signHint} (${closedSessions.length} shift)`;
+        }
+      }
+    }
+
+    function renderSourceTable(agg) {
+      clearNode(ui.sourceTableBody);
+      const rows = [
+        { label: "Jasa", rev: agg.sources.service.rev, cost: agg.sources.service.cost },
+        { label: "Part servis", rev: agg.sources.parts.rev, cost: agg.sources.parts.cost },
+        { label: "Barang", rev: agg.sources.retail.rev, cost: agg.sources.retail.cost },
+        { label: "Lainnya", rev: agg.sources.other.rev, cost: agg.sources.other.cost }
+      ];
+
+      rows.forEach((r) => {
+        const profit = r.rev - r.cost;
+        const tr = el("tr");
+        tr.appendChild(el("td", {}, r.label));
+        tr.appendChild(el("td", { class: "num tabular" }, formatRp(r.rev)));
+        tr.appendChild(el("td", { class: "num tabular" }, formatRp(r.cost)));
+        tr.appendChild(el("td", { class: `num tabular ${profit < 0 ? "text-neg" : ""}` }, formatRp(profit)));
+        ui.sourceTableBody.appendChild(tr);
+      });
+
+      // Diskon baris minus
+      const dVal = -Math.abs(agg.discountTotal);
+      const dtr = el("tr", { class: agg.discountTotal > 0 ? "discount-row" : "" });
+      dtr.appendChild(el("td", {}, "Diskon"));
+      dtr.appendChild(el("td", { class: "num tabular" }, agg.discountTotal > 0 ? formatRp(dVal) : "Rp 0"));
+      dtr.appendChild(el("td", { class: "num tabular" }, "Rp 0"));
+      dtr.appendChild(el("td", { class: "num tabular" }, agg.discountTotal > 0 ? formatRp(dVal) : "Rp 0"));
+      ui.sourceTableBody.appendChild(dtr);
+
+      // Total (sesuai grandTotal - modal)
+      const totalTr = el("tr", { class: "total-row" });
+      totalTr.appendChild(el("td", {}, "Total"));
+      totalTr.appendChild(el("td", { class: "num tabular" }, formatRp(agg.omzet)));
+      totalTr.appendChild(el("td", { class: "num tabular" }, formatRp(agg.modal)));
+      totalTr.appendChild(el("td", { class: `num tabular ${agg.labaKotor < 0 ? "text-neg" : ""}` }, formatRp(agg.labaKotor)));
+      ui.sourceTableBody.appendChild(totalTr);
+
+      if (Math.abs(agg.reconciliationDiff) >= 1) {
+        ui.sourceFootnote.classList.remove("hidden");
+        ui.sourceFootnote.textContent =
+          `Selisih pembulatan/penyesuaian antara total item dikurangi diskon dan grandTotal: ${formatSignedRp(agg.reconciliationDiff)}. Baris Total mengikuti jumlah grandTotal.`;
+      } else {
+        ui.sourceFootnote.classList.add("hidden");
+      }
+    }
+
+    function renderSegmentTable(agg) {
+      clearNode(ui.segmentTableBody);
+      const s = agg.segments.serviceTx;
+      const r = agg.segments.retailTx;
+      const totalSegRev = s.rev + r.rev;
+      const sPct = totalSegRev > 0 ? (s.rev / totalSegRev) * 100 : 0;
+      const rPct = totalSegRev > 0 ? (r.rev / totalSegRev) * 100 : 0;
+
+      ui.ratioServiceBar.style.width = `${sPct}%`;
+      ui.ratioRetailBar.style.width = `${rPct}%`;
+
+      [
+        { data: s, dot: "dot-service", pct: sPct },
+        { data: r, dot: "dot-retail", pct: rPct }
+      ].forEach((row) => {
+        const tr = el("tr");
+        const nameTd = el("td");
+        nameTd.appendChild(el("span", { class: `dot ${row.dot}` }));
+        nameTd.appendChild(document.createTextNode(row.data.label));
+        tr.appendChild(nameTd);
+        tr.appendChild(el("td", { class: "num tabular" }, String(row.data.count)));
+        tr.appendChild(el("td", { class: "num tabular" }, formatRp(row.data.rev)));
+        tr.appendChild(el("td", { class: `num tabular ${row.data.profit < 0 ? "text-neg" : ""}` }, formatRp(row.data.profit)));
+        tr.appendChild(el("td", { class: "num tabular" }, formatPct(row.pct)));
+        ui.segmentTableBody.appendChild(tr);
+      });
+
+      const totalTr = el("tr", { class: "total-row" });
+      totalTr.appendChild(el("td", {}, "Total"));
+      totalTr.appendChild(el("td", { class: "num tabular" }, String(s.count + r.count)));
+      totalTr.appendChild(el("td", { class: "num tabular" }, formatRp(totalSegRev)));
+      totalTr.appendChild(el("td", { class: "num tabular" }, formatRp(s.profit + r.profit)));
+      totalTr.appendChild(el("td", { class: "num tabular" }, totalSegRev > 0 ? "100,0%" : "0,0%"));
+      ui.segmentTableBody.appendChild(totalTr);
+
+      if (agg.segments.emptyTx > 0) {
+        ui.segmentFootnote.classList.remove("hidden");
+        ui.segmentFootnote.textContent = `${agg.segments.emptyTx} transaksi tidak memiliki rincian item.`;
+      } else {
+        ui.segmentFootnote.classList.add("hidden");
+      }
+    }
+
+    function renderDrawerSessions(sessions) {
+      clearNode(ui.drawerTableBody);
+      ui.drawerCountLabel.textContent = `${sessions.length} shift`;
+
+      if (!sessions.length) {
+        const tr = el("tr");
+        const td = el("td", { colspan: "7", class: "text-muted", style: "text-align: center; padding: 20px;" }, "Tidak ada shift kas laci pada periode ini.");
+        tr.appendChild(td);
+        ui.drawerTableBody.appendChild(tr);
+        return;
+      }
+
+      const sorted = [...sessions].sort((a, b) => num(b.openedAt) - num(a.openedAt));
+      sorted.forEach((s) => {
+        const isOpen = String(s.status || "").toUpperCase() === "OPEN";
+        const disc = num(s.discrepancy);
+        const tr = el("tr");
+
+        const codeTd = el("td");
+        codeTd.appendChild(el("div", { style: "font-weight: 600;" }, String(s.sessionCode || "—")));
+        if (s.openingCash !== undefined && s.openingCash !== null) {
+          codeTd.appendChild(el("div", { class: "text-muted", style: "font-size: 11.5px;" }, `Modal awal: ${formatRp(s.openingCash)}`));
+        }
+        tr.appendChild(codeTd);
+
+        const statusTd = el("td");
+        statusTd.appendChild(
+          el("span", { class: `pill ${isOpen ? "pill-warn" : Math.abs(disc) < 1 ? "pill-ok" : "pill-bad"}` },
+            isOpen ? "OPEN" : "CLOSED")
+        );
+        tr.appendChild(statusTd);
+
+        const timeTd = el("td");
+        const openStr = s.openedAt ? shortDateTimeFmt.format(new Date(num(s.openedAt))) : "—";
+        const closeStr = s.closedAt ? shortDateTimeFmt.format(new Date(num(s.closedAt))) : "Belum ditutup";
+        timeTd.appendChild(el("div", {}, `Buka: ${openStr}`));
+        timeTd.appendChild(el("div", { class: "text-muted", style: "font-size: 11.5px;" }, `Tutup: ${closeStr}`));
+        tr.appendChild(timeTd);
+
+        const staffTd = el("td");
+        staffTd.appendChild(el("div", {}, `Buka: ${String(s.openedBy || "—")}`));
+        staffTd.appendChild(el("div", { class: "text-muted", style: "font-size: 11.5px;" }, `Tutup: ${String(s.closedBy || "—")}`));
+        tr.appendChild(staffTd);
+
+        tr.appendChild(el("td", { class: "num tabular" }, s.expectedCash !== null && s.expectedCash !== undefined ? formatRp(s.expectedCash) : "—"));
+        tr.appendChild(el("td", { class: "num tabular" }, isOpen || s.actualCash === null || s.actualCash === undefined ? "—" : formatRp(s.actualCash)));
+
+        const discTd = el("td", { class: "num tabular" });
+        if (isOpen) {
+          discTd.appendChild(el("span", { class: "text-warn" }, "Belum ditutup"));
+        } else if (Math.abs(disc) < 1) {
+          discTd.appendChild(el("span", { class: "text-pos" }, "Cocok"));
+        } else {
+          discTd.appendChild(el("span", { class: "text-neg" }, formatSignedRp(disc)));
+        }
+        tr.appendChild(discTd);
+
+        ui.drawerTableBody.appendChild(tr);
+      });
+    }
+
+    function renderMtdComparison(curAgg, prevAgg, ranges) {
+      ui.mtdRangeLabel.textContent = `${ranges.current.label} vs ${ranges.previous.label}`;
+      clearNode(ui.mtdTableBody);
+
+      const metrics = [
+        { label: "Omzet", cur: curAgg.omzet, prev: prevAgg.omzet, isMoney: true },
+        { label: "Laba kotor", cur: curAgg.labaKotor, prev: prevAgg.labaKotor, isMoney: true },
+        { label: "Jumlah transaksi", cur: curAgg.validCount, prev: prevAgg.validCount, isMoney: false }
+      ];
+
+      metrics.forEach((m) => {
+        const diff = m.cur - m.prev;
+        const pct = m.prev > 0 ? (diff / m.prev) * 100 : (m.cur > 0 ? null : 0);
+        const cls = diff > 0 ? "text-pos" : diff < 0 ? "text-neg" : "text-muted";
+
+        const tr = el("tr");
+        tr.appendChild(el("td", { style: "font-weight: 500;" }, m.label));
+        tr.appendChild(el("td", { class: "num tabular" }, m.isMoney ? formatRp(m.cur) : String(m.cur)));
+        tr.appendChild(el("td", { class: "num tabular text-muted" }, m.isMoney ? formatRp(m.prev) : String(m.prev)));
+        tr.appendChild(
+          el("td", { class: `num tabular ${cls}` },
+            m.isMoney ? formatSignedRp(diff) : (diff > 0 ? `+${diff}` : String(diff)))
+        );
+        tr.appendChild(
+          el("td", { class: `num tabular ${cls}` },
+            pct === null ? "Baru" : `${pct > 0 ? "+" : ""}${formatPct(pct)}`)
+        );
+        ui.mtdTableBody.appendChild(tr);
+      });
+    }
+
+    function render12MonthsChart(monthlyStats) {
+      const svg = ui.chart12Months;
+      clearNode(svg);
+
+      const width = 960;
+      const height = 260;
+      const padLeft = 72;
+      const padRight = 18;
+      const padTop = 16;
+      const padBottom = 42;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      const maxVal = Math.max(
+        100_000,
+        ...monthlyStats.map((m) => Math.max(m.omzet, m.labaKotor, 0))
+      );
+      const niceMax = Math.ceil(maxVal / 100_000) * 100_000;
+
+      // Grid horizontal & label sumbu Y
+      const ticks = 4;
+      for (let i = 0; i <= ticks; i++) {
+        const ratio = i / ticks;
+        const y = padTop + plotH - ratio * plotH;
+        const val = niceMax * ratio;
+        svg.appendChild(svgEl("line", {
+          x1: padLeft, y1: y, x2: width - padRight, y2: y,
+          stroke: i === 0 ? "#c8d0c5" : "#ebefe9",
+          "stroke-width": 1
+        }));
+        svg.appendChild(svgEl("text", {
+          x: padLeft - 10,
+          y: y + 4,
+          "text-anchor": "end",
+          "font-size": 11,
+          fill: "#5a655c"
+        }, val === 0 ? "0" : formatCompactRp(val)));
+      }
+
+      const groupW = plotW / monthlyStats.length;
+      const barW = Math.min(22, Math.max(10, groupW * 0.34));
+      const gap = 4;
+
+      monthlyStats.forEach((m, idx) => {
+        const cx = padLeft + idx * groupW + groupW / 2;
+        const baseY = padTop + plotH;
+
+        const omzetH = m.omzet > 0 ? Math.max(2, (m.omzet / niceMax) * plotH) : 0;
+        const profitH = m.labaKotor > 0 ? Math.max(2, (m.labaKotor / niceMax) * plotH) : 0;
+
+        // Area klik seluruh kolom bulan
+        const hitRect = svgEl("rect", {
+          x: padLeft + idx * groupW,
+          y: padTop,
+          width: groupW,
+          height: plotH + padBottom,
+          fill: state.selectedMonthKey === m.key ? "rgba(0, 109, 50, 0.08)" : "transparent",
+          class: "chart-bar"
+        });
+
+        const showTip = (evt) => {
+          clearNode(ui.chartTooltip);
+          ui.chartTooltip.appendChild(el("div", { style: "font-weight: 700; margin-bottom: 2px;" }, m.fullLabel));
+          if (m.validCount === 0) {
+            ui.chartTooltip.appendChild(el("div", {}, "Belum ada transaksi"));
+          } else {
+            ui.chartTooltip.appendChild(el("div", {}, `Omzet: ${formatRp(m.omzet)}`));
+            ui.chartTooltip.appendChild(el("div", {}, `Laba kotor: ${formatRp(m.labaKotor)}`));
+            ui.chartTooltip.appendChild(el("div", {}, `Transaksi: ${m.validCount}`));
+          }
+          ui.chartTooltip.classList.remove("hidden");
+          const x = Math.min(window.innerWidth - 200, evt.clientX + 12);
+          const y = Math.max(10, evt.clientY - 64);
+          ui.chartTooltip.style.left = `${x}px`;
+          ui.chartTooltip.style.top = `${y}px`;
+        };
+        const hideTip = () => ui.chartTooltip.classList.add("hidden");
+        const onPick = () => selectMonth(m.key);
+
+        hitRect.addEventListener("mousemove", showTip);
+        hitRect.addEventListener("mouseleave", hideTip);
+        hitRect.addEventListener("click", onPick);
+        svg.appendChild(hitRect);
+
+        if (omzetH > 0) {
+          const b1 = svgEl("rect", {
+            x: cx - barW - gap / 2,
+            y: baseY - omzetH,
+            width: barW,
+            height: omzetH,
+            rx: 3,
+            fill: "#006d32",
+            class: "chart-bar"
+          });
+          b1.addEventListener("mousemove", showTip);
+          b1.addEventListener("mouseleave", hideTip);
+          b1.addEventListener("click", onPick);
+          svg.appendChild(b1);
+        }
+
+        if (profitH > 0) {
+          const b2 = svgEl("rect", {
+            x: cx + gap / 2,
+            y: baseY - profitH,
+            width: barW,
+            height: profitH,
+            rx: 3,
+            fill: "#2563eb",
+            class: "chart-bar"
+          });
+          b2.addEventListener("mousemove", showTip);
+          b2.addEventListener("mouseleave", hideTip);
+          b2.addEventListener("click", onPick);
+          svg.appendChild(b2);
+        }
+
+        const label = svgEl("text", {
+          x: cx,
+          y: baseY + 20,
+          "text-anchor": "middle",
+          "font-size": 11,
+          "font-weight": state.selectedMonthKey === m.key ? 700 : 500,
+          fill: state.selectedMonthKey === m.key ? "#006d32" : "#5a655c"
+        }, m.label);
+        svg.appendChild(label);
+      });
+    }
+
+    function render12MonthsTable(monthlyStats) {
+      clearNode(ui.monthlyTableBody);
+      // Terbaru di atas agar mudah dibaca
+      [...monthlyStats].reverse().forEach((m) => {
+        const isEmpty = m.validCount === 0;
+        const isSelected = state.selectedMonthKey === m.key;
+        const tr = el("tr", {
+          class: `clickable-row${isEmpty ? " empty-month" : ""}${isSelected ? " selected" : ""}`
+        });
+        tr.addEventListener("click", () => selectMonth(m.key));
+
+        tr.appendChild(el("td", { style: "font-weight: 500;" }, m.fullLabel));
+        tr.appendChild(el("td", { class: "num tabular" }, isEmpty ? "—" : String(m.validCount)));
+        tr.appendChild(el("td", { class: "num tabular" }, isEmpty ? "—" : formatRp(m.omzet)));
+        tr.appendChild(el("td", { class: "num tabular" }, isEmpty ? "—" : formatRp(m.modal)));
+        tr.appendChild(
+          el("td", { class: `num tabular ${!isEmpty && m.labaKotor < 0 ? "text-neg" : ""}` },
+            isEmpty ? "—" : formatRp(m.labaKotor))
+        );
+        ui.monthlyTableBody.appendChild(tr);
+      });
+    }
+
+    function selectMonth(key) {
+      if (state.selectedMonthKey === key) {
+        state.selectedMonthKey = null;
+        ui.dailyPanel.classList.add("hidden");
+        render12MonthsChart(state.last12Months);
+        render12MonthsTable(state.last12Months);
+        return;
+      }
+
+      const monthInfo = state.last12Months.find((m) => m.key === key);
+      if (!monthInfo) return;
+      state.selectedMonthKey = key;
+
+      render12MonthsChart(state.last12Months);
+      render12MonthsTable(state.last12Months);
+
+      ui.dailyPanelTitle.textContent = `Rincian Harian — ${monthInfo.fullLabel}`;
+      clearNode(ui.dailyTableBody);
+
+      const monthTxs = state.last12Tx.filter((tx) => {
+        const p = wibParts(num(tx.timestamp));
+        return monthKey(p.year, p.month) === key && tx.isVoided !== true;
+      });
+
+      if (!monthTxs.length) {
+        const tr = el("tr");
+        tr.appendChild(el("td", { colspan: "5", class: "text-muted", style: "text-align: center; padding: 16px;" }, "Tidak ada transaksi pada bulan ini."));
+        ui.dailyTableBody.appendChild(tr);
+        ui.dailyPanel.classList.remove("hidden");
+        return;
+      }
+
+      const byDay = new Map();
+      monthTxs.forEach((tx) => {
+        const p = wibParts(num(tx.timestamp));
+        const dk = dayKey(p.year, p.month, p.day);
+        if (!byDay.has(dk)) {
+          byDay.set(dk, { year: p.year, month: p.month, day: p.day, txs: [] });
+        }
+        byDay.get(dk).txs.push(tx);
+      });
+
+      const sortedDays = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+      let sumCount = 0;
+      let sumOmzet = 0;
+      let sumModal = 0;
+      let sumLaba = 0;
+
+      sortedDays.forEach(([, bucket]) => {
+        const agg = aggregateTransactions(bucket.txs);
+        sumCount += agg.validCount;
+        sumOmzet += agg.omzet;
+        sumModal += agg.modal;
+        sumLaba += agg.labaKotor;
+
+        const dateMs = wibStartOfDay(bucket.year, bucket.month, bucket.day);
+        const tr = el("tr");
+        tr.appendChild(el("td", {}, dateLabelFmt.format(new Date(dateMs))));
+        tr.appendChild(el("td", { class: "num tabular" }, String(agg.validCount)));
+        tr.appendChild(el("td", { class: "num tabular" }, formatRp(agg.omzet)));
+        tr.appendChild(el("td", { class: "num tabular" }, formatRp(agg.modal)));
+        tr.appendChild(el("td", { class: `num tabular ${agg.labaKotor < 0 ? "text-neg" : ""}` }, formatRp(agg.labaKotor)));
+        ui.dailyTableBody.appendChild(tr);
+      });
+
+      const totalTr = el("tr", { class: "total-row" });
+      totalTr.appendChild(el("td", {}, "Total"));
+      totalTr.appendChild(el("td", { class: "num tabular" }, String(sumCount)));
+      totalTr.appendChild(el("td", { class: "num tabular" }, formatRp(sumOmzet)));
+      totalTr.appendChild(el("td", { class: "num tabular" }, formatRp(sumModal)));
+      totalTr.appendChild(el("td", { class: `num tabular ${sumLaba < 0 ? "text-neg" : ""}` }, formatRp(sumLaba)));
+      ui.dailyTableBody.appendChild(totalTr);
+
+      ui.dailyPanel.classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // MUAT DATA UTAMA
+    // =========================================================================
+    async function loadDashboard() {
+      if (!auth?.currentUser || !db || state.isLoading) return;
+
+      state.isLoading = true;
+      ui.btnRefresh.disabled = true;
+      ui.errorBanner.classList.add("hidden");
+      ui.loadingBox.classList.remove("hidden");
+      ui.dashboardContent.classList.add("hidden");
+
+      const period = getSelectedRange();
+      const mtdRanges = getMtdComparisonRanges();
+      const yearInfo = get12MonthsRange();
+
+      ui.activePeriodLabel.textContent = `Periode: ${period.label}`;
+
+      try {
+        // Semua query selalu dibatasi rentang tanggal (MTD diturunkan dari query 12 bulan)
+        const [
+          periodTxs,
+          periodSessions,
+          last12Txs
+        ] = await Promise.all([
+          fetchTransactionsInRange(period.startMs, period.endMs),
+          fetchCashSessionsInRange(period.startMs, period.endMs),
+          fetchTransactionsInRange(yearInfo.startMs, yearInfo.endMs)
+        ]);
+
+        const mtdCurTxs = last12Txs.filter((tx) => {
+          const ts = num(tx.timestamp);
+          return ts >= mtdRanges.current.startMs && ts <= mtdRanges.current.endMs;
+        });
+        const mtdPrevTxs = last12Txs.filter((tx) => {
+          const ts = num(tx.timestamp);
+          return ts >= mtdRanges.previous.startMs && ts <= mtdRanges.previous.endMs;
+        });
+
+        const periodAgg = aggregateTransactions(periodTxs);
+        const mtdCurAgg = aggregateTransactions(mtdCurTxs);
+        const mtdPrevAgg = aggregateTransactions(mtdPrevTxs);
+
+        // Kelompokkan 12 bulan terakhir (termasuk bulan kosong)
+        const buckets = new Map();
+        yearInfo.months.forEach((m) => buckets.set(m.key, []));
+        last12Txs.forEach((tx) => {
+          const p = wibParts(num(tx.timestamp));
+          const key = monthKey(p.year, p.month);
+          if (buckets.has(key)) buckets.get(key).push(tx);
+        });
+
+        const monthlyStats = yearInfo.months.map((m) => {
+          const agg = aggregateTransactions(buckets.get(m.key) || []);
+          return {
+            ...m,
+            validCount: agg.validCount,
+            omzet: agg.omzet,
+            modal: agg.modal,
+            labaKotor: agg.labaKotor
+          };
+        });
+
+        state.last12Tx = last12Txs;
+        state.last12Months = monthlyStats;
+
+        renderZeroCostWarning(periodAgg);
+        renderKpis(periodAgg, periodSessions);
+        renderSourceTable(periodAgg);
+        renderSegmentTable(periodAgg);
+        renderDrawerSessions(periodSessions);
+        renderMtdComparison(mtdCurAgg, mtdPrevAgg, mtdRanges);
+        render12MonthsChart(monthlyStats);
+        render12MonthsTable(monthlyStats);
+
+        if (state.selectedMonthKey && monthlyStats.some((m) => m.key === state.selectedMonthKey)) {
+          // Segarkan rincian harian jika bulan sedang terbuka
+          const prevKey = state.selectedMonthKey;
+          state.selectedMonthKey = null;
+          selectMonth(prevKey);
+        } else {
+          state.selectedMonthKey = null;
+          ui.dailyPanel.classList.add("hidden");
+        }
+
+        ui.lastLoadedLabel.textContent = `Data dimuat: ${dateTimeFmt.format(new Date())} WIB`;
+        ui.dashboardContent.classList.remove("hidden");
+      } catch (err) {
+        console.error("Gagal memuat data:", err);
+        ui.errorBanner.textContent =
+          `Gagal memuat data dari Firestore: ${err?.message || "Periksa koneksi, konfigurasi Firebase, atau aturan akses database."}`;
+        ui.errorBanner.classList.remove("hidden");
+      } finally {
+        state.isLoading = false;
+        ui.btnRefresh.disabled = false;
+        ui.loadingBox.classList.add("hidden");
+      }
+    }
+
+    // =========================================================================
+    // EVENT LISTENER
+    // =========================================================================
+    ui.btnSignIn.addEventListener("click", async () => {
+      if (!auth) return;
+      hideAuthError();
+      ui.btnSignIn.disabled = true;
+      try {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        console.error("Login gagal:", err);
+        showAuthError(`Gagal masuk dengan Google: ${err?.message || "Coba lagi."}`);
+      } finally {
+        ui.btnSignIn.disabled = false;
+      }
+    });
+
+    const handleSignOut = async () => {
+      if (!auth) return;
+      await signOut(auth);
+    };
+    ui.btnSignOut.addEventListener("click", handleSignOut);
+    ui.btnSignOutWrong.addEventListener("click", handleSignOut);
+
+    ui.btnRefresh.addEventListener("click", () => loadDashboard());
+
+    ui.btnToggleZeroCost.addEventListener("click", () => {
+      const hidden = ui.zeroCostList.classList.toggle("hidden");
+      ui.btnToggleZeroCost.textContent = hidden ? "Lihat daftar" : "Sembunyikan";
+    });
+
+    ui.btnCloseDaily.addEventListener("click", () => {
+      state.selectedMonthKey = null;
+      ui.dailyPanel.classList.add("hidden");
+      render12MonthsChart(state.last12Months);
+      render12MonthsTable(state.last12Months);
+    });
+
+    document.querySelectorAll(".chip-btn[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const preset = btn.getAttribute("data-preset");
+        state.preset = preset;
+
+        document.querySelectorAll(".chip-btn[data-preset]").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+
+        ui.customRangeControls.classList.toggle("hidden", preset !== "custom");
+        if (preset !== "custom") {
+          loadDashboard();
+        }
+      });
+    });
+
+    ui.btnApplyRange.addEventListener("click", () => {
+      const from = parseDateInput(ui.dateFrom.value);
+      const to = parseDateInput(ui.dateTo.value);
+      if (!from || !to) {
+        ui.errorBanner.textContent = "Pilih tanggal awal dan akhir yang valid.";
+        ui.errorBanner.classList.remove("hidden");
+        return;
+      }
+      if (wibStartOfDay(from.year, from.month, from.day) > wibStartOfDay(to.year, to.month, to.day)) {
+        ui.errorBanner.textContent = "Tanggal mulai tidak boleh lebih besar dari tanggal akhir.";
+        ui.errorBanner.classList.remove("hidden");
+        return;
+      }
+      state.customFrom = from;
+      state.customTo = to;
+      loadDashboard();
+    });
+
+    // =========================================================================
+    // PEMANTAUAN STATUS LOGIN
+    // =========================================================================
+    function resetDashboardData() {
+      state.last12Tx = [];
+      state.last12Months = [];
+      state.selectedMonthKey = null;
+      ui.zeroCostBanner.classList.add("hidden");
+      ui.zeroCostList.classList.add("hidden");
+      ui.errorBanner.classList.add("hidden");
+      ui.dailyPanel.classList.add("hidden");
+      ui.dashboardContent.classList.add("hidden");
+      clearNode(ui.zeroCostList);
+      clearNode(ui.sourceTableBody);
+      clearNode(ui.segmentTableBody);
+      clearNode(ui.drawerTableBody);
+      clearNode(ui.mtdTableBody);
+      clearNode(ui.monthlyTableBody);
+      clearNode(ui.dailyTableBody);
+      clearNode(ui.chart12Months);
+    }
+
+    if (auth) {
+      onAuthStateChanged(auth, (user) => {
+        if (!user) {
+          ui.appView.classList.add("hidden");
+          ui.authView.classList.remove("hidden");
+          resetDashboardData();
+          return;
+        }
+
+        const userEmail = String(user.email || "").trim().toLowerCase();
+        const ownerEmail = String(OWNER_EMAIL || "").trim().toLowerCase();
+        if (!userEmail || user.emailVerified === false || userEmail !== ownerEmail) {
+          ui.appView.classList.add("hidden");
+          ui.authView.classList.remove("hidden");
+          resetDashboardData();
+          showAuthError(
+            `Akses ditolak untuk akun ${user.email || "(tanpa email)"}. Hanya akun pemilik terdaftar yang dapat membuka laporan ini.`,
+            true
+          );
+          return;
+        }
+
+        hideAuthError();
+        ui.userEmailLabel.textContent = user.email;
+        ui.authView.classList.add("hidden");
+        ui.appView.classList.remove("hidden");
+        loadDashboard();
+      });
+    }
+  </script>
+</body>
+</html>
