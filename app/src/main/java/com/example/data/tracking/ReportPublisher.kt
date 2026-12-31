@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.example.data.CashDrawerMovement
+import com.example.data.CashDrawerSession
 import com.example.data.PaymentStatus
 import com.example.data.RepairRecord
 import com.example.data.SparePart
@@ -83,7 +84,8 @@ class ReportPublisher(
         weeklyPayrolls: List<WeeklyPayrollRecord> = emptyList(),
         technicians: List<Technician> = emptyList(),
         users: List<User> = emptyList(),
-        cashDrawerMovements: List<CashDrawerMovement> = emptyList()
+        cashDrawerMovements: List<CashDrawerMovement> = emptyList(),
+        cashDrawerSessions: List<CashDrawerSession> = emptyList()
     ): Result<ReportPublishStatus> = withContext(Dispatchers.IO) {
         try {
             if (password.isBlank()) {
@@ -150,7 +152,9 @@ class ReportPublisher(
                 weeklyPayrolls = weeklyPayrolls,
                 technicians = technicians,
                 users = users,
-                cashDrawerMovements = cashDrawerMovements
+                cashDrawerMovements = cashDrawerMovements,
+                cashDrawerSessions = cashDrawerSessions,
+                timeZone = TimeZone.getTimeZone("Asia/Jakarta")
             )
             val encryptedJson = encryptPayload(
                 plaintextJson = payloadJson,
@@ -275,9 +279,17 @@ class ReportPublisher(
         const val REPORT_ACCENT_COLOR = "#006D32"
         const val REPORT_LOCK_ERROR_MESSAGE = "Password salah atau data rusak"
 
-        fun buildReportHtml(): String = REPORT_HTML_TEMPLATE
+        fun buildReportHtml(): String = buildString {
+            append(REPORT_HTML_HEAD_BODY)
+            append(REPORT_HTML_SCRIPT_CORE)
+            append(REPORT_HTML_SCRIPT_RENDER)
+            append(REPORT_HTML_SCRIPT_SERVIS)
+        }
 
-        const val REPORT_HTML_TEMPLATE: String = """<!DOCTYPE html>
+        val REPORT_HTML_TEMPLATE: String
+            get() = buildReportHtml()
+
+        private const val REPORT_HTML_HEAD_BODY: String = """<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
@@ -304,6 +316,8 @@ class ReportPublisher(
       --neg-bg: #fee2e2;
       --warn: #b45309;
       --warn-bg: #fef3c7;
+      --profit: #2563eb;
+      --profit-soft: #eff6ff;
       --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
       --radius-lg: 16px;
       --radius-md: 12px;
@@ -327,6 +341,8 @@ class ReportPublisher(
         --neg-bg: rgba(185, 28, 28, 0.28);
         --warn: #fcd34d;
         --warn-bg: rgba(180, 83, 9, 0.28);
+        --profit: #60a5fa;
+        --profit-soft: rgba(37, 99, 235, 0.22);
         --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
       }
     }
@@ -580,7 +596,7 @@ class ReportPublisher(
     }
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -590,6 +606,7 @@ class ReportPublisher(
       border-radius: var(--radius-lg);
       padding: 14px 16px;
       box-shadow: var(--shadow);
+      min-width: 0;
     }
     .kpi-label {
       font-size: 12px;
@@ -611,6 +628,40 @@ class ReportPublisher(
       flex-wrap: wrap;
       font-size: 12px;
       color: var(--muted);
+    }
+    .kpi-meta {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+    .kpi-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+    .kpi-meta-label {
+      color: var(--muted);
+      flex: 0 0 auto;
+    }
+    .kpi-meta-val {
+      color: var(--text);
+      font-weight: 600;
+      text-align: right;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    .kpi-meta-note {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
     }
     .delta {
       display: inline-block;
@@ -725,6 +776,214 @@ class ReportPublisher(
       border-radius: 999px;
       background: var(--accent);
     }
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .split-grid .card { margin-bottom: 0; }
+    @media (min-width: 860px) {
+      .split-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .ratio-bar {
+      display: flex;
+      height: 10px;
+      width: 100%;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--border);
+      margin-bottom: 12px;
+    }
+    .ratio-seg-svc { background: var(--accent); height: 100%; }
+    .ratio-seg-ret { background: var(--profit); height: 100%; }
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .warn-banner {
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: var(--warn-bg);
+      color: var(--warn);
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    tr.total-row td {
+      font-weight: 800;
+      background: var(--surface-alt);
+      border-top: 2px solid var(--border);
+      border-bottom: none;
+    }
+    tr.discount-row td { color: var(--neg); }
+    tr.clickable-row { cursor: pointer; }
+    tr.clickable-row:hover td { background: var(--accent-soft); }
+    tr.selected-row td { background: var(--accent-soft); font-weight: 700; }
+    tr.empty-row td { color: var(--muted); }
+    .text-pos { color: var(--pos); font-weight: 700; }
+    .text-neg { color: var(--neg); font-weight: 700; }
+    .text-warn { color: var(--warn); font-weight: 700; }
+    .daily-box {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+    .daily-box-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .daily-box-table {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
+    }
+    .cond-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      border: 1px solid var(--border);
+      border-left-width: 6px;
+      box-shadow: var(--shadow);
+    }
+    .cond-main {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .cond-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .cond-label {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+    }
+    .cond-stats {
+      font-size: 13px;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .cond-overload { background: var(--neg-bg); border-color: var(--neg); }
+    .cond-overload .cond-label { color: var(--neg); }
+    .cond-padat { background: var(--warn-bg); border-color: var(--warn); }
+    .cond-padat .cond-label { color: var(--warn); }
+    .cond-normal { background: var(--pos-bg); border-color: var(--pos); }
+    .cond-normal .cond-label { color: var(--pos); }
+    .cond-sepi { background: var(--surface-alt); border-color: #2563eb; }
+    .cond-sepi .cond-label { color: #2563eb; }
+    @media (prefers-color-scheme: dark) {
+      .cond-sepi { border-color: #60a5fa; }
+      .cond-sepi .cond-label { color: #93c5fd; }
+    }
+    .section-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 6px 2px 8px;
+    }
+    .section-heading-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .donut-layout {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .donut-svg {
+      flex: 0 0 auto;
+      width: 170px;
+      height: 170px;
+    }
+    .donut-legend {
+      flex: 1 1 170px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+    .donut-legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .donut-legend-name {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .donut-legend-val {
+      font-weight: 700;
+      white-space: nowrap;
+      color: var(--text);
+    }
+    .oldest-detail-row td {
+      background: var(--surface-alt);
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 8px 14px;
+      font-size: 12.5px;
+    }
+    .detail-item-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .detail-item-val {
+      color: var(--text);
+      overflow-wrap: anywhere;
+      margin-top: 1px;
+    }
+    .oldest-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
     .print-only-meta {
       display: none;
     }
@@ -732,7 +991,10 @@ class ReportPublisher(
       .container { padding: 12px; }
       .topbar { padding: 14px; }
       .store-name { font-size: 18px; }
+      .kpi-grid { grid-template-columns: 1fr; }
       .kpi-value { font-size: 18px; }
+      .cond-label { font-size: 24px; }
+      .cond-banner { padding: 14px; }
     }
     @media print {
       @page { margin: 12mm; }
@@ -815,8 +1077,8 @@ class ReportPublisher(
 
     <section class="card no-print" aria-label="Filter Periode">
       <div class="filter-bar" id="periodFilterBar">
-        <button type="button" class="chip-btn" data-period="today">Hari ini</button>
-        <button type="button" class="chip-btn active" data-period="7d">7 hari</button>
+        <button type="button" class="chip-btn active" data-period="today">Hari ini</button>
+        <button type="button" class="chip-btn" data-period="7d">7 hari</button>
         <button type="button" class="chip-btn" data-period="month">Bulan ini</button>
         <button type="button" class="chip-btn" data-period="prev_month">Bulan lalu</button>
         <button type="button" class="chip-btn" data-period="custom">Kustom</button>
@@ -844,7 +1106,9 @@ class ReportPublisher(
     <main id="reportBody"></main>
   </div>
 
-  <script>
+"""
+
+        private const val REPORT_HTML_SCRIPT_CORE: String = """  <script>
     (function () {
       "use strict";
 
@@ -890,11 +1154,13 @@ class ReportPublisher(
       var state = {
         data: null,
         dayMap: Object.create(null),
-        period: "7d",
+        period: "today",
         customStart: "",
         customEnd: "",
         tab: "ringkasan",
-        selectedChartDate: null
+        selectedChartDate: null,
+        selectedMonthKey: null,
+        expandedOldestIdx: null
       };
 
       function fmtRp(val) {
@@ -1065,6 +1331,8 @@ class ReportPublisher(
         customStartInput.value = state.customStart;
         customEndInput.value = state.customEnd;
         state.selectedChartDate = null;
+        state.selectedMonthKey = null;
+        state.expandedOldestIdx = null;
 
         storeNameEl.textContent = payload.storeName || "Laporan Toko";
         generatedAtEl.textContent = "Terakhir diterbitkan: " + fmtDateTime(payload.generatedAt);
@@ -1078,6 +1346,8 @@ class ReportPublisher(
         state.data = null;
         state.dayMap = Object.create(null);
         state.selectedChartDate = null;
+        state.selectedMonthKey = null;
+        state.expandedOldestIdx = null;
         reportBody.textContent = "";
         printMetaEl.textContent = "";
         pwdInput.value = "";
@@ -1170,9 +1440,10 @@ class ReportPublisher(
         var grossRev = revService + revParts + revOther;
         var omzet = Number(d.netRevenue !== undefined ? d.netRevenue : (grossRev - discount));
         var cogs = Number(d.cogs) || 0;
-        var grossProfit = omzet - cogs;
+        var totalCost = Number(d.totalCost !== undefined ? d.totalCost : cogs) || 0;
+        var grossProfit = omzet - totalCost;
         var expense = Number(d.expense) || 0;
-        var netProfit = grossProfit - expense;
+        var netProfit = (omzet - cogs) - expense;
         var employeePayroll = Number(d.employeePayroll) || 0;
         var ownerPayroll = Number(d.ownerPayroll) || 0;
         return {
@@ -1180,6 +1451,7 @@ class ReportPublisher(
           discount: discount,
           omzet: omzet,
           cogs: cogs,
+          totalCost: totalCost,
           grossProfit: grossProfit,
           expense: expense,
           netProfit: netProfit,
@@ -1192,12 +1464,19 @@ class ReportPublisher(
         var sum = {
           trxCount: 0,
           revService: 0,
+          costService: 0,
           revParts: 0,
+          revPartsService: 0,
+          costPartsService: 0,
+          revRetail: 0,
+          costRetail: 0,
           revOther: 0,
+          costOther: 0,
           grossRev: 0,
           discount: 0,
           omzet: 0,
           cogs: 0,
+          totalCost: 0,
           grossProfit: 0,
           expense: 0,
           netProfit: 0,
@@ -1207,6 +1486,16 @@ class ReportPublisher(
           cashReceived: 0,
           grossMarginPct: 0,
           marginPct: 0,
+          serviceTxCount: 0,
+          serviceTxRev: 0,
+          serviceTxCost: 0,
+          retailTxCount: 0,
+          retailTxRev: 0,
+          retailTxCost: 0,
+          emptyTxCount: 0,
+          zeroCostPartCount: 0,
+          zeroCostPartQty: 0,
+          hasBreakdownV2: false,
           byMethod: {
             Tunai: 0,
             Transfer: 0,
@@ -1216,6 +1505,11 @@ class ReportPublisher(
           repairsIn: 0,
           repairsDone: 0,
           repairsCanceled: 0,
+          repairsWarranty: 0,
+          repairDurationSumMs: 0,
+          repairDurationCount: 0,
+          byServiceType: Object.create(null),
+          byBrand: Object.create(null),
           activeDays: []
         };
 
@@ -1231,19 +1525,38 @@ class ReportPublisher(
           var dayCash = mTunai + mTransfer + mEwallet + mKartu;
 
           var fin = computeDayFinancials(d);
+          if (d.revPartsService !== undefined || d.revRetail !== undefined) {
+            sum.hasBreakdownV2 = true;
+          }
 
           sum.trxCount += Number(d.trxCount) || 0;
           sum.revService += Number(d.revService) || 0;
+          sum.costService += Number(d.costService) || 0;
           sum.revParts += Number(d.revParts) || 0;
+          sum.revPartsService += Number(d.revPartsService !== undefined ? d.revPartsService : d.revParts) || 0;
+          sum.costPartsService += Number(d.costPartsService !== undefined ? d.costPartsService : d.cogs) || 0;
+          sum.revRetail += Number(d.revRetail) || 0;
+          sum.costRetail += Number(d.costRetail) || 0;
           sum.revOther += Number(d.revOther) || 0;
+          sum.costOther += Number(d.costOther) || 0;
           sum.discount += Number(d.discount) || 0;
           sum.omzet += fin.omzet;
           sum.cogs += fin.cogs;
+          sum.totalCost += fin.totalCost;
           sum.expense += fin.expense;
           sum.grossProfit += fin.grossProfit;
           sum.netProfit += fin.netProfit;
           sum.employeePayroll += fin.employeePayroll;
           sum.ownerPayroll += fin.ownerPayroll;
+          sum.serviceTxCount += Number(d.serviceTxCount) || 0;
+          sum.serviceTxRev += Number(d.serviceTxRev) || 0;
+          sum.serviceTxCost += Number(d.serviceTxCost) || 0;
+          sum.retailTxCount += Number(d.retailTxCount) || 0;
+          sum.retailTxRev += Number(d.retailTxRev) || 0;
+          sum.retailTxCost += Number(d.retailTxCost) || 0;
+          sum.emptyTxCount += Number(d.emptyTxCount) || 0;
+          sum.zeroCostPartCount += Number(d.zeroCostPartCount) || 0;
+          sum.zeroCostPartQty += Number(d.zeroCostPartQty) || 0;
           sum.cashReceived += dayCash;
           sum.byMethod.Tunai += mTunai;
           sum.byMethod.Transfer += mTransfer;
@@ -1252,6 +1565,19 @@ class ReportPublisher(
           sum.repairsIn += Number(d.repairsIn) || 0;
           sum.repairsDone += Number(d.repairsDone) || 0;
           sum.repairsCanceled += Number(d.repairsCanceled) || 0;
+          sum.repairsWarranty += Number(d.repairsWarranty) || 0;
+          sum.repairDurationSumMs += Number(d.repairDurationSumMs) || 0;
+          sum.repairDurationCount += Number(d.repairDurationCount) || 0;
+          if (d.byServiceType && typeof d.byServiceType === "object") {
+            Object.keys(d.byServiceType).forEach(function (k) {
+              sum.byServiceType[k] = (sum.byServiceType[k] || 0) + (Number(d.byServiceType[k]) || 0);
+            });
+          }
+          if (d.byBrand && typeof d.byBrand === "object") {
+            Object.keys(d.byBrand).forEach(function (k) {
+              sum.byBrand[k] = (sum.byBrand[k] || 0) + (Number(d.byBrand[k]) || 0);
+            });
+          }
 
           sum.activeDays.push({
             date: d.date,
@@ -1262,6 +1588,7 @@ class ReportPublisher(
             discount: Number(d.discount) || 0,
             omzet: fin.omzet,
             cogs: fin.cogs,
+            totalCost: fin.totalCost,
             expense: fin.expense,
             grossProfit: fin.grossProfit,
             netProfit: fin.netProfit,
@@ -1279,12 +1606,113 @@ class ReportPublisher(
         }
 
         sum.grossRev = sum.revService + sum.revParts + sum.revOther;
-        sum.grossProfit = sum.omzet - sum.cogs;
-        sum.netProfit = sum.grossProfit - sum.expense;
+        sum.grossProfit = sum.omzet - sum.totalCost;
+        sum.netProfit = (sum.omzet - sum.cogs) - sum.expense;
         sum.profitAfterOwner = sum.netProfit - sum.ownerPayroll;
         sum.grossMarginPct = sum.omzet > 0 ? (sum.grossProfit / sum.omzet) * 100 : 0;
         sum.marginPct = sum.omzet > 0 ? (sum.netProfit / sum.omzet) * 100 : 0;
         return sum;
+      }
+
+      function filterCashSessions(startKey, endKey) {
+        var all = (state.data && Array.isArray(state.data.cashSessions)) ? state.data.cashSessions : [];
+        return all.filter(function (s) {
+          return s && s.date && s.date >= startKey && s.date <= endKey;
+        });
+      }
+
+      function buildMonthList12() {
+        var now = new Date();
+        var months = [];
+        var shortNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+        var fullNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        for (var i = 11; i >= 0; i--) {
+          var dt = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          var lastDt = new Date(dt.getFullYear(), dt.getMonth() + 1, 0);
+          var key = dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0");
+          var agg = aggregateRange(fmtDateKey(dt), fmtDateKey(lastDt));
+          months.push({
+            key: key,
+            start: fmtDateKey(dt),
+            end: fmtDateKey(lastDt),
+            label: shortNames[dt.getMonth()] + " " + String(dt.getFullYear()).slice(-2),
+            fullLabel: fullNames[dt.getMonth()] + " " + dt.getFullYear(),
+            trxCount: agg.trxCount,
+            omzet: agg.omzet,
+            modal: agg.totalCost,
+            labaKotor: agg.grossProfit,
+            activeDays: agg.activeDays
+          });
+        }
+        return months;
+      }
+
+      function buildCashDrawerCard(sessions, bounds) {
+        var card = el("div", "card");
+        var title = el("div", "card-title");
+        title.appendChild(el("span", null, "Kas Laci per Shift"));
+        title.appendChild(el("span", "muted-note", numFmt.format(sessions.length) + " shift (" + fmtShortDate(bounds.start) + " - " + fmtShortDate(bounds.end) + ")"));
+        card.appendChild(title);
+
+        if (sessions.length === 0) {
+          card.appendChild(el("p", "muted-note", "Belum ada shift kas laci pada periode ini."));
+          return card;
+        }
+
+        var wrap = el("div", "table-wrap");
+        var table = el("table");
+        var thead = el("thead");
+        var hr = el("tr");
+        ["Shift", "Status", "Waktu", "Petugas", "Seharusnya", "Dihitung", "Selisih"].forEach(function (h, idx) {
+          hr.appendChild(el("th", idx >= 4 ? "num" : null, h));
+        });
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        var tbody = el("tbody");
+        sessions.forEach(function (s) {
+          var isOpen = String(s.status || "").toUpperCase() === "OPEN";
+          var disc = Number(s.discrepancy) || 0;
+          var tr = el("tr");
+
+          var shiftTd = el("td");
+          shiftTd.appendChild(el("div", null, s.sessionCode || "-"));
+          shiftTd.appendChild(el("div", "muted-note", "Modal awal: " + fmtRp(s.openingCash || 0)));
+          tr.appendChild(shiftTd);
+
+          var statusTd = el("td");
+          var pillCls = isOpen ? "delta delta-warn" : (Math.abs(disc) < 1 ? "delta delta-pos" : "delta delta-neg");
+          statusTd.appendChild(el("span", pillCls, isOpen ? "OPEN" : "CLOSED"));
+          tr.appendChild(statusTd);
+
+          var timeTd = el("td");
+          timeTd.appendChild(el("div", null, "Buka: " + fmtDateTime(s.openedAt)));
+          timeTd.appendChild(el("div", "muted-note", "Tutup: " + (s.closedAt ? fmtDateTime(s.closedAt) : "Belum ditutup")));
+          tr.appendChild(timeTd);
+
+          var staffTd = el("td");
+          staffTd.appendChild(el("div", null, "Buka: " + (s.openedBy || "-")));
+          staffTd.appendChild(el("div", "muted-note", "Tutup: " + (s.closedBy || "-")));
+          tr.appendChild(staffTd);
+
+          tr.appendChild(el("td", "num", s.expectedCash !== null && s.expectedCash !== undefined ? fmtRp(s.expectedCash) : "-"));
+          tr.appendChild(el("td", "num", (isOpen || s.actualCash === null || s.actualCash === undefined) ? "-" : fmtRp(s.actualCash)));
+
+          var discTd = el("td", "num");
+          if (isOpen) {
+            discTd.appendChild(el("span", "text-warn", "Belum ditutup"));
+          } else if (Math.abs(disc) < 1) {
+            discTd.appendChild(el("span", "text-pos", "Cocok"));
+          } else {
+            discTd.appendChild(el("span", "text-neg", (disc > 0 ? "+" : "") + fmtRp(disc)));
+          }
+          tr.appendChild(discTd);
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        card.appendChild(wrap);
+        return card;
       }
 
       function computeDelta(curr, prev) {
@@ -1298,7 +1726,7 @@ class ReportPublisher(
         return { text: sign + pctFmt.format(pct) + "%", cls: cls, diff: curr - prev };
       }
 
-      function buildKpiCard(label, valueText, deltaObj, subNote) {
+      function buildKpiCard(label, valueText, deltaObj, subNote, metaItems) {
         var card = el("div", "kpi-card");
         card.appendChild(el("div", "kpi-label", label));
         card.appendChild(el("div", "kpi-value", valueText));
@@ -1312,7 +1740,53 @@ class ReportPublisher(
           }
           card.appendChild(sub);
         }
+        if (metaItems && metaItems.length > 0) {
+          var meta = el("div", "kpi-meta");
+          for (var i = 0; i < metaItems.length; i++) {
+            var item = metaItems[i];
+            if (!item) continue;
+            if (item.note) {
+              meta.appendChild(el("div", "kpi-meta-note", item.note));
+            } else {
+              var row = el("div", "kpi-meta-row");
+              row.appendChild(el("span", "kpi-meta-label", item.label));
+              row.appendChild(el("span", "kpi-meta-val" + (item.valCls ? " " + item.valCls : ""), item.value));
+              meta.appendChild(row);
+            }
+          }
+          card.appendChild(meta);
+        }
         return card;
+      }
+
+      function computeDailyMetricStats(txDays, getter) {
+        if (!txDays || txDays.length === 0) return null;
+        var maxVal = -Infinity;
+        var maxDate = "";
+        var minVal = Infinity;
+        var minDate = "";
+        var total = 0;
+        for (var i = 0; i < txDays.length; i++) {
+          var d = txDays[i];
+          var v = Number(getter(d)) || 0;
+          total += v;
+          if (v > maxVal) {
+            maxVal = v;
+            maxDate = d.date;
+          }
+          if (v < minVal) {
+            minVal = v;
+            minDate = d.date;
+          }
+        }
+        return {
+          maxVal: maxVal,
+          maxDate: maxDate,
+          minVal: minVal,
+          minDate: minDate,
+          avg: total / txDays.length,
+          count: txDays.length
+        };
       }
 
       function listCalendarDays(startKey, endKey) {
@@ -1329,7 +1803,9 @@ class ReportPublisher(
             date: key,
             omzet: fin.omzet,
             netProfit: fin.netProfit,
-            trxCount: raw ? (Number(raw.trxCount) || 0) : 0
+            trxCount: raw ? (Number(raw.trxCount) || 0) : 0,
+            repairsIn: raw ? (Number(raw.repairsIn) || 0) : 0,
+            repairsDone: raw ? (Number(raw.repairsDone) || 0) : 0
           });
           cur.setDate(cur.getDate() + 1);
           guard++;
@@ -1337,196 +1813,359 @@ class ReportPublisher(
         return out;
       }
 
-      function renderRingkasan(curr, prev, bounds) {
-        var frag = document.createDocumentFragment();
-        var grid = el("div", "kpi-grid");
+"""
 
+        private const val REPORT_HTML_SCRIPT_RENDER: String = """      function renderRingkasan(curr, prev, bounds) {
+        var frag = document.createDocumentFragment();
+        var sessions = filterCashSessions(bounds.start, bounds.end);
+
+        // Peringatan modal part/barang Rp 0
+        if (curr.zeroCostPartCount > 0) {
+          frag.appendChild(el(
+            "div",
+            "warn-banner",
+            "Peringatan: " + numFmt.format(curr.zeroCostPartCount) + " baris item part/barang (" +
+              numFmt.format(curr.zeroCostPartQty) + " pcs) memiliki harga modal Rp 0 pada periode ini."
+          ));
+        }
+
+        // 1. Kartu utama: Omzet, Laba kotor, Jumlah transaksi, Selisih kas laci
+        var isSingleDay = bounds.start === bounds.end;
+        var txDays = curr.activeDays.filter(function (d) { return (Number(d.trxCount) || 0) > 0; });
+
+        var nowCal = new Date();
+        var prevCalStartDt = new Date(nowCal.getFullYear(), nowCal.getMonth() - 1, 1);
+        var prevCalEndDt = new Date(nowCal.getFullYear(), nowCal.getMonth(), 0);
+        var prevCalStart = fmtDateKey(prevCalStartDt);
+        var prevCalEnd = fmtDateKey(prevCalEndDt);
+        var prevCalMonthName = prevCalStartDt.toLocaleDateString("id-ID", { month: "long" });
+        var prevCalLabel = "Bulan lalu (" + prevCalMonthName + ")";
+        var prevCalAgg = aggregateRange(prevCalStart, prevCalEnd);
+        var prevCalSessions = filterCashSessions(prevCalStart, prevCalEnd);
+
+        function buildTxMeta(stats, isMoney, prevTotal) {
+          var items = [];
+          if (!isSingleDay) {
+            if (stats) {
+              var maxStr = isMoney ? fmtRp(stats.maxVal) : (numFmt.format(stats.maxVal) + " trx");
+              var minStr = isMoney ? fmtRp(stats.minVal) : (numFmt.format(stats.minVal) + " trx");
+              var avgStr = isMoney ? fmtRp(stats.avg) : (pctFmt.format(stats.avg) + " trx");
+              items.push({ label: "Tertinggi", value: maxStr + " (" + fmtShortDate(stats.maxDate) + ")", valCls: isMoney && stats.maxVal < 0 ? "text-neg" : "" });
+              items.push({ label: "Terendah", value: minStr + " (" + fmtShortDate(stats.minDate) + ")", valCls: isMoney && stats.minVal < 0 ? "text-neg" : "" });
+              items.push({ label: "Rata-rata/hari", value: avgStr, valCls: isMoney && stats.avg < 0 ? "text-neg" : "" });
+              items.push({ note: "Hanya hari ada transaksi · dari " + numFmt.format(stats.count) + " hari" });
+            } else {
+              items.push({ note: "Belum ada hari transaksi · dari 0 hari" });
+            }
+          }
+          items.push({
+            label: prevCalLabel,
+            value: isMoney ? fmtRp(prevTotal) : (numFmt.format(prevTotal) + " trx"),
+            valCls: isMoney && prevTotal < 0 ? "text-neg" : ""
+          });
+          return items;
+        }
+
+        var grid = el("div", "kpi-grid");
         var dOmzet = computeDelta(curr.omzet, prev.omzet);
         var dGross = computeDelta(curr.grossProfit, prev.grossProfit);
-        var dNet = computeDelta(curr.netProfit, prev.netProfit);
         var dTrx = computeDelta(curr.trxCount, prev.trxCount);
-        var marginDiff = curr.marginPct - prev.marginPct;
-        var marginDelta = {
-          text: (marginDiff > 0 ? "+" : "") + pctFmt.format(marginDiff) + " poin",
-          cls: marginDiff > 0.05 ? "delta delta-pos" : (marginDiff < -0.05 ? "delta delta-neg" : "delta delta-neu")
-        };
 
-        grid.appendChild(buildKpiCard("Omzet (Pendapatan Bersih)", fmtRp(curr.omzet), dOmzet, bounds.prevLabel));
-        grid.appendChild(buildKpiCard("Laba Kotor", fmtRp(curr.grossProfit), dGross, "Setelah HPP"));
-        grid.appendChild(buildKpiCard("Margin Laba", pctFmt.format(curr.marginPct) + "%", marginDelta, "Kotor: " + pctFmt.format(curr.grossMarginPct) + "%"));
-        grid.appendChild(buildKpiCard("Laba Bersih", fmtRp(curr.netProfit), dNet, bounds.prevLabel));
-        grid.appendChild(buildKpiCard("Jumlah Transaksi", numFmt.format(curr.trxCount) + " trx", dTrx, bounds.prevLabel));
+        var omzetStats = computeDailyMetricStats(txDays, function (d) { return d.omzet; });
+        var grossStats = computeDailyMetricStats(txDays, function (d) { return d.grossProfit; });
+        var trxStats = computeDailyMetricStats(txDays, function (d) { return d.trxCount; });
+
+        grid.appendChild(buildKpiCard(
+          "Omzet",
+          fmtRp(curr.omzet),
+          dOmzet,
+          bounds.prevLabel,
+          buildTxMeta(omzetStats, true, prevCalAgg.omzet)
+        ));
+        grid.appendChild(buildKpiCard(
+          "Laba Kotor",
+          fmtRp(curr.grossProfit),
+          dGross,
+          "Modal " + fmtRp(curr.totalCost) + " · Margin " + pctFmt.format(curr.grossMarginPct) + "%",
+          buildTxMeta(grossStats, true, prevCalAgg.grossProfit)
+        ));
+        grid.appendChild(buildKpiCard(
+          "Jumlah Transaksi",
+          numFmt.format(curr.trxCount) + " trx",
+          dTrx,
+          bounds.prevLabel,
+          buildTxMeta(trxStats, false, prevCalAgg.trxCount)
+        ));
+
+        // Status & selisih kas laci
+        var openCount = 0;
+        var closedCount = 0;
+        var totalDisc = 0;
+        var totalAbsDisc = 0;
+        var anyNonZeroDisc = false;
+        var maxOverVal = null;
+        var maxShortVal = null;
+        for (var si = 0; si < sessions.length; si++) {
+          var s = sessions[si];
+          if (String(s.status || "").toUpperCase() === "OPEN") {
+            openCount++;
+          } else {
+            closedCount++;
+            var dv = Number(s.discrepancy) || 0;
+            totalDisc += dv;
+            totalAbsDisc += Math.abs(dv);
+            if (Math.abs(dv) >= 1) anyNonZeroDisc = true;
+            if (dv >= 1 && (maxOverVal === null || dv > maxOverVal)) maxOverVal = dv;
+            if (dv <= -1 && (maxShortVal === null || dv < maxShortVal)) maxShortVal = dv;
+          }
+        }
+        var cashCardValue = "Belum ada shift";
+        var cashDelta = { text: "0 shift", cls: "delta delta-neu" };
+        var cashSub = "Tidak ada sesi kas pada periode ini";
+        if (openCount > 0) {
+          cashCardValue = "Belum ditutup";
+          cashDelta = { text: openCount + " OPEN", cls: "delta delta-warn" };
+          cashSub = closedCount > 0 ? (closedCount + " shift sudah ditutup") : "Shift masih berjalan";
+        } else if (closedCount > 0) {
+          if (!anyNonZeroDisc && Math.abs(totalDisc) < 1) {
+            cashCardValue = "Cocok";
+            cashDelta = { text: "Rp 0", cls: "delta delta-pos" };
+            cashSub = closedCount + " shift sesuai hitungan";
+          } else if (Math.abs(totalDisc) < 1) {
+            cashCardValue = "Selisih " + fmtRp(totalAbsDisc);
+            cashDelta = { text: "Saling menutupi", cls: "delta delta-neg" };
+            cashSub = closedCount + " shift ditutup";
+          } else {
+            cashCardValue = "Selisih " + fmtRp(Math.abs(totalDisc));
+            cashDelta = { text: totalDisc < 0 ? "Kurang" : "Lebih", cls: "delta delta-neg" };
+            cashSub = closedCount + " shift ditutup";
+          }
+        }
+
+        // Selisih kas laci bulan kalender sebelumnya
+        var prevClosedCount = 0;
+        var prevTotalDisc = 0;
+        var prevTotalAbsDisc = 0;
+        var prevAnyNonZeroDisc = false;
+        for (var psi = 0; psi < prevCalSessions.length; psi++) {
+          var ps = prevCalSessions[psi];
+          if (String(ps.status || "").toUpperCase() === "OPEN") continue;
+          prevClosedCount++;
+          var pdv = Number(ps.discrepancy) || 0;
+          prevTotalDisc += pdv;
+          prevTotalAbsDisc += Math.abs(pdv);
+          if (Math.abs(pdv) >= 1) prevAnyNonZeroDisc = true;
+        }
+        var prevCashText = "Belum ada shift";
+        var prevCashCls = "";
+        if (prevClosedCount > 0) {
+          if (!prevAnyNonZeroDisc && Math.abs(prevTotalDisc) < 1) {
+            prevCashText = "Cocok (Rp 0)";
+            prevCashCls = "text-pos";
+          } else if (Math.abs(prevTotalDisc) < 1) {
+            prevCashText = "Selisih " + fmtRp(prevTotalAbsDisc);
+            prevCashCls = "text-neg";
+          } else {
+            prevCashText = (prevTotalDisc > 0 ? "+" : "") + fmtRp(prevTotalDisc);
+            prevCashCls = "text-neg";
+          }
+        }
+
+        var cashMeta = [];
+        if (!isSingleDay) {
+          if (closedCount > 0) {
+            cashMeta.push({
+              label: "Lebih terbesar",
+              value: maxOverVal !== null ? ("+" + fmtRp(maxOverVal)) : "Rp 0",
+              valCls: maxOverVal !== null ? "text-warn" : ""
+            });
+            cashMeta.push({
+              label: "Kurang terbesar",
+              value: maxShortVal !== null ? fmtRp(maxShortVal) : "Rp 0",
+              valCls: maxShortVal !== null ? "text-neg" : ""
+            });
+            cashMeta.push({
+              label: "Rata-rata/shift",
+              value: fmtRp(totalAbsDisc / closedCount),
+              valCls: totalAbsDisc >= 1 ? "text-neg" : ""
+            });
+            cashMeta.push({ note: "Nilai mutlak · dari " + numFmt.format(closedCount) + " shift ditutup" });
+          } else {
+            cashMeta.push({ note: "Belum ada shift ditutup · dari 0 shift" });
+          }
+        }
+        cashMeta.push({ label: prevCalLabel, value: prevCashText, valCls: prevCashCls });
+
+        var cashCard = buildKpiCard("Selisih Kas Laci", cashCardValue, cashDelta, cashSub, cashMeta);
+        if (openCount > 0) cashCard.querySelector(".kpi-value").classList.add("text-warn");
+        else if (closedCount > 0 && !anyNonZeroDisc) cashCard.querySelector(".kpi-value").classList.add("text-pos");
+        else if (closedCount > 0 && anyNonZeroDisc) cashCard.querySelector(".kpi-value").classList.add("text-neg");
+        grid.appendChild(cashCard);
         frag.appendChild(grid);
 
-        // Daily bar chart (SVG)
-        var chartCard = el("div", "card");
-        var chartTitle = el("div", "card-title");
-        chartTitle.appendChild(el("span", null, "Grafik Batang Omzet Harian"));
-        chartTitle.appendChild(el("span", "muted-note", fmtHumanDate(bounds.start) + " - " + fmtHumanDate(bounds.end)));
-        chartCard.appendChild(chartTitle);
+        // 2. Tabel Jasa, Part servis, Barang + 3. Transaksi Servis vs Sparepart
+        var split = el("div", "split-grid");
 
-        var series = listCalendarDays(bounds.start, bounds.end);
-        if (series.length === 0) {
-          chartCard.appendChild(el("p", "muted-note", "Tidak ada rentang tanggal valid."));
-        } else {
-          var tooltipBox = el("div", "chart-tooltip");
-          var defaultPoint = series[series.length - 1];
-          for (var si = series.length - 1; si >= 0; si--) {
-            if (series[si].omzet > 0 || series[si].trxCount > 0) {
-              defaultPoint = series[si];
-              break;
-            }
-          }
-          var activePoint = null;
-          if (state.selectedChartDate) {
-            for (var sj = 0; sj < series.length; sj++) {
-              if (series[sj].date === state.selectedChartDate) {
-                activePoint = series[sj];
-                break;
-              }
-            }
-          }
-          if (!activePoint) activePoint = defaultPoint;
+        var srcCard = el("div", "card");
+        var srcTitle = el("div", "card-title");
+        srcTitle.appendChild(el("span", null, "Jasa, Part Servis & Barang"));
+        srcTitle.appendChild(el("span", "muted-note", "Omzet, Modal, Laba"));
+        srcCard.appendChild(srcTitle);
 
-          function updateTooltip(pt) {
-            tooltipBox.textContent = "";
-            var b1 = el("span");
-            b1.appendChild(el("strong", null, fmtHumanDate(pt.date) + ": "));
-            b1.appendChild(document.createTextNode("Omzet " + fmtRp(pt.omzet)));
-            var b2 = el("span", null, "Laba Bersih: " + fmtRp(pt.netProfit));
-            var b3 = el("span", null, "Transaksi: " + numFmt.format(pt.trxCount));
-            tooltipBox.appendChild(b1);
-            tooltipBox.appendChild(b2);
-            tooltipBox.appendChild(b3);
-          }
-          updateTooltip(activePoint);
-          chartCard.appendChild(tooltipBox);
+        var srcWrap = el("div", "table-wrap");
+        var srcTbl = el("table");
+        srcTbl.style.minWidth = "340px";
+        var srcHead = el("thead");
+        var srcHr = el("tr");
+        ["Sumber", "Omzet", "Modal", "Laba"].forEach(function (h, idx) {
+          srcHr.appendChild(el("th", idx > 0 ? "num" : null, h));
+        });
+        srcHead.appendChild(srcHr);
+        srcTbl.appendChild(srcHead);
 
-          var maxVal = 0;
-          for (var k = 0; k < series.length; k++) {
-            if (series[k].omzet > maxVal) maxVal = series[k].omzet;
-          }
-          if (maxVal <= 0) maxVal = 100000;
-
-          var padLeft = 64;
-          var padRight = 18;
-          var padTop = 18;
-          var padBottom = 34;
-          var plotH = 180;
-          var slotW = series.length <= 7 ? 68 : (series.length <= 15 ? 42 : (series.length <= 31 ? 28 : 20));
-          var svgW = Math.max(320, padLeft + padRight + series.length * slotW);
-          var svgH = padTop + plotH + padBottom;
-
-          var scrollWrap = el("div", "chart-scroll");
-          var svg = svgEl("svg", {
-            viewBox: "0 0 " + svgW + " " + svgH,
-            width: svgW,
-            height: svgH,
-            role: "img",
-            "aria-label": "Grafik Batang Omzet Harian"
-          });
-          svg.style.display = "block";
-          svg.style.minWidth = svgW + "px";
-
-          // Horizontal gridlines & Y ticks
-          for (var g = 0; g <= 4; g++) {
-            var frac = g / 4;
-            var yPos = padTop + plotH - frac * plotH;
-            svg.appendChild(svgEl("line", {
-              x1: padLeft,
-              y1: yPos,
-              x2: svgW - padRight,
-              y2: yPos,
-              stroke: "var(--border)",
-              "stroke-dasharray": g === 0 ? "none" : "3 3",
-              "stroke-width": 1
-            }));
-            var yLbl = svgEl("text", {
-              x: padLeft - 8,
-              y: yPos + 4,
-              "text-anchor": "end",
-              fill: "var(--muted)",
-              "font-size": 11
-            });
-            yLbl.textContent = fmtCompactRp(maxVal * frac);
-            svg.appendChild(yLbl);
-          }
-
-          var labelStep = series.length <= 10 ? 1 : (series.length <= 24 ? 2 : Math.ceil(series.length / 10));
-          for (var b = 0; b < series.length; b++) {
-            var pt = series[b];
-            var barW = Math.max(10, Math.min(34, slotW - 8));
-            var xCenter = padLeft + b * slotW + slotW / 2;
-            var xLeft = xCenter - barW / 2;
-            var barH = pt.omzet > 0 ? Math.max(4, (pt.omzet / maxVal) * plotH) : 2;
-            var yTop = padTop + plotH - barH;
-            var isSelected = activePoint && activePoint.date === pt.date;
-
-            var rect = svgEl("rect", {
-              x: xLeft,
-              y: yTop,
-              width: barW,
-              height: barH,
-              rx: 4,
-              fill: pt.omzet > 0 ? (isSelected ? "var(--accent-text)" : "var(--accent)") : "var(--border)",
-              opacity: pt.omzet > 0 ? (isSelected ? "1" : "0.86") : "0.55"
-            });
-            rect.style.cursor = "pointer";
-            (function (point) {
-              rect.addEventListener("click", function () {
-                state.selectedChartDate = point.date;
-                render();
-              });
-            })(pt);
-            var titleNode = svgEl("title");
-            titleNode.textContent = fmtHumanDate(pt.date) + ": " + fmtRp(pt.omzet) + " (" + pt.trxCount + " trx)";
-            rect.appendChild(titleNode);
-            svg.appendChild(rect);
-
-            if (b % labelStep === 0 || b === series.length - 1) {
-              var xLbl = svgEl("text", {
-                x: xCenter,
-                y: padTop + plotH + 18,
-                "text-anchor": "middle",
-                fill: isSelected ? "var(--text)" : "var(--muted)",
-                "font-size": 10,
-                "font-weight": isSelected ? "700" : "500"
-              });
-              xLbl.textContent = fmtShortDate(pt.date);
-              svg.appendChild(xLbl);
-            }
-          }
-
-          scrollWrap.appendChild(svg);
-          chartCard.appendChild(scrollWrap);
+        var srcBody = el("tbody");
+        var srcRows = [
+          { name: "Jasa", rev: curr.revService, cost: curr.costService },
+          { name: "Part servis", rev: curr.revPartsService, cost: curr.costPartsService },
+          { name: "Barang", rev: curr.revRetail, cost: curr.costRetail }
+        ];
+        if (curr.revOther !== 0 || curr.costOther !== 0) {
+          srcRows.push({ name: "Lainnya", rev: curr.revOther, cost: curr.costOther });
         }
-        frag.appendChild(chartCard);
+        srcRows.forEach(function (r) {
+          var profit = r.rev - r.cost;
+          var tr = el("tr");
+          tr.appendChild(el("td", null, r.name));
+          tr.appendChild(el("td", "num", fmtRp(r.rev)));
+          tr.appendChild(el("td", "num", fmtRp(r.cost)));
+          tr.appendChild(el("td", "num" + (profit < 0 ? " text-neg" : ""), fmtRp(profit)));
+          srcBody.appendChild(tr);
+        });
+        if (curr.discount > 0) {
+          var dTr = el("tr", "discount-row");
+          dTr.appendChild(el("td", null, "Diskon"));
+          dTr.appendChild(el("td", "num", fmtRp(-curr.discount)));
+          dTr.appendChild(el("td", "num", fmtRp(0)));
+          dTr.appendChild(el("td", "num", fmtRp(-curr.discount)));
+          srcBody.appendChild(dTr);
+        }
+        var srcTot = el("tr", "total-row");
+        srcTot.appendChild(el("td", null, "Total"));
+        srcTot.appendChild(el("td", "num", fmtRp(curr.omzet)));
+        srcTot.appendChild(el("td", "num", fmtRp(curr.totalCost)));
+        srcTot.appendChild(el("td", "num" + (curr.grossProfit < 0 ? " text-neg" : ""), fmtRp(curr.grossProfit)));
+        srcBody.appendChild(srcTot);
+        srcTbl.appendChild(srcBody);
+        srcWrap.appendChild(srcTbl);
+        srcCard.appendChild(srcWrap);
+        if (!curr.hasBreakdownV2 && curr.trxCount > 0) {
+          srcCard.appendChild(el("p", "muted-note", "Terbitkan ulang laporan dari aplikasi agar pemisahan Part servis & Barang tampil terpisah."));
+        }
+        split.appendChild(srcCard);
 
-        // Comparison table
+        // 3. Servis vs Sparepart
+        var segCard = el("div", "card");
+        var segTitle = el("div", "card-title");
+        segTitle.appendChild(el("span", null, "Transaksi Servis vs Sparepart"));
+        segTitle.appendChild(el("span", "muted-note", "Punya item selain retail vs hanya retail"));
+        segCard.appendChild(segTitle);
+
+        var svcProfit = curr.serviceTxRev - curr.serviceTxCost;
+        var retProfit = curr.retailTxRev - curr.retailTxCost;
+        var segTotalRev = curr.serviceTxRev + curr.retailTxRev;
+        var svcPct = segTotalRev > 0 ? (curr.serviceTxRev / segTotalRev) * 100 : 0;
+        var retPct = segTotalRev > 0 ? (curr.retailTxRev / segTotalRev) * 100 : 0;
+
+        var ratioBar = el("div", "ratio-bar");
+        var svcSeg = el("div", "ratio-seg-svc");
+        svcSeg.style.width = svcPct.toFixed(1) + "%";
+        var retSeg = el("div", "ratio-seg-ret");
+        retSeg.style.width = retPct.toFixed(1) + "%";
+        ratioBar.appendChild(svcSeg);
+        ratioBar.appendChild(retSeg);
+        segCard.appendChild(ratioBar);
+
+        var segWrap = el("div", "table-wrap");
+        var segTbl = el("table");
+        segTbl.style.minWidth = "340px";
+        var segHead = el("thead");
+        var segHr = el("tr");
+        ["Kategori", "Jml", "Omzet", "Laba", "%"].forEach(function (h, idx) {
+          segHr.appendChild(el("th", idx > 0 ? "num" : null, h));
+        });
+        segHead.appendChild(segHr);
+        segTbl.appendChild(segHead);
+
+        var segBody = el("tbody");
+        [
+          { name: "Servis", color: "var(--accent)", cnt: curr.serviceTxCount, rev: curr.serviceTxRev, prof: svcProfit, pct: svcPct },
+          { name: "Sparepart", color: "var(--profit)", cnt: curr.retailTxCount, rev: curr.retailTxRev, prof: retProfit, pct: retPct }
+        ].forEach(function (row) {
+          var tr = el("tr");
+          var tdName = el("td");
+          var dot = el("span", "dot");
+          dot.style.background = row.color;
+          tdName.appendChild(dot);
+          tdName.appendChild(document.createTextNode(row.name));
+          tr.appendChild(tdName);
+          tr.appendChild(el("td", "num", numFmt.format(row.cnt)));
+          tr.appendChild(el("td", "num", fmtRp(row.rev)));
+          tr.appendChild(el("td", "num" + (row.prof < 0 ? " text-neg" : ""), fmtRp(row.prof)));
+          tr.appendChild(el("td", "num", pctFmt.format(row.pct) + "%"));
+          segBody.appendChild(tr);
+        });
+        var segTot = el("tr", "total-row");
+        segTot.appendChild(el("td", null, "Total"));
+        segTot.appendChild(el("td", "num", numFmt.format(curr.serviceTxCount + curr.retailTxCount)));
+        segTot.appendChild(el("td", "num", fmtRp(segTotalRev)));
+        segTot.appendChild(el("td", "num", fmtRp(svcProfit + retProfit)));
+        segTot.appendChild(el("td", "num", segTotalRev > 0 ? "100,0%" : "0,0%"));
+        segBody.appendChild(segTot);
+        segTbl.appendChild(segBody);
+        segWrap.appendChild(segTbl);
+        segCard.appendChild(segWrap);
+        if (curr.emptyTxCount > 0) {
+          segCard.appendChild(el("p", "muted-note", numFmt.format(curr.emptyTxCount) + " transaksi tanpa rincian item."));
+        }
+        split.appendChild(segCard);
+        frag.appendChild(split);
+
+        // 4. Kas laci per shift
+        frag.appendChild(buildCashDrawerCard(sessions, bounds));
+
+        // 5. Banding tanggal yang sama bulan lalu (MTD)
+        var now = new Date();
+        var mtdCurStart = fmtDateKey(new Date(now.getFullYear(), now.getMonth(), 1));
+        var mtdCurEnd = fmtDateKey(now);
+        var prevMoLast = new Date(now.getFullYear(), now.getMonth(), 0);
+        var prevMoDay = Math.min(now.getDate(), prevMoLast.getDate());
+        var mtdPrevStart = fmtDateKey(new Date(prevMoLast.getFullYear(), prevMoLast.getMonth(), 1));
+        var mtdPrevEnd = fmtDateKey(new Date(prevMoLast.getFullYear(), prevMoLast.getMonth(), prevMoDay));
+        var mtdCur = aggregateRange(mtdCurStart, mtdCurEnd);
+        var mtdPrev = aggregateRange(mtdPrevStart, mtdPrevEnd);
+
         var cmpCard = el("div", "card");
         var cmpTitle = el("div", "card-title");
-        cmpTitle.appendChild(el("span", null, "Perbandingan dengan Periode Sebelumnya"));
-        cmpTitle.appendChild(el("span", "muted-note", fmtHumanDate(bounds.prevStart) + " - " + fmtHumanDate(bounds.prevEnd)));
+        cmpTitle.appendChild(el("span", null, "Banding Tanggal Sama Bulan Lalu"));
+        cmpTitle.appendChild(el("span", "muted-note", fmtShortDate(mtdCurStart) + " - " + fmtHumanDate(mtdCurEnd) + " vs " + fmtShortDate(mtdPrevStart) + " - " + fmtHumanDate(mtdPrevEnd)));
         cmpCard.appendChild(cmpTitle);
 
         var wrap = el("div", "table-wrap");
         var table = el("table");
         var thead = el("thead");
         var hr = el("tr");
-        ["Metrik", "Periode Ini", "Periode Sebelumnya", "Selisih Nominal", "Selisih (%)"].forEach(function (h, idx) {
+        ["Metrik", "Bulan Ini", "Bulan Lalu", "Selisih", "Perubahan"].forEach(function (h, idx) {
           hr.appendChild(el("th", idx > 0 ? "num" : null, h));
         });
         thead.appendChild(hr);
         table.appendChild(thead);
 
         var tbody = el("tbody");
-        var cmpRows = [
-          { name: "Omzet", c: curr.omzet, p: prev.omzet, isMoney: true },
-          { name: "Laba Kotor", c: curr.grossProfit, p: prev.grossProfit, isMoney: true },
-          { name: "Laba Bersih", c: curr.netProfit, p: prev.netProfit, isMoney: true },
-          { name: "Jumlah Transaksi", c: curr.trxCount, p: prev.trxCount, isMoney: false }
-        ];
-        cmpRows.forEach(function (row) {
+        [
+          { name: "Omzet", c: mtdCur.omzet, p: mtdPrev.omzet, isMoney: true },
+          { name: "Laba Kotor", c: mtdCur.grossProfit, p: mtdPrev.grossProfit, isMoney: true },
+          { name: "Jumlah Transaksi", c: mtdCur.trxCount, p: mtdPrev.trxCount, isMoney: false }
+        ].forEach(function (row) {
           var dObj = computeDelta(row.c, row.p);
           var tr = el("tr");
           tr.appendChild(el("td", null, row.name));
@@ -1543,6 +2182,222 @@ class ReportPublisher(
         wrap.appendChild(table);
         cmpCard.appendChild(wrap);
         frag.appendChild(cmpCard);
+
+        // 6. Grafik dan tabel 12 bulan terakhir (ketuk untuk rincian harian)
+        var months12 = buildMonthList12();
+        var mCard = el("div", "card");
+        var mTitle = el("div", "card-title");
+        mTitle.appendChild(el("span", null, "Grafik & Tabel 12 Bulan Terakhir"));
+        mTitle.appendChild(el("span", "muted-note", "Ketuk bulan untuk rincian harian"));
+        mCard.appendChild(mTitle);
+
+        var legend = el("div", "legend-row");
+        var lg1 = el("span");
+        var d1 = el("span", "dot");
+        d1.style.background = "var(--accent)";
+        lg1.appendChild(d1);
+        lg1.appendChild(document.createTextNode("Omzet"));
+        var lg2 = el("span");
+        var d2 = el("span", "dot");
+        d2.style.background = "var(--profit)";
+        lg2.appendChild(d2);
+        lg2.appendChild(document.createTextNode("Laba kotor"));
+        legend.appendChild(lg1);
+        legend.appendChild(lg2);
+        mCard.appendChild(legend);
+
+        var maxVal = 100000;
+        for (var mi = 0; mi < months12.length; mi++) {
+          if (months12[mi].omzet > maxVal) maxVal = months12[mi].omzet;
+          if (months12[mi].labaKotor > maxVal) maxVal = months12[mi].labaKotor;
+        }
+        var svgW = 840;
+        var svgH = 230;
+        var padL = 68;
+        var padR = 16;
+        var padT = 16;
+        var padB = 34;
+        var plotW = svgW - padL - padR;
+        var plotH = svgH - padT - padB;
+        var scrollWrap = el("div", "chart-scroll");
+        var svg = svgEl("svg", {
+          viewBox: "0 0 " + svgW + " " + svgH,
+          width: "100%",
+          preserveAspectRatio: "xMidYMid meet",
+          role: "img",
+          "aria-label": "Grafik Batang 12 Bulan Omzet dan Laba Kotor"
+        });
+        svg.style.display = "block";
+        svg.style.minWidth = "600px";
+
+        for (var g = 0; g <= 4; g++) {
+          var frac = g / 4;
+          var yPos = padT + plotH - frac * plotH;
+          svg.appendChild(svgEl("line", {
+            x1: padL, y1: yPos, x2: svgW - padR, y2: yPos,
+            stroke: "var(--border)",
+            "stroke-dasharray": g === 0 ? "none" : "3 3",
+            "stroke-width": 1
+          }));
+          var yLbl = svgEl("text", {
+            x: padL - 8, y: yPos + 4, "text-anchor": "end",
+            fill: "var(--muted)", "font-size": 11
+          });
+          yLbl.textContent = frac === 0 ? "0" : fmtCompactRp(maxVal * frac);
+          svg.appendChild(yLbl);
+        }
+
+        var slotW = plotW / months12.length;
+        var barW = Math.min(20, Math.max(8, slotW * 0.34));
+        months12.forEach(function (m, idx) {
+          var cx = padL + idx * slotW + slotW / 2;
+          var baseY = padT + plotH;
+          var isSel = state.selectedMonthKey === m.key;
+
+          var hit = svgEl("rect", {
+            x: padL + idx * slotW, y: padT, width: slotW, height: plotH + padB,
+            fill: isSel ? "var(--accent-soft)" : "transparent"
+          });
+          hit.style.cursor = "pointer";
+          var titleNode = svgEl("title");
+          titleNode.textContent = m.fullLabel + (m.trxCount > 0 ? (": Omzet " + fmtRp(m.omzet) + ", Laba " + fmtRp(m.labaKotor)) : ": Belum ada data");
+          hit.appendChild(titleNode);
+          hit.addEventListener("click", function () {
+            state.selectedMonthKey = (state.selectedMonthKey === m.key) ? null : m.key;
+            render();
+          });
+          svg.appendChild(hit);
+
+          if (m.omzet > 0) {
+            var h1 = Math.max(3, (m.omzet / maxVal) * plotH);
+            var b1 = svgEl("rect", {
+              x: cx - barW - 2, y: baseY - h1, width: barW, height: h1, rx: 3, fill: "var(--accent)"
+            });
+            b1.style.cursor = "pointer";
+            b1.addEventListener("click", function () {
+              state.selectedMonthKey = (state.selectedMonthKey === m.key) ? null : m.key;
+              render();
+            });
+            svg.appendChild(b1);
+          }
+          if (m.labaKotor > 0) {
+            var h2 = Math.max(3, (m.labaKotor / maxVal) * plotH);
+            var b2 = svgEl("rect", {
+              x: cx + 2, y: baseY - h2, width: barW, height: h2, rx: 3, fill: "var(--profit)"
+            });
+            b2.style.cursor = "pointer";
+            b2.addEventListener("click", function () {
+              state.selectedMonthKey = (state.selectedMonthKey === m.key) ? null : m.key;
+              render();
+            });
+            svg.appendChild(b2);
+          }
+
+          var lbl = svgEl("text", {
+            x: cx, y: baseY + 19, "text-anchor": "middle",
+            fill: isSel ? "var(--accent-text)" : "var(--muted)",
+            "font-size": 10, "font-weight": isSel ? "700" : "500"
+          });
+          lbl.textContent = m.label;
+          svg.appendChild(lbl);
+        });
+        scrollWrap.appendChild(svg);
+        mCard.appendChild(scrollWrap);
+
+        var mWrap = el("div", "table-wrap");
+        mWrap.style.marginTop = "12px";
+        var mTbl = el("table");
+        var mHead = el("thead");
+        var mHr = el("tr");
+        ["Bulan", "Trx", "Omzet", "Modal", "Laba Kotor"].forEach(function (h, idx) {
+          mHr.appendChild(el("th", idx > 0 ? "num" : null, h));
+        });
+        mHead.appendChild(mHr);
+        mTbl.appendChild(mHead);
+
+        var mBody = el("tbody");
+        var selectedMonth = null;
+        for (var mj = months12.length - 1; mj >= 0; mj--) {
+          (function (m) {
+            var isEmpty = m.trxCount === 0;
+            var isSel = state.selectedMonthKey === m.key;
+            if (isSel) selectedMonth = m;
+            var tr = el("tr", "clickable-row" + (isEmpty ? " empty-row" : "") + (isSel ? " selected-row" : ""));
+            tr.addEventListener("click", function () {
+              state.selectedMonthKey = (state.selectedMonthKey === m.key) ? null : m.key;
+              render();
+            });
+            tr.appendChild(el("td", null, m.fullLabel));
+            tr.appendChild(el("td", "num", isEmpty ? "-" : numFmt.format(m.trxCount)));
+            tr.appendChild(el("td", "num", isEmpty ? "-" : fmtRp(m.omzet)));
+            tr.appendChild(el("td", "num", isEmpty ? "-" : fmtRp(m.modal)));
+            tr.appendChild(el("td", "num" + (!isEmpty && m.labaKotor < 0 ? " text-neg" : ""), isEmpty ? "-" : fmtRp(m.labaKotor)));
+            mBody.appendChild(tr);
+          })(months12[mj]);
+        }
+        mTbl.appendChild(mBody);
+        mWrap.appendChild(mTbl);
+        mCard.appendChild(mWrap);
+
+        if (selectedMonth) {
+          var dailyBox = el("div", "daily-box");
+          var dHead = el("div", "daily-box-head");
+          dHead.appendChild(el("strong", null, "Rincian Harian — " + selectedMonth.fullLabel));
+          var closeBtn = el("button", "btn btn-outline", "Tutup");
+          closeBtn.type = "button";
+          closeBtn.style.minHeight = "34px";
+          closeBtn.style.padding = "4px 12px";
+          closeBtn.style.fontSize = "12px";
+          closeBtn.addEventListener("click", function () {
+            state.selectedMonthKey = null;
+            render();
+          });
+          dHead.appendChild(closeBtn);
+          dailyBox.appendChild(dHead);
+
+          if (selectedMonth.activeDays.length === 0) {
+            dailyBox.appendChild(el("p", "muted-note", "Tidak ada transaksi pada bulan ini."));
+          } else {
+            var dWrap = el("div", "daily-box-table");
+            var dTbl = el("table");
+            var dThead = el("thead");
+            var dHr = el("tr");
+            ["Tanggal", "Trx", "Omzet", "Modal", "Laba Kotor"].forEach(function (h, idx) {
+              dHr.appendChild(el("th", idx > 0 ? "num" : null, h));
+            });
+            dThead.appendChild(dHr);
+            dTbl.appendChild(dThead);
+
+            var dBody = el("tbody");
+            var sTrx = 0, sOmz = 0, sMod = 0, sLab = 0;
+            for (var di = selectedMonth.activeDays.length - 1; di >= 0; di--) {
+              var day = selectedMonth.activeDays[di];
+              sTrx += day.trxCount;
+              sOmz += day.omzet;
+              sMod += day.totalCost;
+              sLab += day.grossProfit;
+              var tr = el("tr");
+              tr.appendChild(el("td", null, fmtHumanDate(day.date)));
+              tr.appendChild(el("td", "num", numFmt.format(day.trxCount)));
+              tr.appendChild(el("td", "num", fmtRp(day.omzet)));
+              tr.appendChild(el("td", "num", fmtRp(day.totalCost)));
+              tr.appendChild(el("td", "num" + (day.grossProfit < 0 ? " text-neg" : ""), fmtRp(day.grossProfit)));
+              dBody.appendChild(tr);
+            }
+            var dtot = el("tr", "total-row");
+            dtot.appendChild(el("td", null, "Total"));
+            dtot.appendChild(el("td", "num", numFmt.format(sTrx)));
+            dtot.appendChild(el("td", "num", fmtRp(sOmz)));
+            dtot.appendChild(el("td", "num", fmtRp(sMod)));
+            dtot.appendChild(el("td", "num", fmtRp(sLab)));
+            dBody.appendChild(dtot);
+            dTbl.appendChild(dBody);
+            dWrap.appendChild(dTbl);
+            dailyBox.appendChild(dWrap);
+          }
+          mCard.appendChild(dailyBox);
+        }
+        frag.appendChild(mCard);
 
         return frag;
       }
@@ -1696,23 +2551,461 @@ class ReportPublisher(
           tblCard.appendChild(wrap);
         }
         frag.appendChild(tblCard);
+        frag.appendChild(buildCashDrawerCard(filterCashSessions(bounds.start, bounds.end), bounds));
         return frag;
+      }
+
+"""
+
+        private const val REPORT_HTML_SCRIPT_SERVIS: String = """      function computeTrendDelta(currVal, prevVal, invertColor) {
+        if (prevVal === 0) {
+          if (currVal === 0) return { text: "0,0%", cls: "delta delta-neu" };
+          var arrowNew = currVal > 0 ? "▲ +100% (baru)" : "▼ -100%";
+          var isGoodNew = invertColor ? (currVal < 0) : (currVal > 0);
+          return { text: arrowNew, cls: isGoodNew ? "delta delta-pos" : "delta delta-neg" };
+        }
+        var pct = ((currVal - prevVal) / Math.abs(prevVal)) * 100;
+        var absPct = pctFmt.format(Math.abs(pct));
+        if (Math.abs(pct) <= 0.05) return { text: "0,0%", cls: "delta delta-neu" };
+        var up = pct > 0;
+        var arrow = up ? "▲ +" : "▼ -";
+        var isGood = invertColor ? !up : up;
+        return { text: arrow + absPct + "%", cls: isGood ? "delta delta-pos" : "delta delta-neg" };
+      }
+
+      function fmtDurationMs(ms, count) {
+        if (!count || count <= 0 || !Number.isFinite(ms)) return "-";
+        var avgMs = ms / count;
+        var mins = avgMs / 60000;
+        if (mins < 60) return numFmt.format(Math.max(1, Math.round(mins))) + " menit";
+        var hours = mins / 60;
+        if (hours < 24) return pctFmt.format(hours) + " jam";
+        return pctFmt.format(hours / 24) + " hari";
+      }
+
+      function buildRankList(mapObj, limit) {
+        var entries = [];
+        if (mapObj && typeof mapObj === "object") {
+          Object.keys(mapObj).forEach(function (k) {
+            var v = Number(mapObj[k]) || 0;
+            if (v > 0) entries.push({ name: k, count: v });
+          });
+        }
+        entries.sort(function (a, b) {
+          if (b.count !== a.count) return b.count - a.count;
+          return a.name.localeCompare(b.name, "id");
+        });
+        return limit ? entries.slice(0, limit) : entries;
+      }
+
+      function buildHorizontalBarCard(titleText, noteText, entries, emptyText, barColor) {
+        var card = el("div", "card");
+        var head = el("div", "card-title");
+        head.appendChild(el("span", null, titleText));
+        if (noteText) head.appendChild(el("span", "muted-note", noteText));
+        card.appendChild(head);
+
+        if (entries.length === 0) {
+          card.appendChild(el("p", "muted-note", emptyText));
+          return card;
+        }
+        var maxCount = 1;
+        var total = 0;
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].count > maxCount) maxCount = entries[i].count;
+          total += entries[i].count;
+        }
+        var list = el("div", "method-list");
+        entries.forEach(function (item) {
+          var wrap = el("div", "method-item");
+          var top = el("div", "method-head");
+          top.appendChild(el("span", null, item.name));
+          var pct = total > 0 ? (item.count / total) * 100 : 0;
+          top.appendChild(el("span", null, numFmt.format(item.count) + " (" + pctFmt.format(pct) + "%)"));
+          wrap.appendChild(top);
+          var track = el("div", "bar-track");
+          var fill = el("div", "bar-fill");
+          fill.style.width = Math.max(2, (item.count / maxCount) * 100).toFixed(1) + "%";
+          if (barColor) fill.style.background = barColor;
+          track.appendChild(fill);
+          wrap.appendChild(track);
+          list.appendChild(wrap);
+        });
+        card.appendChild(list);
+        return card;
       }
 
       function renderServis(curr, prev, bounds) {
         var frag = document.createDocumentFragment();
-        var grid = el("div", "kpi-grid");
+        var sSnap = (state.data && state.data.serviceSnapshot) || {};
+        var hasSnap = !!(state.data && state.data.serviceSnapshot);
 
-        var dIn = computeDelta(curr.repairsIn, prev.repairsIn);
-        var dDone = computeDelta(curr.repairsDone, prev.repairsDone);
-        var dCancel = computeDelta(curr.repairsCanceled, prev.repairsCanceled);
+        var activeCount = Number(sSnap.activeCount) || 0;
+        var overdueCount = Number(sSnap.overdueCount) || 0;
+        var waitingParts = Number(sSnap.waitingPartsCount) || 0;
+        var waitingConfirm = Number(sSnap.waitingConfirmCount) || 0;
+        var unpickedCount = Number(sSnap.unpickedCount) || 0;
+        var queueAntri = Number(sSnap.queueAntriCount) || 0;
+        var statusCounts = sSnap.statusCounts || {};
+        var oldestActive = Array.isArray(sSnap.oldestActive) ? sSnap.oldestActive : [];
+
+        // 1. Label kondisi toko (besar, paling atas, tidak mengikuti filter)
+        var condLabel = "SEPI";
+        var condCls = "cond-banner cond-sepi";
+        var condHint = "Antrian ringan, kapasitas longgar.";
+        if (activeCount > 20 || overdueCount >= 8) {
+          condLabel = "OVERLOAD";
+          condCls = "cond-banner cond-overload";
+          condHint = "Beban sangat tinggi, prioritaskan unit overdue.";
+        } else if (activeCount > 10 || overdueCount >= 3) {
+          condLabel = "PADAT";
+          condCls = "cond-banner cond-padat";
+          condHint = "Antrian mulai padat, pantau tenggat pengerjaan.";
+        } else if (activeCount >= 5) {
+          condLabel = "NORMAL";
+          condCls = "cond-banner cond-normal";
+          condHint = "Beban kerja terkendali.";
+        }
+
+        var banner = el("div", condCls);
+        var bannerMain = el("div", "cond-main");
+        bannerMain.appendChild(el("div", "cond-kicker", "Kondisi Toko Saat Ini · Tidak Mengikuti Filter"));
+        bannerMain.appendChild(el("div", "cond-label", condLabel));
+        bannerMain.appendChild(el("div", "muted-note", hasSnap ? condHint : "Terbitkan ulang laporan untuk memuat data antrian aktif."));
+        banner.appendChild(bannerMain);
+
+        var bannerStats = el("div", "cond-stats");
+        bannerStats.textContent = "Antrian aktif: " + numFmt.format(activeCount) + " unit · Overdue (>3 hari): " + numFmt.format(overdueCount) + " unit";
+        banner.appendChild(bannerStats);
+        frag.appendChild(banner);
+
+        // 2. Kartu unit
+        var unitHead = el("div", "section-heading");
+        unitHead.appendChild(el("span", "section-heading-title", "Ringkasan Unit"));
+        unitHead.appendChild(el("span", "muted-note", "Masih Proses menunjukkan kondisi saat ini"));
+        frag.appendChild(unitHead);
+
+        var unitGrid = el("div", "kpi-grid");
+        var dIn = computeTrendDelta(curr.repairsIn, prev.repairsIn, false);
+        var dDone = computeTrendDelta(curr.repairsDone, prev.repairsDone, false);
         var doneRate = curr.repairsIn > 0 ? (curr.repairsDone / curr.repairsIn) * 100 : 0;
+        var avgText = fmtDurationMs(curr.repairDurationSumMs, curr.repairDurationCount);
 
-        grid.appendChild(buildKpiCard("Servis Masuk", numFmt.format(curr.repairsIn) + " unit", dIn, bounds.prevLabel));
-        grid.appendChild(buildKpiCard("Servis Selesai", numFmt.format(curr.repairsDone) + " unit", dDone, "Rasio selesai " + pctFmt.format(doneRate) + "%"));
-        grid.appendChild(buildKpiCard("Servis Batal / Tidak Bisa", numFmt.format(curr.repairsCanceled) + " unit", dCancel, bounds.prevLabel));
-        frag.appendChild(grid);
+        unitGrid.appendChild(buildKpiCard("Masuk", numFmt.format(curr.repairsIn) + " unit", dIn, bounds.prevLabel));
+        unitGrid.appendChild(buildKpiCard("Selesai", numFmt.format(curr.repairsDone) + " unit", dDone, "Rasio selesai " + pctFmt.format(doneRate) + "% · " + bounds.prevLabel));
+        unitGrid.appendChild(buildKpiCard("Masih Proses", numFmt.format(activeCount) + " unit", { text: "Saat ini", cls: "delta delta-neu" }, "Total antrian aktif"));
+        unitGrid.appendChild(buildKpiCard("Batal / Tidak Bisa", numFmt.format(curr.repairsCanceled) + " unit", null, bounds.label));
+        unitGrid.appendChild(buildKpiCard(
+          "Rata-rata Pengerjaan",
+          avgText,
+          null,
+          curr.repairDurationCount > 0 ? ("dari " + numFmt.format(curr.repairDurationCount) + " unit selesai") : "Belum ada data durasi"
+        ));
+        frag.appendChild(unitGrid);
 
+        // 3. Kartu masalah (▲▼ hanya untuk Garansi)
+        var probHead = el("div", "section-heading");
+        probHead.appendChild(el("span", "section-heading-title", "Pantauan Masalah"));
+        probHead.appendChild(el("span", "muted-note", "Garansi mengikuti filter · lainnya kondisi saat ini"));
+        frag.appendChild(probHead);
+
+        var probGrid = el("div", "kpi-grid");
+        var nowTag = { text: "Saat ini", cls: "delta delta-neu" };
+        var overCard = buildKpiCard("Overdue (>3 hari)", numFmt.format(overdueCount) + " unit", nowTag, "Aktif lebih dari 3 hari");
+        if (overdueCount > 0) overCard.querySelector(".kpi-value").classList.add("text-neg");
+        probGrid.appendChild(overCard);
+
+        var partCard = buildKpiCard("Menunggu Sparepart", numFmt.format(waitingParts) + " unit", nowTag, "Status Menunggu Sparepart");
+        if (waitingParts > 0) partCard.querySelector(".kpi-value").classList.add("text-warn");
+        probGrid.appendChild(partCard);
+
+        var confCard = buildKpiCard("Menunggu Konfirmasi", numFmt.format(waitingConfirm) + " unit", nowTag, "Status Konfirmasi");
+        if (waitingConfirm > 0) confCard.querySelector(".kpi-value").classList.add("text-warn");
+        probGrid.appendChild(confCard);
+
+        probGrid.appendChild(buildKpiCard("Selesai Belum Diambil", numFmt.format(unpickedCount) + " unit", nowTag, "Status Selesai"));
+        probGrid.appendChild(buildKpiCard("Antri", numFmt.format(queueAntri) + " unit", nowTag, "Status Antri"));
+
+        var warrantyRate = curr.repairsDone > 0 ? (curr.repairsWarranty / curr.repairsDone) * 100 : 0;
+        var dWarranty = computeTrendDelta(curr.repairsWarranty, prev.repairsWarranty, true);
+        probGrid.appendChild(buildKpiCard(
+          "Garansi",
+          numFmt.format(curr.repairsWarranty) + " unit",
+          dWarranty,
+          pctFmt.format(warrantyRate) + "% dari selesai · " + bounds.prevLabel
+        ));
+        frag.appendChild(probGrid);
+
+        // 4. Grafik: tren masuk vs selesai, donat status aktif, bar jenisServis, bar merk HP
+        var chartsGrid1 = el("div", "split-grid");
+
+        // 4a. Tren unit masuk vs selesai per hari
+        var trendCard = el("div", "card");
+        var trendTitle = el("div", "card-title");
+        trendTitle.appendChild(el("span", null, "Tren Masuk vs Selesai per Hari"));
+        trendTitle.appendChild(el("span", "muted-note", fmtShortDate(bounds.start) + " - " + fmtShortDate(bounds.end)));
+        trendCard.appendChild(trendTitle);
+
+        var tLegend = el("div", "legend-row");
+        var tL1 = el("span");
+        var td1 = el("span", "dot");
+        td1.style.background = "var(--accent)";
+        tL1.appendChild(td1);
+        tL1.appendChild(document.createTextNode("Masuk"));
+        var tL2 = el("span");
+        var td2 = el("span", "dot");
+        td2.style.background = "var(--profit)";
+        tL2.appendChild(td2);
+        tL2.appendChild(document.createTextNode("Selesai"));
+        tLegend.appendChild(tL1);
+        tLegend.appendChild(tL2);
+        trendCard.appendChild(tLegend);
+
+        var calDays = listCalendarDays(bounds.start, bounds.end);
+        var hasTrendData = false;
+        var maxTrend = 1;
+        for (var ci = 0; ci < calDays.length; ci++) {
+          if (calDays[ci].repairsIn > 0 || calDays[ci].repairsDone > 0) hasTrendData = true;
+          if (calDays[ci].repairsIn > maxTrend) maxTrend = calDays[ci].repairsIn;
+          if (calDays[ci].repairsDone > maxTrend) maxTrend = calDays[ci].repairsDone;
+        }
+        if (!hasTrendData || calDays.length === 0) {
+          trendCard.appendChild(el("p", "muted-note", "Belum ada unit masuk atau selesai pada periode ini."));
+        } else {
+          var tW = Math.max(420, calDays.length * 38 + 64);
+          var tH = 210;
+          var pL = 36, pR = 12, pT = 14, pB = 34;
+          var plW = tW - pL - pR;
+          var plH = tH - pT - pB;
+          var tScroll = el("div", "chart-scroll");
+          var tSvg = svgEl("svg", {
+            viewBox: "0 0 " + tW + " " + tH,
+            width: "100%",
+            preserveAspectRatio: "xMidYMid meet",
+            role: "img",
+            "aria-label": "Grafik Tren Unit Masuk vs Selesai per Hari"
+          });
+          tSvg.style.display = "block";
+          if (calDays.length > 12) tSvg.style.minWidth = Math.min(1200, calDays.length * 38) + "px";
+
+          for (var tg = 0; tg <= 4; tg++) {
+            var tf = tg / 4;
+            var ty = pT + plH - tf * plH;
+            tSvg.appendChild(svgEl("line", {
+              x1: pL, y1: ty, x2: tW - pR, y2: ty,
+              stroke: "var(--border)",
+              "stroke-dasharray": tg === 0 ? "none" : "3 3",
+              "stroke-width": 1
+            }));
+            var tyLbl = svgEl("text", { x: pL - 6, y: ty + 4, "text-anchor": "end", fill: "var(--muted)", "font-size": 10 });
+            tyLbl.textContent = String(Math.round(maxTrend * tf));
+            tSvg.appendChild(tyLbl);
+          }
+
+          var tSlot = plW / calDays.length;
+          var tBarW = Math.min(16, Math.max(5, tSlot * 0.34));
+          var lblStep = Math.max(1, Math.ceil(calDays.length / 10));
+          calDays.forEach(function (day, idx) {
+            var cx = pL + idx * tSlot + tSlot / 2;
+            var baseY = pT + plH;
+            if (day.repairsIn > 0) {
+              var hi = Math.max(3, (day.repairsIn / maxTrend) * plH);
+              var ri = svgEl("rect", { x: cx - tBarW - 1, y: baseY - hi, width: tBarW, height: hi, rx: 2, fill: "var(--accent)" });
+              var tip1 = svgEl("title");
+              tip1.textContent = fmtShortDate(day.date) + ": " + day.repairsIn + " masuk";
+              ri.appendChild(tip1);
+              tSvg.appendChild(ri);
+            }
+            if (day.repairsDone > 0) {
+              var hd = Math.max(3, (day.repairsDone / maxTrend) * plH);
+              var rd = svgEl("rect", { x: cx + 1, y: baseY - hd, width: tBarW, height: hd, rx: 2, fill: "var(--profit)" });
+              var tip2 = svgEl("title");
+              tip2.textContent = fmtShortDate(day.date) + ": " + day.repairsDone + " selesai";
+              rd.appendChild(tip2);
+              tSvg.appendChild(rd);
+            }
+            if (idx % lblStep === 0 || idx === calDays.length - 1) {
+              var xl = svgEl("text", { x: cx, y: baseY + 18, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5 });
+              xl.textContent = fmtShortDate(day.date);
+              tSvg.appendChild(xl);
+            }
+          });
+          tScroll.appendChild(tSvg);
+          trendCard.appendChild(tScroll);
+        }
+        chartsGrid1.appendChild(trendCard);
+
+        // 4b. Donat status aktif (kondisi saat ini)
+        var donutCard = el("div", "card");
+        var donutTitle = el("div", "card-title");
+        donutTitle.appendChild(el("span", null, "Status Aktif Saat Ini"));
+        donutTitle.appendChild(el("span", "muted-note", numFmt.format(activeCount) + " unit"));
+        donutCard.appendChild(donutTitle);
+
+        var statusDefs = [
+          { key: "ANTRI", label: "Antri", color: "#64748b" },
+          { key: "DIAGNOSA", label: "Diagnosa", color: "#0284c7" },
+          { key: "KONFIRMASI", label: "Konfirmasi", color: "#d97706" },
+          { key: "DISETUJUI", label: "Disetujui", color: "#7c3aed" },
+          { key: "DIKERJAKAN", label: "Dikerjakan", color: "#006D32" },
+          { key: "MENUNGGU_SPAREPART", label: "Menunggu Sparepart", color: "#dc2626" }
+        ];
+        var donutItems = [];
+        var donutTotal = 0;
+        statusDefs.forEach(function (sd) {
+          var cnt = Number(statusCounts[sd.key]) || 0;
+          if (cnt > 0) {
+            donutItems.push({ label: sd.label, color: sd.color, count: cnt });
+            donutTotal += cnt;
+          }
+        });
+
+        if (donutTotal === 0) {
+          donutCard.appendChild(el("p", "muted-note", "Tidak ada unit aktif saat ini."));
+        } else {
+          var dLayout = el("div", "donut-layout");
+          var dSvg = svgEl("svg", { viewBox: "0 0 180 180", class: "donut-svg", role: "img", "aria-label": "Donat Status Servis Aktif" });
+          var radius = 64;
+          var circ = 2 * Math.PI * radius;
+          dSvg.appendChild(svgEl("circle", { cx: 90, cy: 90, r: radius, fill: "none", stroke: "var(--border)", "stroke-width": 24 }));
+          var offsetAcc = 0;
+          donutItems.forEach(function (di) {
+            var segLen = (di.count / donutTotal) * circ;
+            var seg = svgEl("circle", {
+              cx: 90, cy: 90, r: radius, fill: "none",
+              stroke: di.color, "stroke-width": 24,
+              "stroke-dasharray": segLen.toFixed(2) + " " + circ.toFixed(2),
+              "stroke-dashoffset": (-offsetAcc).toFixed(2),
+              transform: "rotate(-90 90 90)"
+            });
+            var dTip = svgEl("title");
+            dTip.textContent = di.label + ": " + di.count + " unit";
+            seg.appendChild(dTip);
+            dSvg.appendChild(seg);
+            offsetAcc += segLen;
+          });
+          var centerNum = svgEl("text", { x: 90, y: 88, "text-anchor": "middle", fill: "var(--text)", "font-size": 24, "font-weight": "800" });
+          centerNum.textContent = numFmt.format(donutTotal);
+          var centerLbl = svgEl("text", { x: 90, y: 106, "text-anchor": "middle", fill: "var(--muted)", "font-size": 11, "font-weight": "600" });
+          centerLbl.textContent = "unit aktif";
+          dSvg.appendChild(centerNum);
+          dSvg.appendChild(centerLbl);
+          dLayout.appendChild(dSvg);
+
+          var dLeg = el("div", "donut-legend");
+          donutItems.forEach(function (di) {
+            var row = el("div", "donut-legend-row");
+            var nameWrap = el("span", "donut-legend-name");
+            var dot = el("span", "dot");
+            dot.style.background = di.color;
+            nameWrap.appendChild(dot);
+            nameWrap.appendChild(document.createTextNode(di.label));
+            row.appendChild(nameWrap);
+            var pct = (di.count / donutTotal) * 100;
+            row.appendChild(el("span", "donut-legend-val", numFmt.format(di.count) + " (" + pctFmt.format(pct) + "%)"));
+            dLeg.appendChild(row);
+          });
+          dLayout.appendChild(dLeg);
+          donutCard.appendChild(dLayout);
+        }
+        chartsGrid1.appendChild(donutCard);
+        frag.appendChild(chartsGrid1);
+
+        // 4c & 4d. Bar jenisServis terbanyak & Bar merk HP
+        var chartsGrid2 = el("div", "split-grid");
+        chartsGrid2.appendChild(buildHorizontalBarCard(
+          "Jenis Servis Terbanyak",
+          fmtShortDate(bounds.start) + " - " + fmtShortDate(bounds.end),
+          buildRankList(curr.byServiceType, 8),
+          "Belum ada data jenis servis pada periode ini.",
+          "var(--accent)"
+        ));
+        chartsGrid2.appendChild(buildHorizontalBarCard(
+          "Merk HP Terbanyak",
+          "Redmi & Poco masuk Xiaomi",
+          buildRankList(curr.byBrand, 8),
+          "Belum ada data merk HP pada periode ini.",
+          "var(--profit)"
+        ));
+        frag.appendChild(chartsGrid2);
+
+        // 5. Lima unit aktif tertua (tidak mengikuti filter periode)
+        var oldCard = el("div", "card");
+        var oldTitle = el("div", "card-title");
+        oldTitle.appendChild(el("span", null, "5 Unit Aktif Tertua"));
+        oldTitle.appendChild(el("span", "muted-note", "Ketuk baris untuk detail · saat ini"));
+        oldCard.appendChild(oldTitle);
+
+        if (oldestActive.length === 0) {
+          oldCard.appendChild(el("p", "muted-note", "Tidak ada unit servis aktif saat ini."));
+        } else {
+          var oWrap = el("div", "table-wrap");
+          var oTbl = el("table");
+          var oHead = el("thead");
+          var oHr = el("tr");
+          ["Pelanggan", "HP", "Keluhan", "Umur", "Status"].forEach(function (h, idx) {
+            oHr.appendChild(el("th", idx === 3 ? "num" : null, h));
+          });
+          oHead.appendChild(oHr);
+          oTbl.appendChild(oHead);
+
+          var oBody = el("tbody");
+          oldestActive.forEach(function (u, idx) {
+            var isExp = state.expandedOldestIdx === idx;
+            var age = Number(u.ageDays) || 0;
+            var isOver = age > 3;
+            var tr = el("tr", "clickable-row" + (isExp ? " selected-row" : ""));
+            tr.addEventListener("click", function () {
+              state.expandedOldestIdx = (state.expandedOldestIdx === idx) ? null : idx;
+              render();
+            });
+            var custTd = el("td");
+            custTd.appendChild(el("div", null, u.customerName || "-"));
+            if (u.isWarrantyClaim) {
+              custTd.appendChild(el("div", "oldest-sub", "Klaim Garansi"));
+            }
+            tr.appendChild(custTd);
+            tr.appendChild(el("td", null, u.deviceModel || "-"));
+            var dmg = String(u.damageDescription || "-");
+            tr.appendChild(el("td", null, dmg.length > 48 ? (dmg.slice(0, 48) + "...") : dmg));
+            var ageTd = el("td", "num");
+            ageTd.appendChild(el("span", isOver ? "delta delta-neg" : "delta delta-neu", numFmt.format(age) + " hari"));
+            tr.appendChild(ageTd);
+            tr.appendChild(el("td", null, u.statusLabel || u.status || "-"));
+            oBody.appendChild(tr);
+
+            if (isExp) {
+              var dTr = el("tr", "oldest-detail-row");
+              var dTd = el("td");
+              dTd.colSpan = 5;
+              var dGrid = el("div", "detail-grid");
+              [
+                { k: "Kode Tiket", v: u.serviceId || "-" },
+                { k: "Tanggal Masuk", v: fmtDateTime(u.createdAt) },
+                { k: "Status", v: u.statusLabel || u.status || "-" },
+                { k: "Jenis Servis", v: u.jenisServis || "Belum diisi" },
+                { k: "Teknisi", v: u.technicianName || "Belum ditugaskan" },
+                { k: "Garansi", v: u.isWarrantyClaim ? "Ya (Klaim Garansi)" : "Bukan" },
+                { k: "Keluhan Lengkap", v: u.damageDescription || "-" },
+                { k: "Catatan", v: u.notes || "-" }
+              ].forEach(function (info) {
+                var box = el("div");
+                box.appendChild(el("div", "detail-item-label", info.k));
+                box.appendChild(el("div", "detail-item-val", info.v));
+                dGrid.appendChild(box);
+              });
+              dTd.appendChild(dGrid);
+              dTr.appendChild(dTd);
+              oBody.appendChild(dTr);
+            }
+          });
+          oTbl.appendChild(oBody);
+          oWrap.appendChild(oTbl);
+          oldCard.appendChild(oWrap);
+        }
+        frag.appendChild(oldCard);
+
+        // 6. Pertahankan tabel "Aktivitas Servis Harian" di paling bawah
         var tblCard = el("div", "card");
         var tblTitle = el("div", "card-title");
         tblTitle.appendChild(el("span", null, "Aktivitas Servis Harian"));
@@ -1918,11 +3211,27 @@ class ReportPublisher(
         private data class DayAccumulator(
             var trxCount: Int = 0,
             var revService: Double = 0.0,
+            var costService: Double = 0.0,
             var revParts: Double = 0.0,
+            var revPartsService: Double = 0.0,
+            var costPartsService: Double = 0.0,
+            var revRetail: Double = 0.0,
+            var costRetail: Double = 0.0,
             var revOther: Double = 0.0,
+            var costOther: Double = 0.0,
             var discount: Double = 0.0,
             var netRevenue: Double = 0.0,
             var cogs: Double = 0.0,
+            var totalCost: Double = 0.0,
+            var serviceTxCount: Int = 0,
+            var serviceTxRev: Double = 0.0,
+            var serviceTxCost: Double = 0.0,
+            var retailTxCount: Int = 0,
+            var retailTxRev: Double = 0.0,
+            var retailTxCost: Double = 0.0,
+            var emptyTxCount: Int = 0,
+            var zeroCostPartCount: Int = 0,
+            var zeroCostPartQty: Int = 0,
             var employeePayroll: Double = 0.0,
             var ownerPayroll: Double = 0.0,
             var methodTunai: Double = 0.0,
@@ -1931,7 +3240,12 @@ class ReportPublisher(
             var methodKartu: Double = 0.0,
             var repairsIn: Int = 0,
             var repairsDone: Int = 0,
-            var repairsCanceled: Int = 0
+            var repairsCanceled: Int = 0,
+            var repairsWarranty: Int = 0,
+            var repairDurationSumMs: Long = 0L,
+            var repairDurationCount: Int = 0,
+            val byServiceType: MutableMap<String, Int> = HashMap(),
+            val byBrand: MutableMap<String, Int> = HashMap()
         )
 
         fun buildAggregatedPayloadJson(
@@ -1944,7 +3258,8 @@ class ReportPublisher(
             weeklyPayrolls: List<WeeklyPayrollRecord> = emptyList(),
             technicians: List<Technician> = emptyList(),
             users: List<User> = emptyList(),
-            cashDrawerMovements: List<CashDrawerMovement> = emptyList()
+            cashDrawerMovements: List<CashDrawerMovement> = emptyList(),
+            cashDrawerSessions: List<CashDrawerSession> = emptyList()
         ): String {
             val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
                 this.timeZone = timeZone
@@ -1969,13 +3284,66 @@ class ReportPublisher(
             for (t in activeTransactions) {
                 val bucket = bucketFor(t.timestamp) ?: continue
                 bucket.trxCount += 1
-                val breakdown = calculateReceiptBreakdown(parseReceiptItems(t.itemsJson))
+                val items = parseReceiptItems(t.itemsJson)
+                val breakdown = calculateReceiptBreakdown(items)
                 bucket.revService += breakdown.serviceRevenue
                 bucket.revParts += breakdown.partsRevenue
                 bucket.revOther += breakdown.otherRevenue
                 bucket.discount += t.discount
                 bucket.netRevenue += t.grandTotal
                 bucket.cogs += breakdown.cogs
+
+                var txTotalCost = 0.0
+                var hasNonRetail = false
+                var hasRetail = false
+                for (item in items) {
+                    val lineRev = item.price * item.qty
+                    val lineCost = item.costPrice * item.qty
+                    txTotalCost += lineCost
+                    val tKey = item.itemType.trim().lowercase(Locale.ROOT)
+                    when {
+                        tKey == "service" || (tKey.isEmpty() && item.name.contains("Jasa Servis", ignoreCase = true)) -> {
+                            bucket.costService += lineCost
+                            hasNonRetail = true
+                        }
+                        tKey == "sparepart" || tKey == "external_sparepart" || (tKey.isEmpty() && item.name.contains("Sparepart", ignoreCase = true)) -> {
+                            bucket.revPartsService += lineRev
+                            bucket.costPartsService += lineCost
+                            if (item.costPrice <= 0.0 && item.qty > 0) {
+                                bucket.zeroCostPartCount += 1
+                                bucket.zeroCostPartQty += item.qty
+                            }
+                            hasNonRetail = true
+                        }
+                        tKey == "retail" -> {
+                            bucket.revRetail += lineRev
+                            bucket.costRetail += lineCost
+                            if (item.costPrice <= 0.0 && item.qty > 0) {
+                                bucket.zeroCostPartCount += 1
+                                bucket.zeroCostPartQty += item.qty
+                            }
+                            hasRetail = true
+                        }
+                        else -> {
+                            bucket.costOther += lineCost
+                            hasNonRetail = true
+                        }
+                    }
+                }
+                bucket.totalCost += txTotalCost
+                when {
+                    hasNonRetail -> {
+                        bucket.serviceTxCount += 1
+                        bucket.serviceTxRev += t.grandTotal
+                        bucket.serviceTxCost += txTotalCost
+                    }
+                    hasRetail -> {
+                        bucket.retailTxCount += 1
+                        bucket.retailTxRev += t.grandTotal
+                        bucket.retailTxCost += txTotalCost
+                    }
+                    else -> bucket.emptyTxCount += 1
+                }
 
                 val cashReceived = calculateEffectiveCashReceived(t)
                 val method = normalizePaymentMethod(t.paymentMethod)
@@ -1988,10 +3356,24 @@ class ReportPublisher(
             }
 
             for (r in repairs) {
-                bucketFor(r.createdAt)?.let { it.repairsIn += 1 }
+                bucketFor(r.createdAt)?.let { b ->
+                    b.repairsIn += 1
+                    if (r.isWarrantyClaim) b.repairsWarranty += 1
+                    val jenisKey = r.jenisServis?.trim()?.takeIf { it.isNotEmpty() } ?: "Belum diisi"
+                    b.byServiceType[jenisKey] = (b.byServiceType[jenisKey] ?: 0) + 1
+                    val brandKey = normalizePhoneBrand(r.deviceModel)
+                    b.byBrand[brandKey] = (b.byBrand[brandKey] ?: 0) + 1
+                }
                 if (r.status == RepairStatus.SELESAI || r.status == RepairStatus.DIAMBIL) {
                     val doneTs = r.completedAt?.takeIf { it > 0L } ?: r.updatedAt
-                    bucketFor(doneTs)?.let { it.repairsDone += 1 }
+                    bucketFor(doneTs)?.let { b ->
+                        b.repairsDone += 1
+                        val comp = r.completedAt
+                        if (comp != null && comp > 0L && r.createdAt > 0L && comp >= r.createdAt) {
+                            b.repairDurationSumMs += (comp - r.createdAt)
+                            b.repairDurationCount += 1
+                        }
+                    }
                 } else if (r.status == RepairStatus.DIBATALKAN || r.status == RepairStatus.TIDAK_BISA) {
                     bucketFor(r.updatedAt)?.let { it.repairsCanceled += 1 }
                 }
@@ -2042,21 +3424,68 @@ class ReportPublisher(
                         put("date", dateStr)
                         put("trxCount", acc.trxCount)
                         put("revService", acc.revService)
+                        put("costService", acc.costService)
                         put("revParts", acc.revParts)
+                        put("revPartsService", acc.revPartsService)
+                        put("costPartsService", acc.costPartsService)
+                        put("revRetail", acc.revRetail)
+                        put("costRetail", acc.costRetail)
                         put("revOther", acc.revOther)
+                        put("costOther", acc.costOther)
                         put("discount", acc.discount)
                         put("netRevenue", acc.netRevenue)
                         put("cogs", acc.cogs)
+                        put("totalCost", acc.totalCost)
+                        put("serviceTxCount", acc.serviceTxCount)
+                        put("serviceTxRev", acc.serviceTxRev)
+                        put("serviceTxCost", acc.serviceTxCost)
+                        put("retailTxCount", acc.retailTxCount)
+                        put("retailTxRev", acc.retailTxRev)
+                        put("retailTxCost", acc.retailTxCost)
+                        put("emptyTxCount", acc.emptyTxCount)
+                        put("zeroCostPartCount", acc.zeroCostPartCount)
+                        put("zeroCostPartQty", acc.zeroCostPartQty)
                         put("byMethod", byMethodObj)
                         put("repairsIn", acc.repairsIn)
                         put("repairsDone", acc.repairsDone)
                         put("repairsCanceled", acc.repairsCanceled)
+                        put("repairsWarranty", acc.repairsWarranty)
+                        put("repairDurationSumMs", acc.repairDurationSumMs)
+                        put("repairDurationCount", acc.repairDurationCount)
+                        put("byServiceType", JSONObject().apply {
+                            acc.byServiceType.forEach { (k, v) -> put(k, v) }
+                        })
+                        put("byBrand", JSONObject().apply {
+                            acc.byBrand.forEach { (k, v) -> put(k, v) }
+                        })
                         put("expense", 0.0)
                         put("employeePayroll", acc.employeePayroll)
                         put("ownerPayroll", acc.ownerPayroll)
                     }
                 )
             }
+
+            val cashSessionsArray = JSONArray()
+            cashDrawerSessions
+                .filter { it.openedAt >= cutoffStartMillis && it.openedAt > 0L }
+                .sortedByDescending { it.openedAt }
+                .forEach { s ->
+                    cashSessionsArray.put(
+                        JSONObject().apply {
+                            put("date", dateFmt.format(Date(s.openedAt)))
+                            put("sessionCode", s.sessionCode)
+                            put("status", s.status)
+                            put("openedAt", s.openedAt)
+                            put("closedAt", s.closedAt ?: JSONObject.NULL)
+                            put("openedBy", s.openedBy)
+                            put("closedBy", s.closedBy ?: JSONObject.NULL)
+                            put("openingCash", s.openingCash)
+                            put("expectedCash", s.expectedCash ?: JSONObject.NULL)
+                            put("actualCash", s.actualCash ?: JSONObject.NULL)
+                            put("discrepancy", s.discrepancy ?: JSONObject.NULL)
+                        }
+                    )
+                }
 
             val stockValue = spareParts.sumOf { it.stock * it.costPrice }
             val lowStockCount = spareParts.count { it.stock <= it.minStock }
@@ -2087,14 +3516,109 @@ class ReportPublisher(
                 put("deferredDP", deferredDP)
             }
 
+            val nonActiveStatuses = setOf(
+                RepairStatus.SELESAI,
+                RepairStatus.DIAMBIL,
+                RepairStatus.DIBATALKAN,
+                RepairStatus.TIDAK_BISA
+            )
+            val activeRepairs = repairs.filter { it.status !in nonActiveStatuses }
+            val overdueThresholdMs = 3L * 86_400_000L
+            val overdueCount = activeRepairs.count { it.createdAt > 0L && (nowMillis - it.createdAt) > overdueThresholdMs }
+            val activeStatusCounts = JSONObject().apply {
+                for (st in RepairStatus.entries) {
+                    if (st in nonActiveStatuses) continue
+                    put(st.name, activeRepairs.count { it.status == st })
+                }
+            }
+            val oldestActiveArray = JSONArray()
+            activeRepairs
+                .sortedBy { it.createdAt }
+                .take(5)
+                .forEach { r ->
+                    val ageDays = if (r.createdAt > 0L) {
+                        ((nowMillis - r.createdAt) / 86_400_000L).coerceAtLeast(0L).toInt()
+                    } else 0
+                    oldestActiveArray.put(
+                        JSONObject().apply {
+                            put("customerName", r.customerName)
+                            put("deviceModel", r.deviceModel)
+                            put("damageDescription", r.damageDescription)
+                            put("ageDays", ageDays)
+                            put("status", r.status.name)
+                            put("statusLabel", r.status.label)
+                            put("serviceId", r.serviceId)
+                            put("createdAt", r.createdAt)
+                            put("jenisServis", r.jenisServis?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+                            put("technicianName", r.technicianName?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+                            put("notes", r.notes.trim().takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+                            put("isWarrantyClaim", r.isWarrantyClaim)
+                        }
+                    )
+                }
+            val serviceSnapshotObj = JSONObject().apply {
+                put("activeCount", activeRepairs.size)
+                put("overdueCount", overdueCount)
+                put("statusCounts", activeStatusCounts)
+                put("waitingPartsCount", activeRepairs.count { it.status == RepairStatus.MENUNGGU_SPAREPART })
+                put("waitingConfirmCount", activeRepairs.count { it.status == RepairStatus.KONFIRMASI })
+                put("unpickedCount", repairs.count { it.status == RepairStatus.SELESAI })
+                put("queueAntriCount", activeRepairs.count { it.status == RepairStatus.ANTRI })
+                put("oldestActive", oldestActiveArray)
+            }
+
             val root = JSONObject().apply {
                 put("v", PAYLOAD_VERSION)
                 put("generatedAt", nowMillis)
                 put("storeName", storeName)
                 put("days", daysArray)
+                put("cashSessions", cashSessionsArray)
                 put("snapshot", snapshotObj)
+                put("serviceSnapshot", serviceSnapshotObj)
             }
             return root.toString()
+        }
+
+        internal fun normalizePhoneBrand(deviceModel: String): String {
+            val clean = deviceModel.trim().lowercase(Locale.ROOT)
+            if (clean.isEmpty()) return "Lainnya"
+            return when {
+                clean.contains("redmi") ||
+                    clean.contains("poco") ||
+                    clean.contains("xiaomi") ||
+                    clean.contains("black shark") ||
+                    Regex("(^|\\s)mi\\s*\\d+").containsMatchIn(clean) ||
+                    clean.startsWith("mi ") -> "Xiaomi"
+                clean.contains("samsung") || clean.contains("galaxy") -> "Samsung"
+                clean.contains("iphone") || clean.contains("ipad") || clean.contains("apple") -> "iPhone"
+                clean.contains("oppo") -> "Oppo"
+                clean.contains("vivo") || clean.contains("iqoo") -> "Vivo"
+                clean.contains("realme") -> "Realme"
+                clean.contains("infinix") -> "Infinix"
+                clean.contains("tecno") -> "Tecno"
+                clean.contains("itel") -> "Itel"
+                clean.contains("asus") || clean.contains("zenfone") || clean.contains("rog") -> "Asus"
+                clean.contains("huawei") -> "Huawei"
+                clean.contains("honor") -> "Honor"
+                clean.contains("pixel") || clean.contains("google") -> "Google"
+                clean.contains("oneplus") -> "OnePlus"
+                clean.contains("nokia") -> "Nokia"
+                clean.contains("motorola") || clean.contains("moto ") -> "Motorola"
+                clean.contains("sony") || clean.contains("xperia") -> "Sony"
+                clean.contains("lenovo") -> "Lenovo"
+                clean.contains("advan") -> "Advan"
+                clean.contains("zte") || clean.contains("nubia") -> "ZTE"
+                clean.contains("sharp") || clean.contains("aquos") -> "Sharp"
+                clean.contains("nothing") -> "Nothing"
+                else -> {
+                    val first = clean.split(Regex("\\s+")).firstOrNull().orEmpty()
+                    if (first.length >= 2 && first.all { it.isLetter() }) {
+                        first.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+                    } else {
+                        "Lainnya"
+                    }
+                }
+            }
         }
 
         private fun normalizePaymentMethod(raw: String): String {

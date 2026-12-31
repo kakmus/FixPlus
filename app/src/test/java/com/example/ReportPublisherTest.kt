@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CashDrawerMovement
+import com.example.data.CashDrawerSession
 import com.example.data.PaymentStatus
 import com.example.data.RepairRecord
 import com.example.data.SparePart
@@ -190,10 +191,11 @@ class ReportPublisherTest {
             timeZone = tz
         )
 
-        // Ensure zero PII or raw item names appear anywhere
-        assertFalse(jsonText.contains("Budi Santoso Rahasia"))
+        // Ensure zero phone numbers, non-active customer names, invoices, or raw item names appear anywhere
         assertFalse(jsonText.contains("Siti Piutang Rahasia"))
         assertFalse(jsonText.contains("Pelanggan DP Sebagian"))
+        assertFalse(jsonText.contains("Pelanggan Selesai"))
+        assertFalse(jsonText.contains("Pelanggan Batal"))
         assertFalse(jsonText.contains("081234567899"))
         assertFalse(jsonText.contains("089999888777"))
         assertFalse(jsonText.contains("INV-SECRET-999"))
@@ -524,5 +526,285 @@ class ReportPublisherTest {
         assertEquals(1_100_000.0, day.getDouble("employeePayroll"), 0.01)
         assertEquals(600_000.0, day.getDouble("ownerPayroll"), 0.01)
         assertEquals(0.0, day.getDouble("expense"), 0.01)
+    }
+
+    @Test
+    fun buildAggregatedPayloadJson_includesBreakdownV2SegmentsZeroCostAndCashSessions() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        val nowCal = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 18, 15, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val nowMillis = nowCal.timeInMillis
+        val todayTs = nowMillis - 3_600_000L
+        val oldTs = nowMillis - 450L * 86_400_000L
+
+        val txService = Transaction(
+            id = 1,
+            invoiceNumber = "INV-SVC-1",
+            customerName = "Cust 1",
+            subtotal = 300_000.0,
+            discount = 10_000.0,
+            grandTotal = 290_000.0,
+            paymentMethod = "Tunai",
+            paidAmount = 290_000.0,
+            itemsJson = """
+                [
+                  {"name":"Jasa","qty":1,"price":50000,"costPrice":0,"itemType":"service"},
+                  {"name":"Part A","qty":1,"price":200000,"costPrice":120000,"itemType":"sparepart"},
+                  {"name":"Part Luar","qty":2,"price":25000,"costPrice":0,"itemType":"external_sparepart"}
+                ]
+            """.trimIndent(),
+            timestamp = todayTs,
+            paymentStatus = PaymentStatus.LUNAS,
+            isVoided = false
+        )
+        val txRetail = Transaction(
+            id = 2,
+            invoiceNumber = "INV-RET-1",
+            customerName = "Cust 2",
+            subtotal = 100_000.0,
+            discount = 0.0,
+            grandTotal = 100_000.0,
+            paymentMethod = "Transfer",
+            paidAmount = 100_000.0,
+            itemsJson = """
+                [
+                  {"name":"Kabel","qty":2,"price":50000,"costPrice":30000,"itemType":"retail"}
+                ]
+            """.trimIndent(),
+            timestamp = todayTs,
+            paymentStatus = PaymentStatus.LUNAS,
+            isVoided = false
+        )
+        val txVoid = Transaction(
+            id = 3,
+            invoiceNumber = "INV-VOID-1",
+            customerName = "Cust 3",
+            grandTotal = 500_000.0,
+            itemsJson = """[{"name":"Void Item","qty":1,"price":500000,"costPrice":0,"itemType":"retail"}]""",
+            timestamp = todayTs,
+            isVoided = true
+        )
+
+        val sessionOpen = CashDrawerSession(
+            id = 1,
+            sessionCode = "SHF-OPEN",
+            status = "OPEN",
+            openedBy = "Kasir Pagi",
+            openedByEmail = "secret-open@example.com",
+            openedAt = todayTs,
+            openingCash = 200_000.0,
+            openingNotes = "Catatan Rahasia Buka"
+        )
+        val sessionClosed = CashDrawerSession(
+            id = 2,
+            sessionCode = "SHF-CLOSED",
+            status = "CLOSED",
+            openedBy = "Kasir Pagi",
+            openedByEmail = "secret-closed@example.com",
+            openedAt = todayTs - 7_200_000L,
+            openingCash = 100_000.0,
+            closedBy = "Kasir Sore",
+            closedAt = todayTs - 3_600_000L,
+            expectedCash = 300_000.0,
+            actualCash = 290_000.0,
+            discrepancy = -10_000.0,
+            closingNotes = "Catatan Rahasia Tutup"
+        )
+        val sessionOld = CashDrawerSession(
+            id = 3,
+            sessionCode = "SHF-OLD",
+            status = "CLOSED",
+            openedBy = "Kasir Lama",
+            openedAt = oldTs,
+            openingCash = 50_000.0
+        )
+
+        val jsonText = ReportPublisher.buildAggregatedPayloadJson(
+            storeName = "FixPlus Test",
+            transactions = listOf(txService, txRetail, txVoid),
+            repairs = emptyList(),
+            spareParts = emptyList(),
+            nowMillis = nowMillis,
+            timeZone = tz,
+            cashDrawerSessions = listOf(sessionOpen, sessionClosed, sessionOld)
+        )
+
+        assertFalse(jsonText.contains("secret-open@example.com"))
+        assertFalse(jsonText.contains("secret-closed@example.com"))
+        assertFalse(jsonText.contains("Catatan Rahasia Buka"))
+        assertFalse(jsonText.contains("Catatan Rahasia Tutup"))
+        assertFalse(jsonText.contains("SHF-OLD"))
+
+        val root = JSONObject(jsonText)
+        val day = root.getJSONArray("days").getJSONObject(0)
+        assertEquals(2, day.getInt("trxCount"))
+        assertEquals(50_000.0, day.getDouble("revService"), 0.01)
+        assertEquals(0.0, day.getDouble("costService"), 0.01)
+        assertEquals(250_000.0, day.getDouble("revPartsService"), 0.01)
+        assertEquals(120_000.0, day.getDouble("costPartsService"), 0.01)
+        assertEquals(100_000.0, day.getDouble("revRetail"), 0.01)
+        assertEquals(60_000.0, day.getDouble("costRetail"), 0.01)
+        assertEquals(180_000.0, day.getDouble("totalCost"), 0.01)
+        assertEquals(390_000.0, day.getDouble("netRevenue"), 0.01)
+        assertEquals(1, day.getInt("serviceTxCount"))
+        assertEquals(290_000.0, day.getDouble("serviceTxRev"), 0.01)
+        assertEquals(120_000.0, day.getDouble("serviceTxCost"), 0.01)
+        assertEquals(1, day.getInt("retailTxCount"))
+        assertEquals(100_000.0, day.getDouble("retailTxRev"), 0.01)
+        assertEquals(60_000.0, day.getDouble("retailTxCost"), 0.01)
+        assertEquals(1, day.getInt("zeroCostPartCount"))
+        assertEquals(2, day.getInt("zeroCostPartQty"))
+
+        val sessions = root.getJSONArray("cashSessions")
+        assertEquals(2, sessions.length())
+        assertEquals("SHF-OPEN", sessions.getJSONObject(0).getString("sessionCode"))
+        assertEquals("SHF-CLOSED", sessions.getJSONObject(1).getString("sessionCode"))
+        assertEquals(-10_000.0, sessions.getJSONObject(1).getDouble("discrepancy"), 0.01)
+
+        val html = ReportPublisher.buildReportHtml()
+        assert(html.contains("class=\"chip-btn active\" data-period=\"today\""))
+        assert(html.contains("period: \"today\""))
+        assert(html.contains("Jasa, Part Servis & Barang"))
+        assert(html.contains("Transaksi Servis vs Sparepart"))
+        assert(html.contains("Kas Laci per Shift"))
+        assert(html.contains("Banding Tanggal Sama Bulan Lalu"))
+        assert(html.contains("Grafik & Tabel 12 Bulan Terakhir"))
+        assert(html.contains("kpi-meta"))
+        assert(html.contains("Tertinggi"))
+        assert(html.contains("Terendah"))
+        assert(html.contains("Rata-rata/hari"))
+        assert(html.contains("Hanya hari ada transaksi"))
+        assert(html.contains("Lebih terbesar"))
+        assert(html.contains("Kurang terbesar"))
+        assert(html.contains("Rata-rata/shift"))
+        assert(html.contains("Bulan lalu ("))
+        assert(html.contains("bounds.start === bounds.end"))
+    }
+
+    @Test
+    fun buildAggregatedPayloadJson_includesServiceSnapshotTrendsAndBrandNormalization() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        val nowCal = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 20, 14, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val nowMillis = nowCal.timeInMillis
+        val dayMs = 86_400_000L
+
+        val repairs = listOf(
+            RepairRecord(
+                id = 1, customerId = 1, customerName = "Andi Tua", customerPhone = "081111111111",
+                deviceModel = "Redmi Note 12", damageDescription = "LCD pecah",
+                status = RepairStatus.MENUNGGU_SPAREPART, jenisServis = "Ganti LCD",
+                isWarrantyClaim = true, createdAt = nowMillis - 6 * dayMs, updatedAt = nowMillis - 5 * dayMs
+            ),
+            RepairRecord(
+                id = 2, customerId = 2, customerName = "Beni Overdue", customerPhone = "082222222222",
+                deviceModel = "Poco X5 Pro", damageDescription = "Mati total",
+                status = RepairStatus.KONFIRMASI, jenisServis = "Mati total",
+                createdAt = nowMillis - 4 * dayMs, updatedAt = nowMillis - 3 * dayMs
+            ),
+            RepairRecord(
+                id = 3, customerId = 3, customerName = "Citra Baru", customerPhone = "083333333333",
+                deviceModel = "Xiaomi 13T", damageDescription = "Baterai kembung",
+                status = RepairStatus.ANTRI, jenisServis = "Ganti baterai",
+                createdAt = nowMillis - 2 * dayMs, updatedAt = nowMillis - 2 * dayMs
+            ),
+            RepairRecord(
+                id = 4, customerId = 4, customerName = "Dedi Diagnosa", customerPhone = "084444444444",
+                deviceModel = "Samsung A54", damageDescription = "Cas longgar",
+                status = RepairStatus.DIAGNOSA, createdAt = nowMillis - 5 * dayMs, updatedAt = nowMillis - 5 * dayMs
+            ),
+            RepairRecord(
+                id = 5, customerId = 5, customerName = "Eka Disetujui", customerPhone = "085555555555",
+                deviceModel = "iPhone 13", damageDescription = "Kamera buram",
+                status = RepairStatus.DISETUJUI, createdAt = nowMillis - 1 * dayMs, updatedAt = nowMillis - 1 * dayMs
+            ),
+            RepairRecord(
+                id = 6, customerId = 6, customerName = "Fajar Keenam", customerPhone = "086666666666",
+                deviceModel = "Oppo Reno 8", damageDescription = "Speaker mati",
+                status = RepairStatus.DIKERJAKAN, createdAt = nowMillis - 3_600_000L, updatedAt = nowMillis - 3_600_000L
+            ),
+            RepairRecord(
+                id = 7, customerId = 7, customerName = "Gita Selesai", customerPhone = "087777777777",
+                deviceModel = "Vivo V29", damageDescription = "Ganti baterai",
+                status = RepairStatus.SELESAI, jenisServis = "Ganti baterai",
+                createdAt = nowMillis - 2 * dayMs, completedAt = nowMillis - dayMs, updatedAt = nowMillis - dayMs
+            )
+        )
+
+        val jsonText = ReportPublisher.buildAggregatedPayloadJson(
+            storeName = "FixPlus Test",
+            transactions = emptyList(),
+            repairs = repairs,
+            spareParts = emptyList(),
+            nowMillis = nowMillis,
+            timeZone = tz
+        )
+
+        // Never include customer phone numbers
+        assertFalse(jsonText.contains("081111111111"))
+        assertFalse(jsonText.contains("082222222222"))
+        assertFalse(jsonText.contains("083333333333"))
+        assertFalse(jsonText.contains("084444444444"))
+        assertFalse(jsonText.contains("085555555555"))
+        assertFalse(jsonText.contains("086666666666"))
+        assertFalse(jsonText.contains("087777777777"))
+        // Non-active customer must not be in oldestActive
+        assertFalse(jsonText.contains("Gita Selesai"))
+
+        val root = JSONObject(jsonText)
+        val sSnap = root.getJSONObject("serviceSnapshot")
+        assertEquals(6, sSnap.getInt("activeCount"))
+        assertEquals(3, sSnap.getInt("overdueCount")) // 6d, 5d, 4d (> 3 days)
+        assertEquals(1, sSnap.getInt("waitingPartsCount"))
+        assertEquals(1, sSnap.getInt("waitingConfirmCount"))
+        assertEquals(1, sSnap.getInt("unpickedCount"))
+        assertEquals(1, sSnap.getInt("queueAntriCount"))
+
+        val oldest = sSnap.getJSONArray("oldestActive")
+        assertEquals(5, oldest.length())
+        assertEquals("Andi Tua", oldest.getJSONObject(0).getString("customerName"))
+        assertEquals(6, oldest.getJSONObject(0).getInt("ageDays"))
+        assertFalse(oldest.getJSONObject(0).has("customerPhone"))
+        assertEquals("Dedi Diagnosa", oldest.getJSONObject(1).getString("customerName"))
+        assertEquals("Beni Overdue", oldest.getJSONObject(2).getString("customerName"))
+
+        // Check Xiaomi brand normalization across Redmi, Poco, Xiaomi
+        val brandTotals = mutableMapOf<String, Int>()
+        var warrantyTotal = 0
+        var durSum = 0L
+        var durCnt = 0
+        val days = root.getJSONArray("days")
+        for (i in 0 until days.length()) {
+            val d = days.getJSONObject(i)
+            warrantyTotal += d.getInt("repairsWarranty")
+            durSum += d.getLong("repairDurationSumMs")
+            durCnt += d.getInt("repairDurationCount")
+            val byBrand = d.getJSONObject("byBrand")
+            byBrand.keys().forEach { k ->
+                brandTotals[k] = (brandTotals[k] ?: 0) + byBrand.getInt(k)
+            }
+        }
+        assertEquals(3, brandTotals["Xiaomi"])
+        assertEquals(1, brandTotals["Samsung"])
+        assertEquals(1, brandTotals["iPhone"])
+        assertEquals(1, warrantyTotal)
+        assertEquals(1, durCnt)
+        assertEquals(dayMs, durSum)
+
+        val html = ReportPublisher.buildReportHtml()
+        assert(html.contains("OVERLOAD"))
+        assert(html.contains("PADAT"))
+        assert(html.contains("NORMAL"))
+        assert(html.contains("SEPI"))
+        assert(html.contains("Tren Masuk vs Selesai per Hari"))
+        assert(html.contains("Status Aktif Saat Ini"))
+        assert(html.contains("Jenis Servis Terbanyak"))
+        assert(html.contains("Merk HP Terbanyak"))
+        assert(html.contains("5 Unit Aktif Tertua"))
+        assert(html.contains("Aktivitas Servis Harian"))
     }
 }

@@ -3297,6 +3297,7 @@ class AppViewModel @JvmOverloads constructor(
             val snapshotTechnicians = repository.allTechnicians.first()
             val snapshotUsers = repository.allUsers.first()
             val snapshotMovements = repository.allCashDrawerMovements.first()
+            val snapshotSessions = repository.allCashDrawerSessions.first()
 
             val result = reportPublisher.publishReport(
                 password = password,
@@ -3306,7 +3307,8 @@ class AppViewModel @JvmOverloads constructor(
                 weeklyPayrolls = snapshotPayrolls,
                 technicians = snapshotTechnicians,
                 users = snapshotUsers,
-                cashDrawerMovements = snapshotMovements
+                cashDrawerMovements = snapshotMovements,
+                cashDrawerSessions = snapshotSessions
             )
             if (result.isSuccess) {
                 val status = result.getOrNull()!!
