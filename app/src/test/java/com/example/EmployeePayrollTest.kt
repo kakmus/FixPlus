@@ -614,7 +614,8 @@ class EmployeePayrollTest {
                 AppDatabase.MIGRATION_24_25,
                 AppDatabase.MIGRATION_25_26,
                 AppDatabase.MIGRATION_26_27,
-                AppDatabase.MIGRATION_27_28
+                AppDatabase.MIGRATION_27_28,
+                AppDatabase.MIGRATION_28_29
             )
             .allowMainThreadQueries()
             .build()
@@ -631,6 +632,8 @@ class EmployeePayrollTest {
             assertEquals(2500L, r101?.pointsAwardedAt)
             assertEquals(42, r101?.technicianId)
             assertNull("Servis lama harus tetap memiliki jenisServis null", r101?.jenisServis)
+            assertEquals("[]", r101?.statusHistoryJson)
+            assertEquals("", r101?.waitingPartName)
 
             val r102 = dao.getRepairById(102)
             assertEquals(65, r102?.awardedPoints) // pointsReward menimpa tabel

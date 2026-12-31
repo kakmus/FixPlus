@@ -202,6 +202,7 @@ fun RepairSection(
     var inputDamage by remember { mutableStateOf("") }
     var inputStatus by remember { mutableStateOf(RepairStatus.ANTRI) }
     var originalStatus by remember { mutableStateOf(RepairStatus.ANTRI) }
+    var inputWaitingPartName by remember { mutableStateOf("") }
     var showRollbackAuthDialog by remember { mutableStateOf(false) }
     var pendingRollbackStatus by remember { mutableStateOf(RepairStatus.ANTRI) }
     var inputTechnicianId by remember { mutableStateOf<Int?>(null) }
@@ -289,6 +290,7 @@ fun RepairSection(
             inputDamage = ""
             inputStatus = RepairStatus.ANTRI
             originalStatus = RepairStatus.ANTRI
+            inputWaitingPartName = ""
             inputTechnicianId = null
             inputTechnicianName = ""
             inputServiceFee = ""
@@ -798,6 +800,7 @@ fun RepairSection(
                                         inputDamage = repair.damageDescription
                                         inputStatus = repair.status
                                         originalStatus = repair.status
+                                        inputWaitingPartName = repair.waitingPartName
                                         inputTechnicianId = repair.technicianId
                                         inputTechnicianName = repair.technicianName ?: ""
                                         inputServiceFee = repair.serviceFee.toLong().coerceAtLeast(0L).toString().take(12)
@@ -880,6 +883,7 @@ fun RepairSection(
                 inputDamage = ""
                 inputStatus = RepairStatus.ANTRI
                 originalStatus = RepairStatus.ANTRI
+                inputWaitingPartName = ""
                 inputTechnicianId = null
                 inputTechnicianName = ""
                 inputServiceFee = ""
@@ -1826,6 +1830,25 @@ fun RepairSection(
                                                     }
                                                 }
                                             }
+                                            if (inputStatus == RepairStatus.MENUNGGU_SPAREPART) {
+                                                OutlinedTextField(
+                                                    value = inputWaitingPartName,
+                                                    onValueChange = { inputWaitingPartName = it },
+                                                    label = { Text("Nama Sparepart (Wajib)") },
+                                                    placeholder = { Text("Contoh: LCD Redmi Note 11") },
+                                                    isError = inputWaitingPartName.isBlank(),
+                                                    supportingText = {
+                                                        if (inputWaitingPartName.isBlank()) {
+                                                            Text("Wajib diisi saat status Menunggu Sparepart")
+                                                        }
+                                                    },
+                                                    singleLine = true,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("input_waiting_part_name"),
+                                                    shape = RadiusMedium
+                                                )
+                                            }
                                         }
 
                                         // Estimasi Tanggal & Jam Selesai (only shown when NOT Quick Service)
@@ -2110,6 +2133,15 @@ fun RepairSection(
                                             Toast.makeText(context, "Model HP dan keluhan kerusakan wajib diisi!", Toast.LENGTH_SHORT).show()
                                             return@BentoButton
                                         }
+                                        val nextRepairStatus = if (editRepairId == 0) {
+                                            if (isQuickService) RepairStatus.SELESAI else RepairStatus.ANTRI
+                                        } else {
+                                            inputStatus
+                                        }
+                                        if (nextRepairStatus == RepairStatus.MENUNGGU_SPAREPART && inputWaitingPartName.trim().isEmpty()) {
+                                            Toast.makeText(context, "Nama sparepart wajib diisi saat status Menunggu Sparepart!", Toast.LENGTH_SHORT).show()
+                                            return@BentoButton
+                                        }
 
                                         coroutineScope.launch {
                                             val trimmedQueryName = customerSearchQuery.trim()
@@ -2195,7 +2227,7 @@ fun RepairSection(
                                                     deviceModel = inputDeviceModel,
                                                     serialOrImei = inputSerialImei,
                                                     damageDescription = inputDamage,
-                                                    status = if (editRepairId == 0) (if (isQuickService) RepairStatus.SELESAI else RepairStatus.ANTRI) else inputStatus,
+                                                    status = nextRepairStatus,
                                                     technicianId = resolvedTechId,
                                                     technicianName = resolvedTechName,
                                                     serviceFee = finalServiceFee,
@@ -2212,14 +2244,23 @@ fun RepairSection(
                                                     clearPointsReward = isUserAdmin && (editRepairId != 0),
                                                     jenisServis = inputJenisServis.trim().takeIf { it.isNotBlank() },
                                                     clearJenisServis = true,
-                                                    finalPrice = resolvedExplicitFinalPrice
+                                                    finalPrice = resolvedExplicitFinalPrice,
+                                                    waitingPartName = if (nextRepairStatus == RepairStatus.MENUNGGU_SPAREPART) inputWaitingPartName.trim() else "",
+                                                    statusActor = currentLoggedUser
                                                 )
                                                 if (editRepairId == 0 && isQuickService) {
                                                     onCheckoutRepair(newRepair)
                                                 }
                                                 inputDealTotal = ""
+                                                inputWaitingPartName = ""
                                                 isQuickServiceFeeManual = false
                                                 showAddDialog = false
+                                            } catch (e: IllegalArgumentException) {
+                                                Toast.makeText(
+                                                    context,
+                                                    e.message ?: "Nama sparepart wajib diisi.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
                                             } catch (e: IllegalStateException) {
                                                 Toast.makeText(
                                                     context,
@@ -2841,6 +2882,7 @@ fun RepairSection(
                     inputDamage = repair.damageDescription
                     inputStatus = repair.status
                     originalStatus = repair.status
+                    inputWaitingPartName = repair.waitingPartName
                     inputTechnicianId = repair.technicianId
                     inputTechnicianName = repair.technicianName ?: ""
                     inputServiceFee = repair.serviceFee.toLong().coerceAtLeast(0L).toString().take(12)
@@ -3598,6 +3640,15 @@ fun RepairDetailDialog(
                             CancelledPickupBadge(
                                 pickedUpAt = repair.pickedUpAt,
                                 modifier = Modifier.testTag("detail_pickup_badge")
+                            )
+                        }
+                        if (repair.status == RepairStatus.MENUNGGU_SPAREPART && repair.waitingPartName.isNotBlank()) {
+                            Text(
+                                text = "Tunggu: ${repair.waitingPartName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

@@ -101,7 +101,9 @@ data class RepairRecord(
     val pointsAwardedAt: Long? = null,
     val pickedUpAt: Long? = null,
     val jenisServis: String? = null,
-    val finalPrice: Double? = null
+    val finalPrice: Double? = null,
+    val statusHistoryJson: String = "[]",
+    val waitingPartName: String = ""
 ) {
     val serviceId: String
         get() = "SRV-${createdAt / 1000}"

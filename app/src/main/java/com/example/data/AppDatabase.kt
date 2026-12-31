@@ -39,7 +39,7 @@ import com.example.BuildConfig
         PointCatalog::class,
         PointSuggestion::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -545,6 +545,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `repair_records` ADD COLUMN `statusHistoryJson` TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE `repair_records` ADD COLUMN `waitingPartName` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val builder = Room.databaseBuilder(
@@ -569,7 +576,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_24_25,
                     MIGRATION_25_26,
                     MIGRATION_26_27,
-                    MIGRATION_27_28
+                    MIGRATION_27_28,
+                    MIGRATION_28_29
                 )
                  .fallbackToDestructiveMigration()
 

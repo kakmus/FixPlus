@@ -754,7 +754,23 @@ class FirestoreSyncManager(
         val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: createdAt
 
         val existing = appDao.getRepairByCreatedAt(createdAt)
-        if (existing != null && existing.updatedAt >= updatedAt) return
+        val remoteHistoryJson = data["statusHistoryJson"] as? String ?: "[]"
+        val mergedHistoryJson = com.example.domain.RepairListHelper.mergeStatusHistory(
+            localJson = existing?.statusHistoryJson,
+            remoteJson = remoteHistoryJson
+        )
+        val normalizedRemoteHistory = com.example.domain.RepairListHelper.normalizeStatusHistoryJson(remoteHistoryJson)
+        if (existing != null && existing.updatedAt >= updatedAt) {
+            val normalizedLocalHistory = com.example.domain.RepairListHelper.normalizeStatusHistoryJson(existing.statusHistoryJson)
+            if (mergedHistoryJson != normalizedLocalHistory) {
+                val patched = existing.copy(statusHistoryJson = mergedHistoryJson)
+                appDao.insertRepairRecord(patched)
+                if (mergedHistoryJson != normalizedRemoteHistory) {
+                    pushRepair(patched)
+                }
+            }
+            return
+        }
 
         val customerName = data["customerName"] as? String ?: "Umum"
         val customerPhone = data["customerPhone"] as? String ?: ""
@@ -773,48 +789,56 @@ class FirestoreSyncManager(
             RepairStatus.ANTRI
         }
 
-        appDao.insertRepairRecord(
-            RepairRecord(
-                id = existing?.id ?: 0,
-                customerId = localCustomer?.id,
-                customerName = customerName,
-                customerPhone = customerPhone,
-                deviceModel = data["deviceModel"] as? String ?: "",
-                serialOrImei = data["serialOrImei"] as? String ?: "",
-                damageDescription = data["damageDescription"] as? String ?: "",
-                status = repairStatus,
-                technicianId = localTech?.id,
-                technicianName = technicianName,
-                serviceFee = (data["serviceFee"] as? Number)?.toDouble() ?: 0.0,
-                usedPartsJson = data["usedPartsJson"] as? String ?: "[]",
-                totalPrice = (data["totalPrice"] as? Number)?.toDouble() ?: 0.0,
-                difficulty = data["difficulty"] as? String ?: "Sedang",
-                notes = data["notes"] as? String ?: "",
-                estimatedCost = (data["estimatedCost"] as? Number)?.toDouble(),
-                downPayment = (data["downPayment"] as? Number)?.toDouble(),
-                estimatedCompletionTime = data["estimatedCompletionTime"] as? String ?: "",
-                createdByUser = data["createdByUser"] as? String ?: "",
-                pointsReward = (data["pointsReward"] as? Number)?.toInt(),
-                createdAt = createdAt,
-                updatedAt = updatedAt,
-                completedAt = (data["completedAt"] as? Number)?.toLong(),
-                warrantyDays = (data["warrantyDays"] as? Number)?.toInt() ?: 0,
-                isWarrantyClaim = data["isWarrantyClaim"] as? Boolean ?: false,
-                awardedPoints = (data["awardedPoints"] as? Number)?.toInt(),
-                pointsAwardedAt = (data["pointsAwardedAt"] as? Number)?.toLong(),
-                pickedUpAt = if (data.containsKey("pickedUpAt")) {
-                    (data["pickedUpAt"] as? Number)?.toLong()
-                } else {
-                    existing?.pickedUpAt
-                },
-                jenisServis = (data["jenisServis"] as? String)?.trim()?.takeIf { it.isNotBlank() },
-                finalPrice = if (data.containsKey("finalPrice")) {
-                    (data["finalPrice"] as? Number)?.toDouble()
-                } else {
-                    existing?.finalPrice
-                }
-            )
+        val savedRecord = RepairRecord(
+            id = existing?.id ?: 0,
+            customerId = localCustomer?.id,
+            customerName = customerName,
+            customerPhone = customerPhone,
+            deviceModel = data["deviceModel"] as? String ?: "",
+            serialOrImei = data["serialOrImei"] as? String ?: "",
+            damageDescription = data["damageDescription"] as? String ?: "",
+            status = repairStatus,
+            technicianId = localTech?.id,
+            technicianName = technicianName,
+            serviceFee = (data["serviceFee"] as? Number)?.toDouble() ?: 0.0,
+            usedPartsJson = data["usedPartsJson"] as? String ?: "[]",
+            totalPrice = (data["totalPrice"] as? Number)?.toDouble() ?: 0.0,
+            difficulty = data["difficulty"] as? String ?: "Sedang",
+            notes = data["notes"] as? String ?: "",
+            estimatedCost = (data["estimatedCost"] as? Number)?.toDouble(),
+            downPayment = (data["downPayment"] as? Number)?.toDouble(),
+            estimatedCompletionTime = data["estimatedCompletionTime"] as? String ?: "",
+            createdByUser = data["createdByUser"] as? String ?: "",
+            pointsReward = (data["pointsReward"] as? Number)?.toInt(),
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+            completedAt = (data["completedAt"] as? Number)?.toLong(),
+            warrantyDays = (data["warrantyDays"] as? Number)?.toInt() ?: 0,
+            isWarrantyClaim = data["isWarrantyClaim"] as? Boolean ?: false,
+            awardedPoints = (data["awardedPoints"] as? Number)?.toInt(),
+            pointsAwardedAt = (data["pointsAwardedAt"] as? Number)?.toLong(),
+            pickedUpAt = if (data.containsKey("pickedUpAt")) {
+                (data["pickedUpAt"] as? Number)?.toLong()
+            } else {
+                existing?.pickedUpAt
+            },
+            jenisServis = (data["jenisServis"] as? String)?.trim()?.takeIf { it.isNotBlank() },
+            finalPrice = if (data.containsKey("finalPrice")) {
+                (data["finalPrice"] as? Number)?.toDouble()
+            } else {
+                existing?.finalPrice
+            },
+            statusHistoryJson = mergedHistoryJson,
+            waitingPartName = if (data.containsKey("waitingPartName")) {
+                (data["waitingPartName"] as? String)?.trim() ?: ""
+            } else {
+                existing?.waitingPartName ?: ""
+            }
         )
+        val insertedId = appDao.insertRepairRecord(savedRecord)
+        if (existing != null && mergedHistoryJson != normalizedRemoteHistory) {
+            pushRepair(savedRecord.copy(id = if (savedRecord.id > 0) savedRecord.id else insertedId.toInt()))
+        }
     }
 
     private suspend fun applyRemoteSparePart(doc: DocumentSnapshot) {
@@ -2025,6 +2049,8 @@ class FirestoreSyncManager(
         "pickedUpAt" to repair.pickedUpAt,
         "jenisServis" to repair.jenisServis,
         "finalPrice" to repair.finalPrice,
+        "statusHistoryJson" to repair.statusHistoryJson,
+        "waitingPartName" to repair.waitingPartName,
         "sourceDeviceId" to deviceId,
         "syncUpdatedAt" to System.currentTimeMillis()
     )

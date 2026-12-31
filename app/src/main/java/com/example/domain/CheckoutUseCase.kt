@@ -39,7 +39,8 @@ class CheckoutUseCase(private val appDao: AppDao) {
         customTimestamp: Long? = null,
         paymentStatus: PaymentStatus,
         cartItems: List<Pair<Int, Int>>,
-        createdBy: String = "Admin"
+        createdBy: String = "Admin",
+        actorName: String = ""
     ): Transaction {
         // 1. Ambil data repair (jika ada) & item retail dari cart — SELALU dari DB terkini, bukan snapshot lama.
         val repair = repairRecordId?.takeIf { it > 0 }?.let { appDao.getRepairById(it) }
@@ -157,7 +158,8 @@ class CheckoutUseCase(private val appDao: AppDao) {
             transaction = finalTransaction,
             repairPartsToDeduct = repairPartsToDeduct,
             retailPartsToDeduct = retailPartsToDeduct,
-            grandTotal = calculatedGrandTotal
+            grandTotal = calculatedGrandTotal,
+            actorName = actorName.ifBlank { createdBy }
         )
 
         return finalTransaction

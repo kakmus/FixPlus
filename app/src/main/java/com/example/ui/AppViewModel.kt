@@ -1283,7 +1283,9 @@ class AppViewModel @JvmOverloads constructor(
         clearPointsReward: Boolean = false,
         jenisServis: String? = null,
         clearJenisServis: Boolean = false,
-        finalPrice: Double? = null
+        finalPrice: Double? = null,
+        waitingPartName: String? = null,
+        statusActor: String? = null
     ) {
         viewModelScope.launch {
             val currentRepair = if (id != 0) repository.getRepairById(id) else null
@@ -1327,6 +1329,32 @@ class AppViewModel @JvmOverloads constructor(
                 pointCatalog = catalogList
             )
 
+            val resolvedWaitingPartName = try {
+                com.example.domain.RepairListHelper.resolveWaitingPartName(
+                    previousStatus = currentRepair?.status,
+                    nextStatus = status,
+                    explicitWaitingPartName = waitingPartName,
+                    previousWaitingPartName = currentRepair?.waitingPartName
+                )
+            } catch (e: IllegalArgumentException) {
+                android.widget.Toast.makeText(
+                    getApplication<Application>(),
+                    e.message ?: "Nama sparepart wajib diisi.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            val resolvedStatusActor = statusActor?.trim()?.takeIf { it.isNotBlank() }
+                ?: currentUser.value?.name?.trim()?.takeIf { it.isNotBlank() }
+                ?: createdByUser.trim().takeIf { it.isNotBlank() }
+                ?: "Sistem"
+            val resolvedStatusHistoryJson = com.example.domain.RepairListHelper.recordStatusTransition(
+                previousHistoryJson = currentRepair?.statusHistoryJson,
+                previousStatus = currentRepair?.status,
+                nextStatus = status,
+                atMillis = now,
+                by = resolvedStatusActor
+            )
             val resolvedPickedUpAt = currentRepair?.pickedUpAt ?: if (status == RepairStatus.DIAMBIL) now else null
             val resolvedFinalPrice = com.example.domain.RepairListHelper.resolveFinalPrice(
                 previousFinalPrice = currentRepair?.finalPrice,
@@ -1363,7 +1391,9 @@ class AppViewModel @JvmOverloads constructor(
                 pointsAwardedAt = pointTransition.pointsAwardedAt,
                 pickedUpAt = resolvedPickedUpAt,
                 jenisServis = resolvedJenisServis,
-                finalPrice = resolvedFinalPrice
+                finalPrice = resolvedFinalPrice,
+                statusHistoryJson = resolvedStatusHistoryJson,
+                waitingPartName = resolvedWaitingPartName
             )
 
             val newId = repository.insertRepairRecord(repair)
@@ -1421,7 +1451,9 @@ class AppViewModel @JvmOverloads constructor(
         clearPointsReward: Boolean = false,
         jenisServis: String? = null,
         clearJenisServis: Boolean = false,
-        finalPrice: Double? = null
+        finalPrice: Double? = null,
+        waitingPartName: String? = null,
+        statusActor: String? = null
     ): RepairRecord {
         val currentRepair = if (id != 0) repository.getRepairById(id) else null
         if (currentRepair != null && com.example.domain.RepairListHelper.isTicketLocked(currentRepair)) {
@@ -1464,6 +1496,23 @@ class AppViewModel @JvmOverloads constructor(
             pointCatalog = catalogList
         )
 
+        val resolvedWaitingPartName = com.example.domain.RepairListHelper.resolveWaitingPartName(
+            previousStatus = currentRepair?.status,
+            nextStatus = status,
+            explicitWaitingPartName = waitingPartName,
+            previousWaitingPartName = currentRepair?.waitingPartName
+        )
+        val resolvedStatusActor = statusActor?.trim()?.takeIf { it.isNotBlank() }
+            ?: currentUser.value?.name?.trim()?.takeIf { it.isNotBlank() }
+            ?: createdByUser.trim().takeIf { it.isNotBlank() }
+            ?: "Sistem"
+        val resolvedStatusHistoryJson = com.example.domain.RepairListHelper.recordStatusTransition(
+            previousHistoryJson = currentRepair?.statusHistoryJson,
+            previousStatus = currentRepair?.status,
+            nextStatus = status,
+            atMillis = now,
+            by = resolvedStatusActor
+        )
         val resolvedPickedUpAt = currentRepair?.pickedUpAt ?: if (status == RepairStatus.DIAMBIL) now else null
         val resolvedFinalPrice = com.example.domain.RepairListHelper.resolveFinalPrice(
             previousFinalPrice = currentRepair?.finalPrice,
@@ -1500,7 +1549,9 @@ class AppViewModel @JvmOverloads constructor(
             pointsAwardedAt = pointTransition.pointsAwardedAt,
             pickedUpAt = resolvedPickedUpAt,
             jenisServis = resolvedJenisServis,
-            finalPrice = resolvedFinalPrice
+            finalPrice = resolvedFinalPrice,
+            statusHistoryJson = resolvedStatusHistoryJson,
+            waitingPartName = resolvedWaitingPartName
         )
 
         val newId = repository.insertRepairRecord(repair)
@@ -1584,9 +1635,19 @@ class AppViewModel @JvmOverloads constructor(
                 try {
                     val repair = repository.getRepairById(transaction.repairRecordId)
                     if (repair != null && repair.status == RepairStatus.DIAMBIL) {
+                        val revertNow = System.currentTimeMillis()
+                        val revertActor = currentUser.value?.name?.takeIf { it.isNotBlank() } ?: "Admin"
+                        val revertedHistory = com.example.domain.RepairListHelper.recordStatusTransition(
+                            previousHistoryJson = repair.statusHistoryJson,
+                            previousStatus = repair.status,
+                            nextStatus = RepairStatus.SELESAI,
+                            atMillis = revertNow,
+                            by = revertActor
+                        )
                         updatedRepair = repair.copy(
                             status = RepairStatus.SELESAI,
-                            updatedAt = System.currentTimeMillis()
+                            updatedAt = revertNow,
+                            statusHistoryJson = revertedHistory
                         )
                     }
                 } catch (e: Exception) {
@@ -1654,6 +1715,7 @@ class AppViewModel @JvmOverloads constructor(
         createdBy: String? = null
     ): Transaction {
         val resolvedCreator = createdBy ?: if (currentUser.value?.role == "Admin") "Admin" else "Karyawan"
+        val actorName = currentUser.value?.name?.trim()?.takeIf { it.isNotBlank() } ?: resolvedCreator
         val tx = checkoutUseCase.execute(
             repairRecordId = repairRecordId,
             customerId = customerId,
@@ -1672,7 +1734,8 @@ class AppViewModel @JvmOverloads constructor(
             customTimestamp = customTimestamp,
             paymentStatus = paymentStatus,
             cartItems = cartItems,
-            createdBy = resolvedCreator
+            createdBy = resolvedCreator,
+            actorName = actorName
         )
         firestoreSyncManager.pushTransaction(tx)
         if (repairRecordId != null && repairRecordId > 0) {
@@ -3298,6 +3361,10 @@ class AppViewModel @JvmOverloads constructor(
             val snapshotUsers = repository.allUsers.first()
             val snapshotMovements = repository.allCashDrawerMovements.first()
             val snapshotSessions = repository.allCashDrawerSessions.first()
+            val snapshotAttendances = repository.allEmployeeAttendances.first()
+            val snapshotRequests = repository.allEmployeeRequests.first()
+            val snapshotPayrollConfig = repository.payrollConfig.first() ?: PayrollConfig()
+            val snapshotPointAdjustments = repository.allPointAdjustments.first()
 
             val result = reportPublisher.publishReport(
                 password = password,
@@ -3308,7 +3375,11 @@ class AppViewModel @JvmOverloads constructor(
                 technicians = snapshotTechnicians,
                 users = snapshotUsers,
                 cashDrawerMovements = snapshotMovements,
-                cashDrawerSessions = snapshotSessions
+                cashDrawerSessions = snapshotSessions,
+                employeeAttendances = snapshotAttendances,
+                employeeRequests = snapshotRequests,
+                payrollConfig = snapshotPayrollConfig,
+                pointAdjustments = snapshotPointAdjustments
             )
             if (result.isSuccess) {
                 val status = result.getOrNull()!!
@@ -4052,6 +4123,8 @@ class AppViewModel @JvmOverloads constructor(
             } else {
                 obj.put("finalPrice", JSONObject.NULL)
             }
+            obj.put("statusHistoryJson", r.statusHistoryJson)
+            obj.put("waitingPartName", r.waitingPartName)
             repairsArray.put(obj)
         }
         root.put("repair_records", repairsArray)
@@ -4443,8 +4516,30 @@ class AppViewModel @JvmOverloads constructor(
                     val deviceModel = obj.getString("deviceModel")
                     val createdAtVal = obj.optLong("createdAt", System.currentTimeMillis())
 
+                    val statusHistoryJsonVal = com.example.domain.RepairListHelper.normalizeStatusHistoryJson(
+                        obj.optString("statusHistoryJson", "[]")
+                    )
+                    val waitingPartNameVal = obj.optString("waitingPartName", "").trim()
                     val match = existingRepairs.find { it.customerId == newCustId && it.deviceModel == deviceModel && it.createdAt == createdAtVal }
                     if (match != null) {
+                        val mergedHistory = com.example.domain.RepairListHelper.mergeStatusHistory(
+                            localJson = match.statusHistoryJson,
+                            remoteJson = statusHistoryJsonVal
+                        )
+                        val normalizedLocalHistory = com.example.domain.RepairListHelper.normalizeStatusHistoryJson(match.statusHistoryJson)
+                        val mergedWaitingPart = if (match.status == RepairStatus.MENUNGGU_SPAREPART && match.waitingPartName.isBlank() && waitingPartNameVal.isNotBlank()) {
+                            waitingPartNameVal
+                        } else {
+                            match.waitingPartName
+                        }
+                        if (mergedHistory != normalizedLocalHistory || mergedWaitingPart != match.waitingPartName) {
+                            repository.insertRepairRecord(
+                                match.copy(
+                                    statusHistoryJson = mergedHistory,
+                                    waitingPartName = mergedWaitingPart
+                                )
+                            )
+                        }
                         repairMap[oldId] = match.id
                     } else {
                         val status = Converters().toRepairStatus(obj.optString("status", "Baru"))
@@ -4497,7 +4592,9 @@ class AppViewModel @JvmOverloads constructor(
                                 pointsAwardedAt = rawAwardedAt ?: if (resolvedAwarded != null) completedAtVal else null,
                                 pickedUpAt = pickedUpAtVal,
                                 jenisServis = jenisServisVal,
-                                finalPrice = finalPriceVal
+                                finalPrice = finalPriceVal,
+                                statusHistoryJson = statusHistoryJsonVal,
+                                waitingPartName = waitingPartNameVal
                             )
                         )
                         repairMap[oldId] = newId.toInt()

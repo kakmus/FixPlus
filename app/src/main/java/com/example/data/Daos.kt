@@ -560,7 +560,8 @@ interface AppDao {
         repairPartsToDeduct: List<Pair<Int, Int>>,
         retailPartsToDeduct: List<Pair<Int, Int>>,
         grandTotal: Double,
-        adjustedFinalPrice: Double? = null
+        adjustedFinalPrice: Double? = null,
+        actorName: String = ""
     ) {
         val allDeductions = mutableMapOf<Int, Int>()
         repairPartsToDeduct.forEach { (partId, qty) ->
@@ -616,6 +617,13 @@ interface AppDao {
                         explicitFinalPrice = adjustedFinalPrice,
                         totalPrice = resolvedTotalPrice
                     )
+                    val resolvedHistory = com.example.domain.RepairListHelper.recordStatusTransition(
+                        previousHistoryJson = repair.statusHistoryJson,
+                        previousStatus = repair.status,
+                        nextStatus = RepairStatus.DIAMBIL,
+                        atMillis = now,
+                        by = actorName
+                    )
                     val updatedRepair = repair.copy(
                         status = RepairStatus.DIAMBIL,
                         serviceFee = adjustedServiceFee ?: repair.serviceFee,
@@ -627,7 +635,9 @@ interface AppDao {
                         awardedPoints = pointResult.awardedPoints,
                         pointsAwardedAt = pointResult.pointsAwardedAt,
                         pickedUpAt = repair.pickedUpAt ?: now,
-                        finalPrice = resolvedFinalPrice
+                        finalPrice = resolvedFinalPrice,
+                        statusHistoryJson = resolvedHistory,
+                        waitingPartName = ""
                     )
                     insertRepairRecord(updatedRepair)
                 }
