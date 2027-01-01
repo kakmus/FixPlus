@@ -473,7 +473,10 @@ object EmployeePayrollCalculator {
         config: PayrollConfig = PayrollConfig()
     ): Int {
         val base = baseServicePoints(repair, config)
-        val delta = adjustments.filter { it.repairId == repair.id }.sumOf { it.deltaPoints }
+        val delta = adjustments.filter { adj ->
+            adj.repairId == repair.id &&
+                (repair.technicianId == null || repair.technicianId <= 0 || adj.technicianId == repair.technicianId)
+        }.sumOf { it.deltaPoints }
         return (base + delta).coerceAtLeast(0)
     }
 

@@ -322,6 +322,7 @@ fun RepairSection(
     var showStandardConfirmDialog by remember { mutableStateOf(false) }
     var showConfirmationStatusDialog by remember { mutableStateOf(false) }
     var waPromptRepair by remember { mutableStateOf<RepairRecord?>(null) }
+    var pendingSelesaiTechPicker by remember { mutableStateOf<PendingSelesaiTechPicker?>(null) }
 
     var diagNotes by remember { mutableStateOf("") }
     var diagServiceFee by remember { mutableStateOf("") }
@@ -2143,132 +2144,160 @@ fun RepairSection(
                                             return@BentoButton
                                         }
 
-                                        coroutineScope.launch {
-                                            val trimmedQueryName = customerSearchQuery.trim()
-                                            val finalCustomerId: Int? = if (isNewCustomer && trimmedQueryName.isNotEmpty()) {
-                                                viewModel.insertCustomerAndGetId(
-                                                    name = trimmedQueryName,
-                                                    phone = newCustomerPhone.trim()
-                                                )
-                                            } else {
-                                                inputCustomerId.takeIf { it > 0 }
-                                            }
-
-                                            val finalServiceFee = inputServiceFee.toDoubleOrNull() ?: 0.0
-                                            
-                                            // Serialize used parts into JSON string
-                                            val partsArray = JSONArray()
-                                            var partsSum = 0.0
-                                            selectedPartsList.forEach { (part, qty) ->
-                                                val obj = JSONObject()
-                                                obj.put("partId", part.id)
-                                                obj.put("name", part.name)
-                                                obj.put("qty", qty)
-                                                obj.put("sellPrice", part.sellPrice)
-                                                obj.put("costPrice", part.costPrice)
-                                                partsArray.put(obj)
-                                                partsSum += (part.sellPrice * qty)
-                                            }
-                                            selectedExternalPartsList.forEach { extPart ->
-                                                val obj = JSONObject()
-                                                obj.put("partId", 0)
-                                                obj.put("name", "${extPart.name} (Toko Lain)")
-                                                obj.put("qty", extPart.qty)
-                                                obj.put("sellPrice", extPart.sellPrice)
-                                                obj.put("costPrice", extPart.costPrice)
-                                                obj.put("isExternal", true)
-                                                partsArray.put(obj)
-                                                partsSum += (extPart.sellPrice * extPart.qty)
-                                            }
-                                            
-                                            val totalCost = finalServiceFee + partsSum
-                                            val selectedCustomerObj = finalCustomerId?.let { id -> customers.find { it.id == id } }
-                                            val finalCustomerName = selectedCustomerObj?.name
-                                                ?: trimmedQueryName.ifBlank { "Umum" }
-                                            val finalCustomerPhone = selectedCustomerObj?.phone
-                                                ?: newCustomerPhone.trim()
-
-                                            val currentLoggedUser = viewModel.currentUser.value?.name ?: "System"
-                                            val trimmedWorker = inputTechnicianName.trim()
-                                            val resolvedTechName = trimmedWorker.ifBlank {
-                                                if (editRepairId == 0 && isQuickService) currentLoggedUser else null
-                                            }
-                                            val resolvedTechId = resolvedTechName?.let { name ->
-                                                inputTechnicianId ?: technicians.firstOrNull {
-                                                    it.name.equals(name, ignoreCase = true)
-                                                }?.id
-                                            }
-                                            val existingRepairForSave = if (editRepairId != 0) repairs.firstOrNull { it.id == editRepairId } else null
-                                            val resolvedFormPointsReward = if (isUserAdmin) {
-                                                inputPointsReward.toIntOrNull()?.takeIf { it > 0 }
-                                            } else {
-                                                existingRepairForSave?.pointsReward
-                                            }
-                                            val resolvedEstimatedCost = if (editRepairId != 0) {
-                                                if (!isQuickService && inputDealTotal.isNotBlank()) {
-                                                    inputDealTotal.toDoubleOrNull()
+                                        fun executeAddOrEditSave(
+                                            overrideTechId: Int? = null,
+                                            overrideTechName: String? = null
+                                        ) {
+                                            coroutineScope.launch {
+                                                val trimmedQueryName = customerSearchQuery.trim()
+                                                val finalCustomerId: Int? = if (isNewCustomer && trimmedQueryName.isNotEmpty()) {
+                                                    viewModel.insertCustomerAndGetId(
+                                                        name = trimmedQueryName,
+                                                        phone = newCustomerPhone.trim()
+                                                    )
                                                 } else {
-                                                    existingRepairForSave?.estimatedCost
+                                                    inputCustomerId.takeIf { it > 0 }
                                                 }
-                                            } else {
-                                                inputEstimatedCost.toDoubleOrNull()
-                                            }
-                                            val resolvedExplicitFinalPrice = if (showDealTotalField && inputDealTotal.isNotBlank()) {
-                                                inputDealTotal.toDoubleOrNull()?.takeIf { it > 0.0 }
-                                            } else {
-                                                null
-                                            }
-                                            try {
-                                                val newRepair = viewModel.saveRepairRecordAndGet(
-                                                    id = editRepairId,
-                                                    customerId = finalCustomerId,
-                                                    customerName = finalCustomerName,
-                                                    customerPhone = finalCustomerPhone,
-                                                    deviceModel = inputDeviceModel,
-                                                    serialOrImei = inputSerialImei,
-                                                    damageDescription = inputDamage,
-                                                    status = nextRepairStatus,
-                                                    technicianId = resolvedTechId,
-                                                    technicianName = resolvedTechName,
-                                                    serviceFee = finalServiceFee,
-                                                    usedPartsJson = partsArray.toString(),
-                                                    totalPrice = totalCost,
-                                                    difficulty = inputDifficulty,
-                                                    notes = inputNotes,
-                                                    estimatedCost = resolvedEstimatedCost,
-                                                    downPayment = inputDownPayment.toDoubleOrNull(),
-                                                    estimatedCompletionTime = inputEstimatedCompletionTime,
-                                                    createdByUser = currentLoggedUser,
-                                                    pointsReward = resolvedFormPointsReward,
-                                                    isWarrantyClaim = inputIsWarrantyClaim,
-                                                    clearPointsReward = isUserAdmin && (editRepairId != 0),
-                                                    jenisServis = inputJenisServis.trim().takeIf { it.isNotBlank() },
-                                                    clearJenisServis = true,
-                                                    finalPrice = resolvedExplicitFinalPrice,
-                                                    waitingPartName = if (nextRepairStatus == RepairStatus.MENUNGGU_SPAREPART) inputWaitingPartName.trim() else "",
-                                                    statusActor = currentLoggedUser
-                                                )
-                                                if (editRepairId == 0 && isQuickService) {
-                                                    onCheckoutRepair(newRepair)
+
+                                                val finalServiceFee = inputServiceFee.toDoubleOrNull() ?: 0.0
+
+                                                val partsArray = JSONArray()
+                                                var partsSum = 0.0
+                                                selectedPartsList.forEach { (part, qty) ->
+                                                    val obj = JSONObject()
+                                                    obj.put("partId", part.id)
+                                                    obj.put("name", part.name)
+                                                    obj.put("qty", qty)
+                                                    obj.put("sellPrice", part.sellPrice)
+                                                    obj.put("costPrice", part.costPrice)
+                                                    partsArray.put(obj)
+                                                    partsSum += (part.sellPrice * qty)
                                                 }
-                                                inputDealTotal = ""
-                                                inputWaitingPartName = ""
-                                                isQuickServiceFeeManual = false
-                                                showAddDialog = false
-                                            } catch (e: IllegalArgumentException) {
-                                                Toast.makeText(
-                                                    context,
-                                                    e.message ?: "Nama sparepart wajib diisi.",
-                                                    Toast.LENGTH_LONG
-                                                ).show()
-                                            } catch (e: IllegalStateException) {
-                                                Toast.makeText(
-                                                    context,
-                                                    e.message ?: "Tiket sudah dikunci.",
-                                                    Toast.LENGTH_LONG
-                                                ).show()
+                                                selectedExternalPartsList.forEach { extPart ->
+                                                    val obj = JSONObject()
+                                                    obj.put("partId", 0)
+                                                    obj.put("name", "${extPart.name} (Toko Lain)")
+                                                    obj.put("qty", extPart.qty)
+                                                    obj.put("sellPrice", extPart.sellPrice)
+                                                    obj.put("costPrice", extPart.costPrice)
+                                                    obj.put("isExternal", true)
+                                                    partsArray.put(obj)
+                                                    partsSum += (extPart.sellPrice * extPart.qty)
+                                                }
+
+                                                val totalCost = finalServiceFee + partsSum
+                                                val selectedCustomerObj = finalCustomerId?.let { id -> customers.find { it.id == id } }
+                                                val finalCustomerName = selectedCustomerObj?.name
+                                                    ?: trimmedQueryName.ifBlank { "Umum" }
+                                                val finalCustomerPhone = selectedCustomerObj?.phone
+                                                    ?: newCustomerPhone.trim()
+
+                                                val currentLoggedUser = viewModel.currentUser.value?.name ?: "System"
+                                                val trimmedWorker = (overrideTechName ?: inputTechnicianName).trim()
+                                                val resolvedTechName = trimmedWorker.ifBlank { null }
+                                                val resolvedTechId = overrideTechId ?: resolvedTechName?.let { name ->
+                                                    inputTechnicianId ?: technicians.firstOrNull {
+                                                        it.name.equals(name, ignoreCase = true)
+                                                    }?.id
+                                                }
+                                                val existingRepairForSave = if (editRepairId != 0) repairs.firstOrNull { it.id == editRepairId } else null
+                                                val resolvedFormPointsReward = if (isUserAdmin) {
+                                                    inputPointsReward.toIntOrNull()?.takeIf { it > 0 }
+                                                } else {
+                                                    existingRepairForSave?.pointsReward
+                                                }
+                                                val resolvedEstimatedCost = if (editRepairId != 0) {
+                                                    if (!isQuickService && inputDealTotal.isNotBlank()) {
+                                                        inputDealTotal.toDoubleOrNull()
+                                                    } else {
+                                                        existingRepairForSave?.estimatedCost
+                                                    }
+                                                } else {
+                                                    inputEstimatedCost.toDoubleOrNull()
+                                                }
+                                                val resolvedExplicitFinalPrice = if (showDealTotalField && inputDealTotal.isNotBlank()) {
+                                                    inputDealTotal.toDoubleOrNull()?.takeIf { it > 0.0 }
+                                                } else {
+                                                    null
+                                                }
+                                                try {
+                                                    val newRepair = viewModel.saveRepairRecordAndGet(
+                                                        id = editRepairId,
+                                                        customerId = finalCustomerId,
+                                                        customerName = finalCustomerName,
+                                                        customerPhone = finalCustomerPhone,
+                                                        deviceModel = inputDeviceModel,
+                                                        serialOrImei = inputSerialImei,
+                                                        damageDescription = inputDamage,
+                                                        status = nextRepairStatus,
+                                                        technicianId = resolvedTechId,
+                                                        technicianName = resolvedTechName,
+                                                        serviceFee = finalServiceFee,
+                                                        usedPartsJson = partsArray.toString(),
+                                                        totalPrice = totalCost,
+                                                        difficulty = inputDifficulty,
+                                                        notes = inputNotes,
+                                                        estimatedCost = resolvedEstimatedCost,
+                                                        downPayment = inputDownPayment.toDoubleOrNull(),
+                                                        estimatedCompletionTime = inputEstimatedCompletionTime,
+                                                        createdByUser = currentLoggedUser,
+                                                        pointsReward = resolvedFormPointsReward,
+                                                        isWarrantyClaim = inputIsWarrantyClaim,
+                                                        clearPointsReward = isUserAdmin && (editRepairId != 0),
+                                                        jenisServis = inputJenisServis.trim().takeIf { it.isNotBlank() },
+                                                        clearJenisServis = true,
+                                                        finalPrice = resolvedExplicitFinalPrice,
+                                                        waitingPartName = if (nextRepairStatus == RepairStatus.MENUNGGU_SPAREPART) inputWaitingPartName.trim() else "",
+                                                        statusActor = currentLoggedUser
+                                                    )
+                                                    if (editRepairId == 0 && isQuickService) {
+                                                        onCheckoutRepair(newRepair)
+                                                    }
+                                                    inputDealTotal = ""
+                                                    inputWaitingPartName = ""
+                                                    isQuickServiceFeeManual = false
+                                                    showAddDialog = false
+                                                } catch (e: IllegalArgumentException) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        e.message ?: "Data tidak lengkap.",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                } catch (e: IllegalStateException) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        e.message ?: "Tiket sudah dikunci.",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
                                             }
                                         }
+
+                                        if (RepairListHelper.requiresTechnicianForStatus(
+                                                status = nextRepairStatus,
+                                                technicianId = inputTechnicianId,
+                                                technicianName = inputTechnicianName.trim()
+                                            )
+                                        ) {
+                                            pendingSelesaiTechPicker = PendingSelesaiTechPicker(
+                                                subtitle = if (isQuickService) {
+                                                    "Servis Kilat berstatus Selesai wajib memilih teknisi yang mengerjakan:"
+                                                } else {
+                                                    "Status Selesai wajib memiliki teknisi. Pilih teknisi untuk ${inputDeviceModel.trim()}:"
+                                                },
+                                                onConfirm = { pickedId, pickedName ->
+                                                    inputTechnicianId = pickedId
+                                                    inputTechnicianName = pickedName
+                                                    executeAddOrEditSave(
+                                                        overrideTechId = pickedId,
+                                                        overrideTechName = pickedName
+                                                    )
+                                                }
+                                            )
+                                            return@BentoButton
+                                        }
+
+                                        executeAddOrEditSave()
                                     }
                                 )
                             }
@@ -2363,14 +2392,52 @@ fun RepairSection(
                     BentoButton(
                         text = "Ya, Ubah",
                         onClick = {
+                            if (RepairListHelper.requiresTechnicianForStatus(
+                                    status = nextStatus,
+                                    technicianId = repair.technicianId,
+                                    technicianName = repair.technicianName
+                                )
+                            ) {
+                                showStandardConfirmDialog = false
+                                pendingSelesaiTechPicker = PendingSelesaiTechPicker(
+                                    subtitle = "Tiket ${repair.serviceId} (${repair.deviceModel}) belum memiliki teknisi. Pilih teknisi yang menyelesaikan unit ini (wajib):",
+                                    onConfirm = { pickedId, pickedName ->
+                                        viewModel.saveRepairRecord(
+                                            id = repair.id,
+                                            customerId = repair.customerId,
+                                            customerName = repair.customerName,
+                                            customerPhone = repair.customerPhone,
+                                            deviceModel = repair.deviceModel,
+                                            serialOrImei = repair.serialOrImei,
+                                            damageDescription = repair.damageDescription,
+                                            status = nextStatus,
+                                            technicianId = pickedId,
+                                            technicianName = pickedName,
+                                            serviceFee = repair.serviceFee,
+                                            usedPartsJson = repair.usedPartsJson,
+                                            totalPrice = repair.totalPrice,
+                                            difficulty = repair.difficulty,
+                                            notes = repair.notes,
+                                            pointsReward = repair.pointsReward,
+                                            isWarrantyClaim = repair.isWarrantyClaim
+                                        )
+                                    }
+                                )
+                                return@BentoButton
+                            }
                             val autoWorkerName = repair.technicianName?.takeIf { it.isNotBlank() }
-                                ?: if (nextStatus == RepairStatus.DIKERJAKAN || nextStatus == RepairStatus.SELESAI) {
+                                ?: if (nextStatus == RepairStatus.DIKERJAKAN) {
                                     viewModel.currentUser.value?.name?.takeIf { it.isNotBlank() }
                                 } else {
                                     null
                                 }
+                            val resolvedWorkerId = repair.technicianId?.takeIf { it > 0 }
+                                ?: autoWorkerName?.let { name ->
+                                    technicians.firstOrNull { it.name.trim().equals(name.trim(), ignoreCase = true) }?.id
+                                }
                             val updatedRepair = repair.copy(
                                 status = nextStatus,
+                                technicianId = resolvedWorkerId,
                                 technicianName = autoWorkerName,
                                 updatedAt = System.currentTimeMillis(),
                                 completedAt = if (nextStatus == RepairStatus.SELESAI || nextStatus == RepairStatus.DIAMBIL) System.currentTimeMillis() else repair.completedAt
@@ -2403,6 +2470,19 @@ fun RepairSection(
                         Text("Batal")
                     }
                 }
+            )
+        }
+
+        pendingSelesaiTechPicker?.let { request ->
+            MandatorySelesaiTechnicianDialog(
+                subtitle = request.subtitle,
+                technicians = technicians,
+                users = appUsers,
+                onConfirm = { pickedId, pickedName ->
+                    pendingSelesaiTechPicker = null
+                    request.onConfirm(pickedId, pickedName)
+                },
+                onDismiss = { pendingSelesaiTechPicker = null }
             )
         }
 
@@ -3277,6 +3357,7 @@ fun RepairDetailDialog(
     var showCancelHandoverDialog by remember { mutableStateOf(false) }
     var cancelHandoverReason by remember { mutableStateOf("") }
     var isCancellingHandover by remember { mutableStateOf(false) }
+    var showCorrectTechnicianDialog by remember { mutableStateOf(false) }
     val allDetailRepairs by viewModel.repairs.collectAsState()
     val detailCatalogs by viewModel.pointCatalogs.collectAsState()
     val allDetailTransactions by viewModel.transactions.collectAsState(initial = emptyList())
@@ -3284,6 +3365,23 @@ fun RepairDetailDialog(
         allDetailTransactions.any { it.repairRecordId == repair.id && !it.isVoided }
     }
     val isLocked = remember(repair) { RepairListHelper.isTicketLocked(repair) }
+
+    if (showCorrectTechnicianDialog && isLocked) {
+        CorrectTechnicianDialog(
+            repair = repair,
+            technicians = detailTechnicians,
+            users = detailUsers,
+            onConfirm = { newTechId, newTechName, reason ->
+                viewModel.correctRepairTechnician(
+                    repairId = repair.id,
+                    newTechnicianId = newTechId,
+                    newTechnicianName = newTechName,
+                    reason = reason
+                )
+            },
+            onDismiss = { showCorrectTechnicianDialog = false }
+        )
+    }
 
     if (showMarkPickedUpConfirmDialog) {
         AlertDialog(
@@ -3533,6 +3631,14 @@ fun RepairDetailDialog(
                     text = "Simpan",
                     onClick = {
                         val cleaned = workerInput.trim().ifBlank { null }
+                        if (repair.status == RepairStatus.SELESAI && cleaned == null) {
+                            Toast.makeText(
+                                context,
+                                "Teknisi tidak boleh dikosongkan pada status Selesai.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            return@BentoButton
+                        }
                         val matchedTechId = cleaned?.let { name ->
                             detailTechnicians.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
                         }
@@ -3719,19 +3825,21 @@ fun RepairDetailDialog(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false).testTag("text_detail_worker_name")
                                     )
-                                    Text(
-                                        text = if (repair.technicianName.isNullOrBlank()) "Pilih" else "Ubah",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { showAssignWorkerDialog = true }
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            .testTag("btn_detail_assign_worker")
-                                    )
+                                    if (!isLocked) {
+                                        Text(
+                                            text = if (repair.technicianName.isNullOrBlank()) "Pilih" else "Ubah",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { showAssignWorkerDialog = true }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .testTag("btn_detail_assign_worker")
+                                        )
+                                    }
                                 }
                             }
                             if (repair.createdByUser.isNotBlank()) {
@@ -3816,6 +3924,59 @@ fun RepairDetailDialog(
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val correctionHistory = remember(repair.statusHistoryJson) {
+                    RepairListHelper.parseTechnicianCorrectionHistory(repair.statusHistoryJson)
+                }
+                if (correctionHistory.isNotEmpty()) {
+                    val dateTimeFmt = remember { SimpleDateFormat("dd MMM yyyy HH:mm", Locale("id", "ID")) }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.testTag("detail_tech_correction_history")
+                    ) {
+                        Text(
+                            text = "Riwayat Koreksi Teknisi",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                correctionHistory.forEachIndexed { idx, entry ->
+                                    if (idx > 0) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "${entry.fromTech.ifBlank { "Tanpa Teknisi" }} → ${entry.toTech.ifBlank { "-" }}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${dateTimeFmt.format(Date(entry.at))} • Oleh: ${entry.by.ifBlank { "Admin" }}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (entry.reason.isNotBlank()) {
+                                            Text(
+                                                text = "Alasan: ${entry.reason}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -4291,6 +4452,26 @@ fun RepairDetailDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Batalkan Penyerahan",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (isLocked && isDetailAdmin) {
+                    OutlinedButton(
+                        onClick = { showCorrectTechnicianDialog = true },
+                        shape = RadiusSmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_correct_technician_btn")
+                    ) {
+                        Icon(Icons.Default.Engineering, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Koreksi Teknisi",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -6688,6 +6869,379 @@ private fun RepairPointsRecapDialog(
         }
     )
 }
+
+private data class PendingSelesaiTechPicker(
+    val subtitle: String,
+    val onConfirm: (techId: Int?, techName: String) -> Unit
+)
+
+@Composable
+private fun MandatorySelesaiTechnicianDialog(
+    subtitle: String,
+    technicians: List<Technician>,
+    users: List<User>,
+    onConfirm: (techId: Int?, techName: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedTechId by remember { mutableStateOf<Int?>(null) }
+    var workerInput by remember { mutableStateOf("") }
+    val workerOptions = remember(technicians, users) {
+        EmployeePayrollCalculator.eligibleRepairWorkers(technicians, users)
+    }
+    val cleanedInput = workerInput.trim()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("dialog_mandatory_selesai_technician"),
+        title = {
+            Text(
+                text = "Pilih Teknisi (Wajib)",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = workerInput,
+                    onValueChange = { typed ->
+                        workerInput = typed
+                        selectedTechId = workerOptions.firstOrNull { (_, name) ->
+                            name.equals(typed.trim(), ignoreCase = true)
+                        }?.first ?: technicians.firstOrNull {
+                            it.name.trim().equals(typed.trim(), ignoreCase = true)
+                        }?.id
+                    },
+                    label = { Text("Teknisi Pengerja (Wajib)") },
+                    placeholder = { Text("Pilih teknisi dari daftar di bawah") },
+                    isError = workerInput.isNotEmpty() && cleanedInput.isEmpty(),
+                    singleLine = true,
+                    shape = RadiusMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_selesai_mandatory_worker")
+                )
+                if (workerOptions.isNotEmpty()) {
+                    Text(
+                        text = "Daftar Teknisi:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        workerOptions.forEachIndexed { idx, (techId, name) ->
+                            val isSelected = cleanedInput.equals(name, ignoreCase = true)
+                            Surface(
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                shape = RadiusMedium,
+                                border = if (isSelected) {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        selectedTechId = techId
+                                        workerInput = name
+                                    }
+                                    .testTag("selesai_worker_option_$idx")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Dipilih",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = cleanedInput.isNotEmpty(),
+                onClick = {
+                    val resolvedId = selectedTechId ?: technicians.firstOrNull {
+                        it.name.trim().equals(cleanedInput, ignoreCase = true)
+                    }?.id
+                    onConfirm(resolvedId, cleanedInput)
+                },
+                shape = RadiusSmall,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_confirm_selesai_mandatory_worker")
+            ) {
+                Text("Simpan & Selesai", maxLines = 1)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Batal", maxLines = 1)
+            }
+        }
+    )
+}
+
+@Composable
+private fun CorrectTechnicianDialog(
+    repair: RepairRecord,
+    technicians: List<Technician>,
+    users: List<User>,
+    onConfirm: suspend (newTechId: Int?, newTechName: String, reason: String) -> Result<RepairRecord>,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val workerOptions = remember(technicians, users) {
+        EmployeePayrollCalculator.eligibleRepairWorkers(technicians, users)
+    }
+    val currentTechName = repair.technicianName?.trim().orEmpty()
+    val currentTechId = repair.technicianId?.takeIf { it > 0 }
+    var selectedTechId by remember(repair.id) { mutableStateOf<Int?>(null) }
+    var selectedTechName by remember(repair.id) { mutableStateOf("") }
+    var reasonInput by remember(repair.id) { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
+
+    val reasonTrimmed = reasonInput.trim()
+    val hasValidSelection = selectedTechName.trim().isNotEmpty()
+    val hadNoTechnician = !RepairListHelper.hasAssignedTechnician(repair)
+
+    AlertDialog(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        modifier = Modifier.testTag("dialog_correct_technician"),
+        title = {
+            Text(
+                text = "Koreksi Teknisi",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "${repair.serviceId} • ${repair.deviceModel}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Teknisi saat ini: ${currentTechName.ifBlank { "Tanpa Teknisi" }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RadiusSmall,
+                    color = MaterialTheme.extendedColors.infoContainer
+                ) {
+                    val infoMsg = when {
+                        repair.isWarrantyClaim -> "Tiket klaim garansi tetap bernilai 0 poin."
+                        hadNoTechnician -> "Tiket tanpa teknisi akan mendapat poin katalog pada minggu berjalan."
+                        else -> "Status, biaya, dan sparepart tetap. Poin mengikuti status pembayaran minggu asal."
+                    }
+                    Text(
+                        text = infoMsg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.extendedColors.onInfoContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+
+                Text(
+                    text = "Pilih Teknisi Baru (Wajib):",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (workerOptions.isEmpty()) {
+                    Text(
+                        text = "Belum ada daftar teknisi aktif.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 190.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        workerOptions.forEachIndexed { idx, (techId, name) ->
+                            val isCurrent = (currentTechId != null && techId != null && currentTechId == techId) ||
+                                (currentTechName.isNotBlank() && currentTechName.equals(name, ignoreCase = true))
+                            val isSelected = !isCurrent && selectedTechName.trim().equals(name, ignoreCase = true)
+                            Surface(
+                                color = when {
+                                    isCurrent -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                    isSelected -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                shape = RadiusMedium,
+                                border = if (isSelected) {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .then(
+                                        if (!isCurrent) {
+                                            Modifier.clickable {
+                                                selectedTechId = techId
+                                                selectedTechName = name
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .testTag("correct_tech_option_$idx")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isCurrent) "$name (Saat ini)" else name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = when {
+                                            isCurrent -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Dipilih",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = reasonInput,
+                    onValueChange = { reasonInput = it },
+                    label = { Text("Alasan koreksi (wajib)") },
+                    placeholder = { Text("Contoh: Salah input nama teknisi saat penyerahan") },
+                    isError = reasonInput.isNotEmpty() && reasonTrimmed.isEmpty(),
+                    supportingText = if (reasonTrimmed.isEmpty()) {
+                        { Text("Alasan wajib diisi.") }
+                    } else {
+                        null
+                    },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RadiusSmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("correct_tech_reason_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = hasValidSelection && reasonTrimmed.isNotEmpty() && !isSubmitting,
+                onClick = {
+                    if (isSubmitting || !hasValidSelection || reasonTrimmed.isEmpty()) return@Button
+                    isSubmitting = true
+                    scope.launch {
+                        try {
+                            val res = onConfirm(selectedTechId, selectedTechName.trim(), reasonTrimmed)
+                            res.onSuccess {
+                                Toast.makeText(context, "Teknisi berhasil dikoreksi", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    err.message ?: "Gagal mengoreksi teknisi",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        } finally {
+                            isSubmitting = false
+                        }
+                    }
+                },
+                shape = RadiusSmall,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_correct_technician_btn")
+            ) {
+                Text(if (isSubmitting) "Menyimpan..." else "Simpan Koreksi", maxLines = 1)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                enabled = !isSubmitting,
+                onClick = onDismiss,
+                shape = RadiusSmall,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Batal", maxLines = 1)
+            }
+        }
+    )
+}
+
 
 
 

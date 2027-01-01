@@ -27,8 +27,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.text.SimpleDateFormat
 import java.util.Base64
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -196,7 +199,7 @@ class ReportPublisherTest {
             timeZone = tz
         )
 
-        // Ensure zero phone numbers, transaction-only customer names, invoices, or unused stock item names appear anywhere
+        // Ensure zero phone numbers, transaction-only customer names, or invoices appear anywhere
         assertFalse(jsonText.contains("Siti Piutang Rahasia"))
         assertFalse(jsonText.contains("Pelanggan DP Sebagian"))
         assertFalse(jsonText.contains("081234567899"))
@@ -205,13 +208,19 @@ class ReportPublisherTest {
         assertFalse(jsonText.contains("INV-SECRET-999"))
         assertFalse(jsonText.contains("INV-BON-777"))
         assertFalse(jsonText.contains("INV-DP-888"))
-        assertFalse(jsonText.contains("IC Power Mati Stok Rahasia"))
-        assertFalse(jsonText.contains("\"costPrice\""))
 
         val root = JSONObject(jsonText)
         assertEquals(1, root.getInt("v"))
         assertEquals(nowMillis, root.getLong("generatedAt"))
         assertEquals("FixPlus Test Store", root.getString("storeName"))
+
+        // Cost price and unused stock items must ONLY reside in encrypted inventoryData (never in days/snapshot/serviceTickets)
+        val nonInvJson = JSONObject(jsonText).apply { remove("inventoryData") }.toString()
+        assertFalse(nonInvJson.contains("IC Power Mati Stok Rahasia"))
+        assertFalse(nonInvJson.contains("\"costPrice\""))
+        val encrypted = ReportPublisher.encryptPayload(jsonText, "rahasia12345")
+        assertFalse(encrypted.contains("IC Power Mati Stok Rahasia"))
+        assertFalse(encrypted.contains("costPrice"))
 
         val days = root.getJSONArray("days")
         assertEquals(1, days.length())
@@ -371,7 +380,13 @@ class ReportPublisherTest {
         assert(html.contains("AES-GCM"))
         assert(html.contains(ReportPublisher.REPORT_LOCK_ERROR_MESSAGE))
         assert(html.contains("Hari ini"))
-        assert(html.contains("7 hari"))
+        assertFalse(html.contains("""data-period="7d""""))
+        assert(html.contains("""data-period="week""""))
+        assert(html.contains("Minggu ini"))
+        assert(html.contains("""data-period="prev_week""""))
+        assert(html.contains("Minggu lalu"))
+        assert(html.contains("getWorkWeekBoundsForKey"))
+        assert(html.contains("isSundayDateKey"))
         assert(html.contains("Bulan ini"))
         assert(html.contains("Bulan lalu"))
         assert(html.contains("Kustom"))
@@ -1339,5 +1354,594 @@ class ReportPublisherTest {
         assert(html.contains("Ranking Teknisi"))
         assert(html.contains("tech-row-warn"))
         assert(html.contains("tech-row-danger"))
+    }
+
+    @Test
+    fun buildAggregatedPayloadJson_sundayNeverAlphaAndUnclosedPrevWeekUsesPayrollCalculator() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        // Wednesday 2026-12-30 11:00 WIB
+        val wedCurrMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 30, 11, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val sunPrevMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 27, 10, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val monPrevMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 21, 8, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val tuePrevMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 22, 8, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val wedPrevMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 23, 15, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val joinedMillis = Calendar.getInstance(tz).apply {
+            set(2025, Calendar.JANUARY, 10, 9, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val techA = Technician(id = 1, name = "Teknisi Alpha", phone = "0811111", userEmail = "a@ex.com", dailyRate = 100_000.0)
+        val techB = Technician(id = 2, name = "Teknisi Beta", phone = "0822222", userEmail = "b@ex.com", dailyRate = 120_000.0)
+        val users = listOf(
+            User(id = 10, name = "Teknisi Alpha", username = "a@ex.com", role = "Teknisi", pin = "1111", isActive = true, createdAt = joinedMillis),
+            User(id = 11, name = "Teknisi Beta", username = "b@ex.com", role = "Teknisi", pin = "2222", isActive = true, createdAt = joinedMillis)
+        )
+        val cfg = PayrollConfig(pointValue = 2_000.0, targetPoints = 50, targetBonusAmount = 50_000.0)
+        val repairs = listOf(
+            RepairRecord(
+                id = 10, customerId = 1, customerName = "Pelanggan 1", customerPhone = "08999",
+                deviceModel = "Vivo V29", damageDescription = "LCD", status = RepairStatus.SELESAI,
+                technicianId = 2, technicianName = "Teknisi Beta", jenisServis = "Ganti LCD",
+                awardedPoints = 30, pointsAwardedAt = wedPrevMillis, createdAt = monPrevMillis,
+                completedAt = wedPrevMillis, updatedAt = wedPrevMillis
+            )
+        )
+        val attendances = listOf(
+            // Tech B present Mon & Tue of prevWeek, and even checked in on Sunday 2026-12-27
+            EmployeeAttendance(id = 1, attendanceCode = "B_MON", technicianId = 2, technicianName = "Teknisi Beta", userEmail = "b@ex.com", dateKey = "2026-12-21", weekCode = "W-2026-12-21", checkInAt = monPrevMillis, status = "HADIR"),
+            EmployeeAttendance(id = 2, attendanceCode = "B_TUE", technicianId = 2, technicianName = "Teknisi Beta", userEmail = "b@ex.com", dateKey = "2026-12-22", weekCode = "W-2026-12-21", checkInAt = tuePrevMillis, status = "HADIR"),
+            EmployeeAttendance(id = 3, attendanceCode = "B_SUN", technicianId = 2, technicianName = "Teknisi Beta", userEmail = "b@ex.com", dateKey = "2026-12-27", weekCode = "W-2026-12-21", checkInAt = sunPrevMillis, status = "HADIR"),
+            // Tech A has an explicit ALPHA on Sunday 2026-12-27 -> must NEVER be counted as Alpha
+            EmployeeAttendance(id = 4, attendanceCode = "A_SUN", technicianId = 1, technicianName = "Teknisi Alpha", userEmail = "a@ex.com", dateKey = "2026-12-27", weekCode = "W-2026-12-21", checkInAt = 0L, status = "ALPHA")
+        )
+
+        val jsonText = ReportPublisher.buildAggregatedPayloadJson(
+            storeName = "FixPlus Test",
+            transactions = emptyList(),
+            repairs = repairs,
+            spareParts = emptyList(),
+            weeklyPayrolls = emptyList(),
+            technicians = listOf(techA, techB),
+            users = users,
+            employeeAttendances = attendances,
+            payrollConfig = cfg,
+            nowMillis = wedCurrMillis,
+            timeZone = tz
+        )
+
+        val td = JSONObject(jsonText).getJSONObject("techData")
+        val attArr = td.getJSONArray("attendance")
+        val sundayAlphas = (0 until attArr.length()).map { attArr.getJSONObject(it) }
+            .count { it.getString("d") == "2026-12-27" && it.getString("s") == "ALPHA" }
+        assertEquals(0, sundayAlphas)
+
+        // Monday & Tuesday inferred Alpha for Tech A IS allowed (workdays), Sunday is NOT
+        val techAAlphas = (0 until attArr.length()).map { attArr.getJSONObject(it) }
+            .filter { it.getString("t") == "id_1" && it.getString("s") == "ALPHA" }
+            .map { it.getString("d") }
+            .toSet()
+        assertEquals(setOf("2026-12-21", "2026-12-22"), techAAlphas)
+
+        // Unclosed prevWeek (W-2026-12-21) must use EmployeePayrollCalculator with Mon-Sat bounds (2026-12-21..2026-12-26)
+        val payArr = td.getJSONArray("payrolls")
+        val betaPrevPay = (0 until payArr.length()).map { payArr.getJSONObject(it) }
+            .first { it.getString("t") == "id_2" && it.getString("weekCode") == "W-2026-12-21" }
+        assertEquals("2026-12-21", betaPrevPay.getString("weekStart"))
+        assertEquals("2026-12-26", betaPrevPay.getString("weekEnd"))
+        assertEquals(true, betaPrevPay.getBoolean("isEstimate"))
+        assertEquals(false, betaPrevPay.getBoolean("isCurrentWeek"))
+        val expectedBetaPrev = EmployeePayrollCalculator.calculateWeeklyPayroll(
+            PayrollCalculationInput(
+                dailyRate = 120_000.0,
+                presentDays = 2,
+                paidLeaveDays = 0,
+                totalPoints = 30,
+                pointValue = 2_000.0,
+                targetPoints = 50,
+                targetBonusAmount = 50_000.0
+            )
+        )
+        assertEquals(expectedBetaPrev.totalPay, betaPrevPay.getDouble("totalPay"), 0.01)
+
+        // Verify Sunday todayStatus never returns ALPHA
+        val sunJsonText = ReportPublisher.buildAggregatedPayloadJson(
+            storeName = "FixPlus Test",
+            transactions = emptyList(),
+            repairs = emptyList(),
+            spareParts = emptyList(),
+            weeklyPayrolls = emptyList(),
+            technicians = listOf(techA),
+            users = users,
+            employeeAttendances = attendances,
+            payrollConfig = cfg,
+            nowMillis = sunPrevMillis,
+            timeZone = tz
+        )
+        val sunTechA = JSONObject(sunJsonText).getJSONObject("techData").getJSONArray("technicians").getJSONObject(0)
+        assertEquals("BELUM", sunTechA.getString("todayStatus"))
+    }
+
+    @Test
+    fun buildAggregatedPayloadJson_slipGajiBreakdownIncludesRatesAndKasbonItems() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        val wedCurrMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 30, 11, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val monCurrMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 28, 9, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val prevWeekStart = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 21, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val prevWeekEnd = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 26, 23, 59, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+
+        val tech = Technician(
+            id = 5, name = "Dian Teknisi", phone = "081234567890",
+            userEmail = "dian@example.com", dailyRate = 110_000.0
+        )
+        val users = listOf(
+            User(id = 20, name = "Dian Teknisi", username = "dian@example.com", role = "Teknisi", pin = "847291", isActive = true)
+        )
+        val cfg = PayrollConfig(pointValue = 2_500.0, targetPoints = 40, targetBonusAmount = 60_000.0)
+        val attendances = listOf(
+            EmployeeAttendance(
+                id = 1, attendanceCode = "ATT1", technicianId = 5, technicianName = "Dian Teknisi",
+                userEmail = "dian@example.com", dateKey = "2026-12-28", weekCode = "W-2026-12-28",
+                checkInAt = monCurrMillis, isLate = true, lateMinutes = 193, status = "TERLAMBAT"
+            )
+        )
+        val requests = listOf(
+            EmployeeRequest(
+                id = 1, requestCode = "KAS-01", technicianId = 5, technicianName = "Dian Teknisi",
+                userEmail = "dian@example.com", type = EmployeePayrollCalculator.REQUEST_TYPE_KASBON,
+                status = EmployeePayrollCalculator.REQUEST_STATUS_APPROVED,
+                reason = "Cicil alat", remainingAmount = 200_000.0, approvedWeeklyDeduction = 50_000.0,
+                createdAt = prevWeekStart
+            ),
+            EmployeeRequest(
+                id = 2, requestCode = "KAS-02", technicianId = 5, technicianName = "Dian Teknisi",
+                userEmail = "dian@example.com", type = EmployeePayrollCalculator.REQUEST_TYPE_KASBON,
+                status = EmployeePayrollCalculator.REQUEST_STATUS_APPROVED,
+                reason = "Bon pulsa", remainingAmount = 100_000.0, approvedWeeklyDeduction = 25_000.0,
+                createdAt = prevWeekStart + 1000L
+            )
+        )
+        val closedSlip = WeeklyPayrollRecord(
+            id = 1, payrollCode = "PAY_PREV", weekCode = "W-2026-12-21",
+            weekStartMillis = prevWeekStart, weekEndMillis = prevWeekEnd,
+            technicianId = 5, technicianName = "Dian Teknisi", userEmail = "dian@example.com",
+            snapshotDailyRate = 100_000.0, snapshotPointValue = 2_000.0,
+            snapshotTargetPoints = 40, snapshotTargetBonus = 50_000.0,
+            presentDays = 5, lateDays = 0, paidLeaveDays = 1, unpaidLeaveDays = 0, absentDays = 0,
+            totalPoints = 45, completedServicesCount = 4,
+            baseSalary = 600_000.0, pointBonus = 90_000.0, targetBonus = 50_000.0,
+            kasbonDeduction = 50_000.0, totalPay = 690_000.0,
+            status = EmployeePayrollCalculator.PAYROLL_STATUS_CLOSED,
+            kasbonDeductionsJson = """[{"requestCode":"KAS-01","amount":50000}]""",
+            closedAt = prevWeekEnd
+        )
+
+        val jsonText = ReportPublisher.buildAggregatedPayloadJson(
+            storeName = "FixPlus Test",
+            transactions = emptyList(),
+            repairs = emptyList(),
+            spareParts = emptyList(),
+            weeklyPayrolls = listOf(closedSlip),
+            technicians = listOf(tech),
+            users = users,
+            employeeAttendances = attendances,
+            employeeRequests = requests,
+            payrollConfig = cfg,
+            nowMillis = wedCurrMillis,
+            timeZone = tz
+        )
+        assertFalse(jsonText.contains("081234567890"))
+        assertFalse(jsonText.contains("847291"))
+
+        val td = JSONObject(jsonText).getJSONObject("techData")
+        val payArr = td.getJSONArray("payrolls")
+
+        // Saved slip keeps snapshotDailyRate, snapshotPointValue, kasbonItems
+        val prevPay = (0 until payArr.length()).map { payArr.getJSONObject(it) }
+            .first { it.getString("weekCode") == "W-2026-12-21" }
+        assertEquals(100_000.0, prevPay.getDouble("dailyRate"), 0.01)
+        assertEquals(2_000.0, prevPay.getDouble("pointValue"), 0.01)
+        assertEquals(690_000.0, prevPay.getDouble("totalPay"), 0.01)
+        val prevKasbon = prevPay.getJSONArray("kasbonItems")
+        assertEquals(1, prevKasbon.length())
+        assertEquals("Cicil alat (KAS-01)", prevKasbon.getJSONObject(0).getString("label"))
+        assertEquals(50_000.0, prevKasbon.getJSONObject(0).getDouble("amount"), 0.01)
+
+        // Current-week PERKIRAAN allocates both kasbons via EmployeePayrollCalculator
+        val currPay = (0 until payArr.length()).map { payArr.getJSONObject(it) }
+            .first { it.getString("weekCode") == "W-2026-12-28" }
+        assertEquals(110_000.0, currPay.getDouble("dailyRate"), 0.01)
+        assertEquals(2_500.0, currPay.getDouble("pointValue"), 0.01)
+        assertEquals(75_000.0, currPay.getDouble("kasbonDeduction"), 0.01)
+        assertEquals(35_000.0, currPay.getDouble("totalPay"), 0.01)
+        val currKasbon = currPay.getJSONArray("kasbonItems")
+        assertEquals(2, currKasbon.length())
+        assertEquals("Cicil alat (KAS-01)", currKasbon.getJSONObject(0).getString("label"))
+        assertEquals(50_000.0, currKasbon.getJSONObject(0).getDouble("amount"), 0.01)
+        assertEquals("Bon pulsa (KAS-02)", currKasbon.getJSONObject(1).getString("label"))
+        assertEquals(25_000.0, currKasbon.getJSONObject(1).getDouble("amount"), 0.01)
+
+        val html = ReportPublisher.buildReportHtml()
+        assert(html.contains("fmtLateDuration"))
+        assert(html.contains("openSlipGajiModal"))
+        assert(html.contains("downloadSlipImage"))
+        assert(html.contains("SLIP GAJI"))
+        assert(html.contains("Unduh Gambar"))
+        assert(html.contains("Belum dibayar"))
+        assert(html.contains("Sudah dibayar"))
+        assert(html.contains("Potongan Bon / Kasbon"))
+    }
+
+    @Test
+    fun buildAggregatedPayloadJson_inventoryTabMatchesAppTotalsExcludesVoidAndMarksInactive() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        val nowMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 31, 14, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val tenDaysAgo = nowMillis - 10L * 86_400_000L
+        val fortyDaysAgo = nowMillis - 40L * 86_400_000L
+
+        val spareParts = listOf(
+            SparePart(id = 2, name = "Tempered Glass 9D", sku = "TG-9D", stock = 20, minStock = 5, costPrice = 5_000.0, sellPrice = 25_000.0, location = "Rak B-1"),
+            SparePart(id = 1, name = "Baterai iPhone 11", sku = "BAT-IP11", stock = 3, minStock = 3, costPrice = 120_000.0, sellPrice = 250_000.0, location = "Laci A-2"),
+            SparePart(id = 3, name = "LCD Samsung A52", sku = "LCD-A52", stock = 0, minStock = 2, costPrice = 450_000.0, sellPrice = 750_000.0, location = "Laci A-1")
+        )
+        // App totals: totalItems = 3, totalPcs = 23, totalStockValue = (20*5000)+(3*120000)+(0*450000) = 460_000
+        val repairs = listOf(
+            RepairRecord(
+                id = 10, customerId = 1, customerName = "Budi", customerPhone = "081111111",
+                deviceModel = "iPhone 11", damageDescription = "Baterai drop",
+                status = RepairStatus.DIAMBIL,
+                usedPartsJson = """[{"partId":1,"name":"Baterai iPhone 11","qty":2,"sellPrice":250000,"isExternal":false},{"partId":0,"name":"Lem B7000 (Toko Lain)","qty":3,"sellPrice":20000,"isExternal":true}]""",
+                createdAt = tenDaysAgo, updatedAt = tenDaysAgo, completedAt = tenDaysAgo, pickedUpAt = tenDaysAgo
+            ),
+            RepairRecord(
+                id = 11, customerId = 2, customerName = "Citra", customerPhone = "082222222",
+                deviceModel = "Samsung A52", damageDescription = "LCD pecah",
+                status = RepairStatus.SELESAI,
+                usedPartsJson = """[{"partId":3,"name":"LCD Samsung A52","qty":4,"sellPrice":750000,"isExternal":false}]""",
+                createdAt = tenDaysAgo, updatedAt = tenDaysAgo, completedAt = tenDaysAgo
+            )
+        )
+        val transactions = listOf(
+            // Non-voided service checkout -> counts 2 pcs Baterai iPhone 11 in serviceDays & out30d (ignores external Lem)
+            Transaction(
+                id = 1, invoiceNumber = "INV-1", repairRecordId = 10, customerName = "Budi",
+                subtotal = 520_000.0, grandTotal = 520_000.0,
+                itemsJson = """[{"name":"Sparepart: Baterai iPhone 11","qty":2,"price":250000,"costPrice":120000,"itemType":"sparepart"},{"name":"Sparepart: Lem B7000","qty":3,"price":20000,"costPrice":10000,"itemType":"external_sparepart"}]""",
+                timestamp = tenDaysAgo, isVoided = false
+            ),
+            // Non-voided retail sale 10 days ago -> 6 pcs Tempered Glass 9D (>= 5 pcs in 30d -> predicts 20 / (6/30) = 100 days)
+            Transaction(
+                id = 2, invoiceNumber = "INV-2", repairRecordId = null, customerName = "Umum",
+                subtotal = 150_000.0, grandTotal = 150_000.0,
+                itemsJson = """[{"name":"Tempered Glass 9D","qty":6,"price":25000,"costPrice":5000,"itemType":"retail"}]""",
+                timestamp = tenDaysAgo, isVoided = false
+            ),
+            // Non-voided retail sale 40 days ago -> in 400d window, NOT in 30d window
+            Transaction(
+                id = 3, invoiceNumber = "INV-3", repairRecordId = null, customerName = "Umum",
+                subtotal = 50_000.0, grandTotal = 50_000.0,
+                itemsJson = """[{"name":"Tempered Glass 9D","qty":2,"price":25000,"costPrice":5000,"itemType":"retail"}]""",
+                timestamp = fortyDaysAgo, isVoided = false
+            ),
+            // VOIDED service checkout -> MUST NOT BE COUNTED!
+            Transaction(
+                id = 4, invoiceNumber = "INV-4", repairRecordId = 11, customerName = "Citra",
+                subtotal = 3_000_000.0, grandTotal = 3_000_000.0,
+                itemsJson = """[{"name":"Sparepart: LCD Samsung A52","qty":4,"price":750000,"costPrice":450000,"itemType":"sparepart"},{"name":"Tempered Glass 9D","qty":10,"price":25000,"costPrice":5000,"itemType":"retail"}]""",
+                timestamp = nowMillis - 2L * 86_400_000L, isVoided = true
+            )
+        )
+
+        val jsonText = ReportPublisher.buildAggregatedPayloadJson(
+            storeName = "FixPlus Test",
+            transactions = transactions,
+            repairs = repairs,
+            spareParts = spareParts,
+            nowMillis = nowMillis,
+            timeZone = tz
+        )
+        val root = JSONObject(jsonText)
+        val snapshot = root.getJSONObject("snapshot")
+        val inv = root.getJSONObject("inventoryData")
+        val summary = inv.getJSONObject("summary")
+        val caps = inv.getJSONObject("capabilities")
+        val items = inv.getJSONArray("items")
+
+        // Verify totals equal app formulas
+        assertEquals(3, summary.getInt("totalItems"))
+        assertEquals(23, summary.getInt("totalPcs"))
+        assertEquals(460_000.0, summary.getDouble("totalStockValue"), 0.01)
+        assertEquals(snapshot.getDouble("stockValue"), summary.getDouble("totalStockValue"), 0.01)
+        assertEquals(1, summary.getInt("safeCount"))
+        assertEquals(1, summary.getInt("lowCount"))
+        assertEquals(1, summary.getInt("emptyCount"))
+
+        // Verify capability flags honestly mark missing DB fields
+        assertFalse(caps.getBoolean("categoryAvailable"))
+        assertFalse(caps.getBoolean("stockInAvailable"))
+        assertFalse(caps.getBoolean("stockAgeAvailable"))
+        assertFalse(caps.getBoolean("prevPeriodSnapshotAvailable"))
+        assert(caps.getBoolean("serviceUsageAvailable"))
+        assert(caps.getBoolean("retailSalesAvailable"))
+        assert(caps.getBoolean("predictionAvailable"))
+
+        // Alphabetical order: Baterai iPhone 11, LCD Samsung A52, Tempered Glass 9D
+        assertEquals(3, items.length())
+        val pBat = items.getJSONObject(0)
+        val pLcd = items.getJSONObject(1)
+        val pTg = items.getJSONObject(2)
+        assertEquals("Baterai iPhone 11", pBat.getString("name"))
+        assertEquals("low", pBat.getString("condition"))
+        assertEquals(2, pBat.getInt("serviceOut30d"))
+        assertEquals(0, pBat.getInt("retailOut30d"))
+        assertEquals(2, pBat.getInt("out30d"))
+        assert(pBat.isNull("predDays")) // out30d < 5 -> no prediction
+
+        assertEquals("LCD Samsung A52", pLcd.getString("name"))
+        assertEquals("empty", pLcd.getString("condition"))
+        assertEquals(0, pLcd.getInt("serviceOut30d")) // voided INV-4 excluded!
+        assertEquals(0, pLcd.getInt("out30d"))
+        assert(pLcd.isNull("predDays"))
+
+        assertEquals("Tempered Glass 9D", pTg.getString("name"))
+        assertEquals("safe", pTg.getString("condition"))
+        assertEquals(6, pTg.getInt("retailOut30d")) // 40d ago (2 pcs) + voided (10 pcs) excluded from 30d
+        assertEquals(6, pTg.getInt("out30d"))
+        assertEquals(100, pTg.getInt("predDays")) // 20 / (6 / 30) = 100 days
+        val tgRetailDays = pTg.getJSONObject("retailDays")
+        assertEquals(2, tgRetailDays.length()) // 10d ago (6) and 40d ago (2), voided excluded
+
+        // Encryption remains intact
+        val encrypted = ReportPublisher.encryptPayload(jsonText, "rahasia12345")
+        assert(JSONObject(encrypted).has("ct"))
+
+        // HTML contains Inventory tab, all required columns/features, and preserves existing tabs
+        val html = ReportPublisher.buildReportHtml()
+        assert(html.contains("""data-tab="inventory""""))
+        assert(html.contains("""data-tab="ringkasan""""))
+        assert(html.contains("""data-tab="stok""""))
+        assert(html.contains("renderInventory"))
+        assert(html.contains("Belum aktif"))
+        assert(html.contains("Nilai Stok: Sparepart vs Aksesoris"))
+        assert(html.contains("inv-row-warn"))
+        assert(html.contains("inv-row-danger"))
+        assert(html.contains("Terpakai Servis"))
+        assert(html.contains("Prediksi Habis"))
+        assert(html.contains("Umur Stok"))
+    }
+
+    @Test
+    fun buildAggregatedPayloadJson_inventoryI2RankingsEstimatedProfitDeadStockAndDetail() {
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        val nowMillis = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 31, 14, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val twoDaysAgo = nowMillis - 2L * 86_400_000L
+        val twentyDaysAgo = nowMillis - 20L * 86_400_000L
+        val hundredDaysAgo = nowMillis - 100L * 86_400_000L
+        val eightMonthsAgo = Calendar.getInstance(tz).apply {
+            timeInMillis = nowMillis
+            add(Calendar.MONTH, -8)
+        }.timeInMillis
+
+        val spareParts = listOf(
+            SparePart(
+                id = 1, name = "Kabel Data Type-C", sku = "KBL-C",
+                stock = 15, minStock = 5, costPrice = 15_000.0, sellPrice = 40_000.0, location = "Rak C-1"
+            ),
+            SparePart(
+                id = 2, name = "LCD Vivo Y12", sku = "LCD-Y12",
+                stock = 4, minStock = 2, costPrice = 200_000.0, sellPrice = 400_000.0, location = "Laci L-2"
+            ),
+            SparePart(
+                id = 3, name = "Konektor Cas Lama", sku = "KON-OLD",
+                stock = 6, minStock = 1, costPrice = 25_000.0, sellPrice = 60_000.0, location = "Laci Z-9"
+            ),
+            SparePart(
+                id = 4, name = "Buzzer Dormant", sku = "BUZ-01",
+                stock = 3, minStock = 1, costPrice = 30_000.0, sellPrice = 70_000.0, location = "Laci Z-8"
+            )
+        )
+
+        val repairs = listOf(
+            // Non-voided service using LCD Vivo Y12 WITHOUT stored costPrice -> must fallback to current 200_000 & est = true
+            RepairRecord(
+                id = 20, customerId = 10, customerName = "Dewi Pelanggan",
+                customerPhone = "081233445566", deviceModel = "Vivo Y12", damageDescription = "LCD Retak",
+                status = RepairStatus.DIAMBIL,
+                usedPartsJson = """[{"partId":2,"name":"LCD Vivo Y12","qty":2,"sellPrice":400000,"isExternal":false}]""",
+                createdAt = twoDaysAgo, updatedAt = twoDaysAgo, completedAt = twoDaysAgo, pickedUpAt = twoDaysAgo
+            ),
+            // Repair from 8 months ago (> 6 months) -> should NOT appear in 6-month serviceHistory, but counts toward lastOutAt (not dead stock if <90d, IS dead stock because 8mo > 90d)
+            RepairRecord(
+                id = 21, customerId = 11, customerName = "Rudi Lama",
+                customerPhone = "081277889900", deviceModel = "Samsung J2", damageDescription = "Cas rusak",
+                status = RepairStatus.DIAMBIL,
+                usedPartsJson = """[{"partId":3,"name":"Konektor Cas Lama","qty":1,"sellPrice":60000,"costPrice":20000,"isExternal":false}]""",
+                createdAt = eightMonthsAgo, updatedAt = eightMonthsAgo, completedAt = eightMonthsAgo, pickedUpAt = eightMonthsAgo
+            ),
+            // Repair linked to VOIDED transaction -> MUST NOT count for Buzzer Dormant (remains dead stock!)
+            RepairRecord(
+                id = 22, customerId = 12, customerName = "Void User",
+                customerPhone = "081200001111", deviceModel = "Oppo A3s", damageDescription = "Buzzer",
+                status = RepairStatus.DIAMBIL,
+                usedPartsJson = """[{"partId":4,"name":"Buzzer Dormant","qty":2,"sellPrice":70000,"costPrice":30000,"isExternal":false}]""",
+                createdAt = twoDaysAgo, updatedAt = twoDaysAgo, completedAt = twoDaysAgo
+            )
+        )
+
+        val transactions = listOf(
+            // Retail kasir with EXPLICIT costPrice = 12_000 (different from current 15_000) -> est = false!
+            Transaction(
+                id = 10, invoiceNumber = "INV-RET-1", repairRecordId = null, customerName = "Pembeli Tunai Rahasia",
+                subtotal = 120_000.0, grandTotal = 120_000.0,
+                itemsJson = """[{"partId":1,"name":"Kabel Data Type-C","qty":3,"price":40000,"costPrice":12000,"itemType":"retail"}]""",
+                timestamp = twoDaysAgo, isVoided = false
+            ),
+            // Retail kasir 20d ago MISSING costPrice -> fallback to current 15_000 -> est = true!
+            Transaction(
+                id = 11, invoiceNumber = "INV-RET-2", repairRecordId = null, customerName = "Pembeli Kedua Rahasia",
+                subtotal = 40_000.0, grandTotal = 40_000.0,
+                itemsJson = """[{"partId":1,"name":"Kabel Data Type-C","qty":1,"price":40000,"itemType":"retail"}]""",
+                timestamp = twentyDaysAgo, isVoided = false
+            ),
+            // Service checkout matching repair 20 (legacy costPrice = 0 while current costPrice = 200_000 -> est = true)
+            Transaction(
+                id = 12, invoiceNumber = "INV-SVC-20", repairRecordId = 20, customerName = "Dewi Pelanggan",
+                subtotal = 800_000.0, grandTotal = 800_000.0,
+                itemsJson = """[{"name":"Sparepart: LCD Vivo Y12","qty":2,"price":400000,"costPrice":0,"itemType":"sparepart"}]""",
+                timestamp = twoDaysAgo, isVoided = false
+            ),
+            // Old service transaction 8 months ago -> outside 6 months history, updates lastOutAt for Konektor Cas Lama
+            Transaction(
+                id = 13, invoiceNumber = "INV-SVC-OLD", repairRecordId = 21, customerName = "Rudi Lama",
+                subtotal = 60_000.0, grandTotal = 60_000.0,
+                itemsJson = """[{"name":"Sparepart: Konektor Cas Lama","qty":1,"price":60000,"costPrice":20000,"itemType":"sparepart"}]""",
+                timestamp = eightMonthsAgo, isVoided = false
+            ),
+            // Old retail 100d ago (>90d) for Buzzer Dormant -> still dead stock, still within 6m retailHistory!
+            Transaction(
+                id = 14, invoiceNumber = "INV-BUZ-100D", repairRecordId = null, customerName = "Pembeli Buzzer Rahasia",
+                subtotal = 70_000.0, grandTotal = 70_000.0,
+                itemsJson = """[{"partId":4,"name":"Buzzer Dormant","qty":1,"price":70000,"costPrice":28000,"itemType":"retail"}]""",
+                timestamp = hundredDaysAgo, isVoided = false
+            ),
+            // VOIDED transactions -> must NOT affect rankings, histories, or dead stock
+            Transaction(
+                id = 15, invoiceNumber = "INV-VOID-RET", repairRecordId = null, customerName = "Void Buyer",
+                subtotal = 400_000.0, grandTotal = 400_000.0,
+                itemsJson = """[{"partId":4,"name":"Buzzer Dormant","qty":5,"price":70000,"costPrice":30000,"itemType":"retail"}]""",
+                timestamp = twoDaysAgo, isVoided = true
+            ),
+            Transaction(
+                id = 16, invoiceNumber = "INV-VOID-SVC", repairRecordId = 22, customerName = "Void User",
+                subtotal = 140_000.0, grandTotal = 140_000.0,
+                itemsJson = """[{"name":"Sparepart: Buzzer Dormant","qty":2,"price":70000,"costPrice":30000,"itemType":"sparepart"}]""",
+                timestamp = twoDaysAgo, isVoided = true
+            )
+        )
+
+        val jsonText = ReportPublisher.buildAggregatedPayloadJson(
+            storeName = "FixPlus Test",
+            transactions = transactions,
+            repairs = repairs,
+            spareParts = spareParts,
+            nowMillis = nowMillis,
+            timeZone = tz
+        )
+
+        // PII & encrypted guarantees: phone numbers and retail-only buyer names must NEVER leak
+        assertFalse(jsonText.contains("081233445566"))
+        assertFalse(jsonText.contains("081277889900"))
+        assertFalse(jsonText.contains("081200001111"))
+        assertFalse(jsonText.contains("Pembeli Tunai Rahasia"))
+        assertFalse(jsonText.contains("Pembeli Kedua Rahasia"))
+        assertFalse(jsonText.contains("Pembeli Buzzer Rahasia"))
+
+        val inv = JSONObject(jsonText).getJSONObject("inventoryData")
+        val summary = inv.getJSONObject("summary")
+        val caps = inv.getJSONObject("capabilities")
+        val items = inv.getJSONArray("items")
+
+        assertFalse(caps.getBoolean("supplierAvailable"))
+        assertEquals(6, caps.getInt("historyMonthsLimit"))
+
+        // Dead stock: Konektor Cas Lama (8m ago, val 6*25k = 150k) + Buzzer Dormant (100d ago, val 3*30k = 90k) = 2 items, 240k
+        assertEquals(2, summary.getInt("deadStockCount"))
+        assertEquals(240_000.0, summary.getDouble("deadStockValue"), 0.01)
+
+        val byName = (0 until items.length()).associate {
+            val o = items.getJSONObject(it)
+            o.getString("name") to o
+        }
+
+        // Kabel Data Type-C: 2d ago exact (rev 120k, cost 36k, est=false); 20d ago fallback (rev 40k, cost 15k, est=true)
+        val kabel = byName.getValue("Kabel Data Type-C")
+        assertFalse(kabel.getBoolean("isDeadStock"))
+        val df = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+        val twoDaysKey = df.format(Date(twoDaysAgo))
+        val twentyDaysKey = df.format(Date(twentyDaysAgo))
+        val kabelFin = kabel.getJSONObject("retailFinDays")
+        assertEquals(120_000.0, kabelFin.getJSONObject(twoDaysKey).getDouble("r"), 0.01)
+        assertEquals(36_000.0, kabelFin.getJSONObject(twoDaysKey).getDouble("c"), 0.01)
+        assertFalse(kabelFin.getJSONObject(twoDaysKey).getBoolean("e"))
+        assertEquals(40_000.0, kabelFin.getJSONObject(twentyDaysKey).getDouble("r"), 0.01)
+        assertEquals(15_000.0, kabelFin.getJSONObject(twentyDaysKey).getDouble("c"), 0.01)
+        assert(kabelFin.getJSONObject(twentyDaysKey).getBoolean("e"))
+        val kabelRetHist = kabel.getJSONArray("retailHistory")
+        assertEquals(2, kabelRetHist.length())
+        assertEquals(3, kabelRetHist.getJSONObject(0).getInt("qty")) // newest first (2d ago)
+        assertFalse(kabelRetHist.getJSONObject(0).has("cust"))
+
+        // LCD Vivo Y12: service 2 pcs, fallback cost 2*200k = 400k, est=true, profit 400k
+        val lcd = byName.getValue("LCD Vivo Y12")
+        assertFalse(lcd.getBoolean("isDeadStock"))
+        val lcdSvcFin = lcd.getJSONObject("serviceFinDays").getJSONObject(twoDaysKey)
+        assertEquals(800_000.0, lcdSvcFin.getDouble("r"), 0.01)
+        assertEquals(400_000.0, lcdSvcFin.getDouble("c"), 0.01)
+        assert(lcdSvcFin.getBoolean("e"))
+        val lcdSvcHist = lcd.getJSONArray("serviceHistory")
+        assertEquals(1, lcdSvcHist.length())
+        assertEquals("Vivo Y12", lcdSvcHist.getJSONObject(0).getString("unit"))
+        assertEquals("Dewi Pelanggan", lcdSvcHist.getJSONObject(0).getString("cust"))
+        assertEquals(repairs[0].serviceId, lcdSvcHist.getJSONObject(0).getString("code"))
+        assertFalse(lcdSvcHist.getJSONObject(0).has("phone"))
+
+        // Konektor Cas Lama: dead stock, lastOutAt = 8m ago, outside 6m serviceHistory
+        val kon = byName.getValue("Konektor Cas Lama")
+        assert(kon.getBoolean("isDeadStock"))
+        assertEquals(eightMonthsAgo, kon.getLong("lastOutAt"))
+        assertEquals(0, kon.getJSONArray("serviceHistory").length())
+
+        // Buzzer Dormant: dead stock (lastOutAt = 100d ago, voided 2d ago ignored), 100d retail is within 6m retailHistory
+        val buz = byName.getValue("Buzzer Dormant")
+        assert(buz.getBoolean("isDeadStock"))
+        assertEquals(hundredDaysAgo, buz.getLong("lastOutAt"))
+        assertEquals(0, buz.getJSONArray("serviceHistory").length())
+        assertEquals(1, buz.getJSONArray("retailHistory").length())
+
+        // HTML verification for I2 components
+        val html = ReportPublisher.buildReportHtml()
+        assert(html.contains("Barang Paling Banyak Keluar / Terpakai"))
+        assert(html.contains("Ranking Aksesoris Terjual"))
+        assert(html.contains("Ranking Sparepart Terpakai Servis"))
+        assert(html.contains("Lihat Semua"))
+        assert(html.contains("estimasi"))
+        assert(html.contains("Dead Stock"))
+        assert(html.contains("buildInventoryDetailView"))
+        assert(html.contains("Supplier Utama"))
+        assert(html.contains("Riwayat Masuk (6 Bulan Terakhir)"))
+        assert(html.contains("Riwayat Terpakai Servis (6 Bulan Terakhir)"))
+        assert(html.contains("Riwayat Terjual Kasir (6 Bulan Terakhir)"))
     }
 }

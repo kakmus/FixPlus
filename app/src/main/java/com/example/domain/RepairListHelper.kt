@@ -11,7 +11,10 @@ import java.util.Locale
 data class StatusHistoryEntry(
     val status: String,
     val at: Long,
-    val by: String
+    val by: String,
+    val reason: String = "",
+    val fromTech: String = "",
+    val toTech: String = ""
 )
 
 enum class RepairListMode(val label: String) {
@@ -20,6 +23,20 @@ enum class RepairListMode(val label: String) {
 }
 
 object RepairListHelper {
+    const val HISTORY_ACTION_TECHNICIAN_CORRECTION = "KOREKSI_TEKNISI"
+
+    fun hasAssignedTechnician(technicianId: Int?, technicianName: String?): Boolean =
+        (technicianId != null && technicianId > 0) || !technicianName.isNullOrBlank()
+
+    fun hasAssignedTechnician(repair: RepairRecord): Boolean =
+        hasAssignedTechnician(repair.technicianId, repair.technicianName)
+
+    fun requiresTechnicianForStatus(
+        status: RepairStatus,
+        technicianId: Int?,
+        technicianName: String?
+    ): Boolean = status == RepairStatus.SELESAI && !hasAssignedTechnician(technicianId, technicianName)
+
     fun effectivePickedUpAt(repair: RepairRecord): Long = repair.pickedUpAt ?: repair.updatedAt
 
     fun isTicketLocked(repair: RepairRecord): Boolean =
@@ -39,13 +56,33 @@ object RepairListHelper {
                 if (status.isEmpty()) continue
                 val at = obj.optLong("at", 0L).coerceAtLeast(0L)
                 val by = obj.optString("by", "").trim()
-                result.add(StatusHistoryEntry(status = status, at = at, by = by))
+                val reason = obj.optString("reason", "").trim()
+                val fromTech = obj.optString("fromTech", "").trim()
+                val toTech = obj.optString("toTech", "").trim()
+                result.add(
+                    StatusHistoryEntry(
+                        status = status,
+                        at = at,
+                        by = by,
+                        reason = reason,
+                        fromTech = fromTech,
+                        toTech = toTech
+                    )
+                )
             }
             result
         } catch (_: Exception) {
             emptyList()
         }
     }
+
+    fun parseStatusTransitionsOnly(json: String?): List<StatusHistoryEntry> =
+        parseStatusHistory(json).filter { it.status != HISTORY_ACTION_TECHNICIAN_CORRECTION }
+
+    fun parseTechnicianCorrectionHistory(json: String?): List<StatusHistoryEntry> =
+        parseStatusHistory(json)
+            .filter { it.status == HISTORY_ACTION_TECHNICIAN_CORRECTION }
+            .sortedByDescending { it.at }
 
     fun encodeStatusHistory(entries: List<StatusHistoryEntry>): String {
         val array = JSONArray()
@@ -54,6 +91,9 @@ object RepairListHelper {
             obj.put("status", entry.status)
             obj.put("at", entry.at)
             obj.put("by", entry.by)
+            if (entry.reason.isNotBlank()) obj.put("reason", entry.reason)
+            if (entry.fromTech.isNotBlank()) obj.put("fromTech", entry.fromTech)
+            if (entry.toTech.isNotBlank()) obj.put("toTech", entry.toTech)
             array.put(obj)
         }
         return array.toString()
@@ -70,8 +110,17 @@ object RepairListHelper {
             val existing = byKey[key]
             if (existing == null) {
                 byKey[key] = entry
-            } else if (isGenericActor(existing.by) && !isGenericActor(entry.by)) {
-                byKey[key] = entry
+            } else {
+                val preferActor = isGenericActor(existing.by) && !isGenericActor(entry.by)
+                val preferDetail = existing.reason.isBlank() && entry.reason.isNotBlank()
+                if (preferActor || preferDetail) {
+                    byKey[key] = entry.copy(
+                        by = if (!isGenericActor(entry.by)) entry.by else existing.by,
+                        reason = entry.reason.ifBlank { existing.reason },
+                        fromTech = entry.fromTech.ifBlank { existing.fromTech },
+                        toTech = entry.toTech.ifBlank { existing.toTech }
+                    )
+                }
             }
         }
         val sorted = byKey.values.sortedWith(
@@ -81,7 +130,10 @@ object RepairListHelper {
         val collapsed = mutableListOf<StatusHistoryEntry>()
         sorted.forEach { entry ->
             val prev = collapsed.lastOrNull()
-            if (prev != null && prev.status == entry.status) {
+            if (entry.status != HISTORY_ACTION_TECHNICIAN_CORRECTION &&
+                prev != null &&
+                prev.status == entry.status
+            ) {
                 if (isGenericActor(prev.by) && !isGenericActor(entry.by)) {
                     collapsed[collapsed.lastIndex] = prev.copy(by = entry.by)
                 }
@@ -109,7 +161,7 @@ object RepairListHelper {
         if (previousStatus == null) {
             if (existing.isEmpty()) {
                 existing.add(StatusHistoryEntry(status = nextName, at = atMillis, by = actor))
-            } else if (existing.last().status != nextName) {
+            } else if (existing.lastOrNull { it.status != HISTORY_ACTION_TECHNICIAN_CORRECTION }?.status != nextName) {
                 existing.add(StatusHistoryEntry(status = nextName, at = atMillis, by = actor))
             }
             return encodeStatusHistory(existing)
@@ -119,10 +171,36 @@ object RepairListHelper {
             return encodeStatusHistory(existing)
         }
 
-        if (existing.lastOrNull()?.status != nextName) {
+        if (existing.lastOrNull { it.status != HISTORY_ACTION_TECHNICIAN_CORRECTION }?.status != nextName) {
             existing.add(StatusHistoryEntry(status = nextName, at = atMillis, by = actor))
         }
         return encodeStatusHistory(existing)
+    }
+
+    fun recordTechnicianCorrectionHistory(
+        previousHistoryJson: String?,
+        fromTechnicianName: String?,
+        toTechnicianName: String,
+        reason: String,
+        atMillis: Long,
+        by: String
+    ): String {
+        val existing = parseStatusHistory(previousHistoryJson).toMutableList()
+        val actor = by.trim().ifBlank { "Admin" }
+        val fromClean = fromTechnicianName?.trim().orEmpty().ifBlank { "Tanpa Teknisi" }
+        val toClean = toTechnicianName.trim()
+        val reasonClean = reason.trim()
+        existing.add(
+            StatusHistoryEntry(
+                status = HISTORY_ACTION_TECHNICIAN_CORRECTION,
+                at = atMillis,
+                by = actor,
+                reason = reasonClean,
+                fromTech = fromClean,
+                toTech = toClean
+            )
+        )
+        return encodeStatusHistory(deduplicateAndSortHistory(existing))
     }
 
     fun mergeStatusHistory(localJson: String?, remoteJson: String?): String {

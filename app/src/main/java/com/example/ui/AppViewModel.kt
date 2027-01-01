@@ -1292,6 +1292,14 @@ class AppViewModel @JvmOverloads constructor(
             if (currentRepair != null && com.example.domain.RepairListHelper.isTicketLocked(currentRepair)) {
                 return@launch
             }
+            if (com.example.domain.RepairListHelper.requiresTechnicianForStatus(status, technicianId, technicianName)) {
+                android.widget.Toast.makeText(
+                    getApplication<Application>(),
+                    "Teknisi wajib dipilih sebelum status diubah ke Selesai.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
             val isAdmin = isCurrentUserAdmin()
             val resolvedCustomerId = customerId?.takeIf { it > 0 }
             val resolvedCustomerName = customerName.trim().ifBlank { "Umum" }
@@ -1458,6 +1466,9 @@ class AppViewModel @JvmOverloads constructor(
         val currentRepair = if (id != 0) repository.getRepairById(id) else null
         if (currentRepair != null && com.example.domain.RepairListHelper.isTicketLocked(currentRepair)) {
             throw IllegalStateException("Tiket sudah dikunci karena unit sudah diambil.")
+        }
+        if (com.example.domain.RepairListHelper.requiresTechnicianForStatus(status, technicianId, technicianName)) {
+            throw IllegalArgumentException("Teknisi wajib dipilih sebelum status diubah ke Selesai.")
         }
         val isAdmin = isCurrentUserAdmin()
         val resolvedCustomerId = customerId?.takeIf { it > 0 }
@@ -2601,6 +2612,73 @@ class AppViewModel @JvmOverloads constructor(
                 )
             )
             Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun correctRepairTechnician(
+        repairId: Int,
+        newTechnicianId: Int?,
+        newTechnicianName: String,
+        reason: String
+    ): Result<RepairRecord> {
+        return try {
+            val activeUser = currentUser.value
+            val isAdmin = isCurrentUserAdmin()
+            val repair = repository.getRepairById(repairId)
+                ?: repository.allRepairs.first().firstOrNull { it.id == repairId }
+                ?: return Result.failure(IllegalArgumentException("Data servis #$repairId tidak ditemukan."))
+            val allTechs = repository.allTechnicians.first()
+            val allCatalogs = repository.getAllPointCatalogsList()
+            val allPayrolls = repository.allWeeklyPayrolls.first()
+            val allAdjustments = repository.allPointAdjustments.first()
+            val cfg = repository.getPayrollConfigOnce() ?: PayrollConfig()
+            val now = System.currentTimeMillis()
+            val actor = activeUser?.name?.takeIf { it.isNotBlank() } ?: "Admin"
+
+            val plan = com.example.domain.RepairTechnicianCorrectionHelper.planCorrection(
+                repair = repair,
+                newTechnicianIdInput = newTechnicianId,
+                newTechnicianNameInput = newTechnicianName,
+                reason = reason,
+                actorName = actor,
+                isAdmin = isAdmin,
+                allTechnicians = allTechs,
+                pointCatalogs = allCatalogs,
+                weeklyPayrolls = allPayrolls,
+                existingAdjustments = allAdjustments,
+                payrollConfig = cfg,
+                nowMillis = now
+            ).getOrElse { return Result.failure(it) }
+
+            repository.insertRepairRecord(plan.updatedRepair)
+            firestoreSyncManager.pushRepair(plan.updatedRepair)
+
+            plan.updatedAdjustments.forEach { updAdj ->
+                repository.insertPointAdjustment(updAdj)
+                val targetTech = allTechs.firstOrNull { it.id == updAdj.technicianId }
+                firestoreSyncManager.pushPointAdjustment(updAdj, plan.updatedRepair, targetTech)
+            }
+            plan.insertedAdjustments.forEach { insAdj ->
+                val newId = repository.insertPointAdjustment(insAdj).toInt()
+                val savedAdj = insAdj.copy(id = if (newId > 0) newId else insAdj.id)
+                val targetTech = allTechs.firstOrNull { it.id == savedAdj.technicianId }
+                firestoreSyncManager.pushPointAdjustment(savedAdj, plan.updatedRepair, targetTech)
+            }
+
+            val oldTechDisplay = plan.oldTechnicianName ?: "Tanpa Teknisi"
+            val pointInfo = if (plan.pointsAffected > 0) " • Poin: ${plan.pointsAffected}" else ""
+            repository.insertAuditLog(
+                AuditLog(
+                    action = "KOREKSI_TEKNISI",
+                    details = "Servis #${plan.updatedRepair.id} (${plan.updatedRepair.serviceId} • ${plan.updatedRepair.deviceModel}): $oldTechDisplay → ${plan.newTechnicianName}$pointInfo. Alasan: ${reason.trim()}",
+                    performedBy = actor
+                )
+            )
+            Result.success(plan.updatedRepair)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
